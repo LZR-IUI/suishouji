@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<title>随手记</title>
+<title>M-IUI</title>
 <style>
 :root{
   --bg:#f4f3ef;
@@ -1247,7 +1247,7 @@ function switchTab(name){
       : t===name);
   });
   $$('.view').forEach(v=>v.classList.toggle('on',v.id==='view-'+name));
-  $('#tbTitle').textContent=TITLES[name]||'随手记';
+  $('#tbTitle').textContent=TITLES[name]||'M-IUI';
   $('#fabNote').classList.toggle('on',name==='notes');
   $('#qFab').classList.toggle('on',name==='quick');
   $('#main').scrollTop=0;
@@ -2304,7 +2304,7 @@ function exportBackup(withImages){
     state:S,
     images: withImages?imgCache:{}
   };
-  const name=`随手记备份_${dkey(new Date()).replace(/-/g,'')}.json`;
+  const name=`M-IUI备份_${dkey(new Date()).replace(/-/g,'')}.json`;
   downloadFile(name,JSON.stringify(data),'application/json');
   S.lastBackup=Date.now(); save(); renderBackup();
   toast(withImages?'已导出完整备份':'已导出文字备份（不含图片）');
@@ -2379,7 +2379,7 @@ function openMore(){
     </button>
     ${natBlock}
     <button class="tool" style="width:100%;justify-content:flex-start;padding:14px" data-act="aboutApp">
-      <span style="font-size:15px">ⓘ</span><span style="margin-left:10px">关于随手记</span>
+      <span style="font-size:15px">ⓘ</span><span style="margin-left:10px">关于 M-IUI</span>
     </button>
   `);
 }
@@ -2723,7 +2723,7 @@ document.addEventListener('click',function(e){
       const nat=window.AndroidNative;
       const verTxt=(nat&&nat.appVersion)?('v'+nat.appVersion()+' · Android 版'):'v1.0 · 网页版';
       openSheet(`<div class="sheet-title"><span>关于</span><button class="x" data-act="closeSheet">✕</button></div>
-        <p class="bk-desc">随手记 ${verTxt}<br>所有数据只存在这台设备上，不上传服务器。<br>换机或清理数据前，记得先导出备份。</p>`);
+        <p class="bk-desc">M-IUI ${verTxt}<br>所有数据只存在这台设备上，不上传服务器。<br>换机或清理数据前，记得先导出备份。</p>`);
     } break;
 
     case 'openMore': openMore(); break;
@@ -2735,7 +2735,7 @@ document.addEventListener('click',function(e){
           <p class="bk-desc">已开启。支付宝、微信在通知栏出现的支付/收款提示，会自动记到「资金」里，不需要打开本页。<br><br>${(nat.todaySummary&&nat.todaySummary())||''}</p>
           <div class="sheet-actions"><button class="btn-solid" data-act="closeSheet">知道了</button></div>`);
       }else{
-        toast('请在设置里找到「随手记」并打开开关');
+        toast('请在设置里找到「M-IUI」并打开开关');
         nat.openNotifySettingsJs();
       }
     } break;
