@@ -132,14 +132,14 @@ class MainActivity : Activity() {
             getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("asked_notify", true).apply()
             AlertDialog.Builder(this)
                 .setTitle("开启自动记账")
-                .setMessage("M-IUI 需要「通知使用权」才能读取支付宝、微信的支付通知并自动记账。\n\n下一步会跳到系统设置，找到「M-IUI」并打开开关即可。")
+                .setMessage("W-IUI 需要「通知使用权」才能读取支付宝、微信的支付通知并自动记账。\n\n下一步会跳到系统设置，找到「W-IUI」并打开开关即可。")
                 .setPositiveButton("去开启") { _, _ -> openNotifySettings() }
                 .setNegativeButton("稍后", null)
                 .show()
         }
 
-        // 每次启动静默检查更新
-        web.postDelayed({ UpdateManager.check(this, false) }, 4000)
+        // 启动即自动检查更新（跳过过的版本不会再打扰）
+        web.postDelayed({ UpdateManager.check(this, false, true) }, 1200)
     }
 
     fun isNotifyAccessOn(): Boolean {
@@ -227,6 +227,9 @@ class MainActivity : Activity() {
         fun checkUpdate() {
             runOnUiThread { UpdateManager.check(this@MainActivity, true) }
         }
+
+        @JavascriptInterface
+        fun updateState(): String = UpdateManager.stateJson()
 
         /** 自动记账体检：授权、服务连接、最近捕获、队列积压 */
         @JavascriptInterface
