@@ -23,7 +23,14 @@ class PayListenerService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        PayDiag.connected(this)
         Log.i(TAG, "listener connected")
+    }
+
+    override fun onListenerDisconnected() {
+        super.onListenerDisconnected()
+        PayDiag.disconnected(this)
+        Log.i(TAG, "listener disconnected")
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
@@ -40,10 +47,24 @@ class PayListenerService : NotificationListenerService() {
         val raw = parts.joinToString(" | ")
         if (raw.isBlank()) return
 
-        val item = PayParser.parse(n.packageName, raw, n.postTime) ?: return
-        if (PayQueue.hasFingerprint(this, item.fingerprint)) return
+        // 聊天消息之类不含金额的通知只计数，不覆盖「最近一条」诊断
+        if (!PayDiag.hasAmountHint(raw)) {
+            PayDiag.silent(this)
+            return
+        }
+
+        val item = PayParser.parse(n.packageName, raw, n.postTime)
+        if (item == null) {
+            PayDiag.seen(this, n.packageName, raw, false, "没认出金额或收支方向")
+            return
+        }
+        if (PayQueue.hasFingerprint(this, item.fingerprint)) {
+            PayDiag.seen(this, n.packageName, raw, false, "重复通知已去重")
+            return
+        }
 
         PayQueue.add(this, item)
+        PayDiag.seen(this, n.packageName, raw, true, "已记一笔")
         Log.i(TAG, "captured ${item.type} ${item.amount} ${item.note}")
 
         // 通知页面刷新（App 在前台时）
