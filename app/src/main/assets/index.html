@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<title>M-IUI</title>
+<title>W-IUI</title>
 <style>
 :root{
   --bg:#f4f3ef;
@@ -1280,7 +1280,7 @@ function switchTab(name){
       : t===name);
   });
   $$('.view').forEach(v=>v.classList.toggle('on',v.id==='view-'+name));
-  $('#tbTitle').textContent=TITLES[name]||'M-IUI';
+  $('#tbTitle').textContent=TITLES[name]||'W-IUI';
   $('#fabNote').classList.toggle('on',name==='notes');
   $('#qFab').classList.toggle('on',name==='quick');
   $('#main').scrollTop=0;
@@ -1904,7 +1904,7 @@ function diagPay(){
   const nat=window.AndroidNative;
   if(!nat||!nat.diagnose){
     openSheet(`<div class="sheet-title"><span>自动记账检测</span><button class="x" data-act="closeSheet">✕</button></div>
-      <p class="bk-desc">现在是网页版。浏览器拿不到系统通知，也读不了支付宝、微信的支付提示，所以这里测不了。<br><br>把页面装成 M-IUI App 后，才能监听通知并自动记账。</p>
+      <p class="bk-desc">现在是网页版。浏览器拿不到系统通知，也读不了支付宝、微信的支付提示，所以这里测不了。<br><br>把页面装成 W-IUI App 后，才能监听通知并自动记账。</p>
       <div class="sheet-actions"><button class="btn-solid" data-act="closeSheet">知道了</button></div>`);
     return;
   }
@@ -1922,10 +1922,10 @@ function diagPay(){
   let tone='warn', title='', body='';
   if(!on){
     title='① 通知使用权没开';
-    body='系统还没允许 M-IUI 读取通知，通知栏里的支付提示一条都收不到。点下面「去开启」，在列表里找到 M-IUI 打开开关。';
+    body='系统还没允许 W-IUI 读取通知，通知栏里的支付提示一条都收不到。点下面「去开启」，在列表里找到 W-IUI 打开开关。';
   } else if(!dg.connected){
     title='② 授权了，但监听服务没连上';
-    body='系统记着授权，可服务没跑起来（常见于省电模式杀后台）。去「通知使用权」里把 M-IUI 关一次再打开，或者重启手机。';
+    body='系统记着授权，可服务没跑起来（常见于省电模式杀后台）。去「通知使用权」里把 W-IUI 关一次再打开，或者重启手机。';
   } else if((dg.posted||0)===0){
     tone='ok';
     title='③ 服务在跑，还没收到支付通知';
@@ -2421,7 +2421,7 @@ function exportBackup(withImages){
     state:S,
     images: withImages?imgCache:{}
   };
-  const name=`M-IUI备份_${dkey(new Date()).replace(/-/g,'')}.json`;
+  const name=`W-IUI备份_${dkey(new Date()).replace(/-/g,'')}.json`;
   downloadFile(name,JSON.stringify(data),'application/json');
   S.lastBackup=Date.now(); save(); renderBackup();
   toast(withImages?'已导出完整备份':'已导出文字备份（不含图片）');
@@ -2472,6 +2472,17 @@ function closeSheet(){
   $('#mask').classList.remove('on');
   setTimeout(placeFontTool,120);
 }
+function upHint(){
+  const nat=window.AndroidNative;
+  if(!nat) return '';
+  let us={};
+  try{ us=JSON.parse((nat.updateState&&nat.updateState())||'{}')||{}; }catch(e){}
+  if(us.state==='downloading') return '下载中 '+us.progress+'%';
+  if(us.state==='checking') return '检查中…';
+  if(us.state==='failed') return '下载失败';
+  return 'v'+((nat.appVersion&&nat.appVersion())||'');
+}
+
 function openMore(){
   const nat=window.AndroidNative;
   const natBlock=nat?`
@@ -2481,7 +2492,7 @@ function openMore(){
     </button>
     <button class="tool" style="width:100%;justify-content:flex-start;padding:14px;margin-bottom:9px" data-act="nativeUpdate">
       <span style="font-size:15px">↑</span><span style="margin-left:10px">检查更新</span>
-      <span style="margin-left:auto;font-size:11.5px;color:var(--sub)">v${(nat.appVersion&&nat.appVersion())||''}</span>
+      <span style="margin-left:auto;font-size:11.5px;color:var(--sub)">${upHint()}</span>
     </button>
     <button class="tool" style="width:100%;justify-content:flex-start;padding:14px;margin-bottom:9px" data-act="nativeBattery">
       <span style="font-size:15px">⚡</span><span style="margin-left:10px">后台保活设置</span>
@@ -2496,7 +2507,7 @@ function openMore(){
     </button>
     ${natBlock}
     <button class="tool" style="width:100%;justify-content:flex-start;padding:14px" data-act="aboutApp">
-      <span style="font-size:15px">ⓘ</span><span style="margin-left:10px">关于 M-IUI</span>
+      <span style="font-size:15px">ⓘ</span><span style="margin-left:10px">关于 W-IUI</span>
     </button>
   `);
 }
@@ -2840,7 +2851,7 @@ document.addEventListener('click',function(e){
       const nat=window.AndroidNative;
       const verTxt=(nat&&nat.appVersion)?('v'+nat.appVersion()+' · Android 版'):'v1.0 · 网页版';
       openSheet(`<div class="sheet-title"><span>关于</span><button class="x" data-act="closeSheet">✕</button></div>
-        <p class="bk-desc">M-IUI ${verTxt}<br>所有数据只存在这台设备上，不上传服务器。<br>换机或清理数据前，记得先导出备份。</p>`);
+        <p class="bk-desc">W-IUI ${verTxt}<br>所有数据只存在这台设备上，不上传服务器。<br>换机或清理数据前，记得先导出备份。</p>`);
     } break;
 
     case 'openMore': openMore(); break;
@@ -2862,7 +2873,7 @@ document.addEventListener('click',function(e){
           <p class="bk-desc">已开启。支付宝、微信在通知栏出现的支付/收款提示，会自动记到「记账」里，不需要打开本页。<br><br>${(nat.todaySummary&&nat.todaySummary())||''}</p>
           <div class="sheet-actions"><button class="btn-solid" data-act="closeSheet">知道了</button></div>`);
       }else{
-        toast('请在设置里找到「M-IUI」并打开开关');
+        toast('请在设置里找到「W-IUI」并打开开关');
         nat.openNotifySettingsJs();
       }
     } break;
