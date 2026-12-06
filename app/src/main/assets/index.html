@@ -297,6 +297,30 @@ main{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;p
 .note-folder{font-size:11px;color:var(--accent);background:var(--soft);padding:2px 8px;border-radius:7px;}
 .note-meta .time{font-size:11.5px;color:#b3aea3;}
 
+/* ===== 自动记账检测条 ===== */
+.pay-chk{
+  display:flex;align-items:center;gap:10px;width:100%;
+  padding:13px 15px;margin-bottom:12px;border-radius:16px;
+  background-color:rgba(255,255,255,.72);
+  border:1px solid rgba(61,106,85,.34);
+  box-shadow:0 10px 26px -20px rgba(30,60,46,.9), inset 0 1px 0 rgba(255,255,255,.9);
+  -webkit-backdrop-filter:blur(16px) saturate(1.5);
+  backdrop-filter:blur(16px) saturate(1.5);
+  text-align:left;transition:transform .16s ease, border-color .2s ease;
+}
+.pay-chk:active{transform:scale(.985);}
+.pay-chk.bad{border-color:rgba(196,142,60,.55);}
+.pay-chk .pc-ic{
+  width:30px;height:30px;flex:none;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  font-size:15px;color:#fff;background:linear-gradient(150deg,#5f9e7d,#3d6a55);
+  box-shadow:0 6px 14px -8px rgba(38,74,58,.95);
+}
+.pay-chk.bad .pc-ic{background:linear-gradient(150deg,#d9a860,#b07d34);}
+.pay-chk .pc-t{display:block;font-size:14px;font-weight:600;color:var(--ink2);letter-spacing:.3px;}
+.pay-chk .pc-s{display:block;font-size:11px;color:var(--sub);margin-top:2px;}
+.pay-chk .pc-go{margin-left:auto;font-size:11.5px;color:var(--accent);border:1px solid rgba(61,106,85,.3);padding:4px 9px;border-radius:9px;flex:none;}
+
 /* ===== 资金 ===== */
 .money-hero{
   padding:18px;margin-bottom:12px;color:#fff;border-radius:var(--r);
@@ -856,8 +880,17 @@ body.recording .rec-preview{display:block;}
       <div id="noteList"></div>
     </section>
 
-    <!-- ===== 视图：资金 ===== -->
+    <!-- ===== 视图：记账 ===== -->
     <section class="view" id="view-money">
+      <button class="pay-chk" id="payChk" data-act="diagPay">
+        <span class="pc-ic">◎</span>
+        <span>
+          <span class="pc-t">检测自动记账</span>
+          <span class="pc-s" id="payChkSt">点一下，看通知能不能自动记账</span>
+        </span>
+        <span class="pc-go">检测</span>
+      </button>
+
       <div class="card money-hero">
         <div class="mh-label">
           <span>当前余额</span>
@@ -921,7 +954,7 @@ body.recording .rec-preview{display:block;}
     </button>
     <button class="tab" data-tab="money">
       <span class="ic"><svg viewBox="0 0 24 24"><path d="M4 19h16"/><path d="M6.5 15.5l3.6-4.4 3 2.8 4.6-6"/></svg></span>
-      <span class="lb">资金</span>
+      <span class="lb">记账</span>
     </button>
     <button class="tab" data-tab="calendar">
       <span class="ic"><svg viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14.5" rx="3.2"/><path d="M4 10h16M9 3.6v3.2M15 3.6v3.2"/></svg></span>
@@ -1233,7 +1266,7 @@ async function handleFiles(files,target){
 }
 
 /* ================= 视图切换 ================= */
-const TITLES={quick:'速记',todo:'待办',done:'已办',notes:'笔记',money:'资金',calendar:'日历'};
+const TITLES={quick:'速记',todo:'待办',done:'已办',notes:'笔记',money:'记账',calendar:'日历'};
 let jiSub='quick', yiSub='todo';   // 「记」「事宜」各自停在哪个子页
 function switchTab(name){
   if(name==='ji') name=jiSub;
@@ -1851,6 +1884,88 @@ function openInputSheet(title,value,cb){
 }
 
 /* ================= 资金 ================= */
+/* ================= 自动记账检测 ================= */
+function refreshPayChk(){
+  const nat=window.AndroidNative, st=$('#payChkSt'), box=$('#payChk');
+  if(!st||!box) return;
+  if(!nat||!nat.diagnose){
+    box.classList.add('bad');
+    st.textContent='网页版收不到系统通知，装 App 才会自动记';
+    return;
+  }
+  const on=!!(nat.notifyAccess&&nat.notifyAccess());
+  box.classList.toggle('bad',!on);
+  st.textContent=on
+    ? ((nat.todaySummary&&nat.todaySummary())||'已开启，等支付通知')
+    : '通知使用权没开，自动记账不会生效';
+}
+
+function diagPay(){
+  const nat=window.AndroidNative;
+  if(!nat||!nat.diagnose){
+    openSheet(`<div class="sheet-title"><span>自动记账检测</span><button class="x" data-act="closeSheet">✕</button></div>
+      <p class="bk-desc">现在是网页版。浏览器拿不到系统通知，也读不了支付宝、微信的支付提示，所以这里测不了。<br><br>把页面装成 M-IUI App 后，才能监听通知并自动记账。</p>
+      <div class="sheet-actions"><button class="btn-solid" data-act="closeSheet">知道了</button></div>`);
+    return;
+  }
+
+  try{ nativePull(); }catch(e){}
+  let d={},dg={},st=[];
+  try{ d=JSON.parse(nat.diagnose()||'{}'); }catch(e){}
+  try{ dg=JSON.parse(d.diag||'{}'); }catch(e){}
+  try{ st=JSON.parse((nat.selfTest?nat.selfTest():'[]')||'[]'); }catch(e){}
+
+  const on=!!d.access;
+  const okCnt=st.filter(x=>x.ok).length;
+  const pkgName=p=>({'com.tencent.mm':'微信','com.eg.android.AlipayGphone':'支付宝'})[p]||p||'—';
+
+  let tone='warn', title='', body='';
+  if(!on){
+    title='① 通知使用权没开';
+    body='系统还没允许 M-IUI 读取通知，通知栏里的支付提示一条都收不到。点下面「去开启」，在列表里找到 M-IUI 打开开关。';
+  } else if(!dg.connected){
+    title='② 授权了，但监听服务没连上';
+    body='系统记着授权，可服务没跑起来（常见于省电模式杀后台）。去「通知使用权」里把 M-IUI 关一次再打开，或者重启手机。';
+  } else if((dg.posted||0)===0){
+    tone='ok';
+    title='③ 服务在跑，还没收到支付通知';
+    body='授权和连接都正常，只是还没捕获到带金额的通知。让朋友给你转 0.01 元，或者自己发个红包，通知一过就能看到记录。';
+  } else if(dg.lastOk){
+    tone='ok';
+    title='④ 正常工作，最近一条已记上';
+    body='链路是通的：通知收到了、金额认出来了、也写进账里了。';
+  } else {
+    title='⑤ 收到通知，但这条没记上';
+    body='原因：'+(dg.lastReason||'未知')+'。如果经常这样，把下面的原文发我，我按新版通知格式补规则。';
+  }
+
+  const color=tone==='ok' ? '#3d6a55' : '#b07d34';
+  const bg=tone==='ok' ? 'rgba(61,106,85,.08)' : 'rgba(176,125,52,.09)';
+  const row=(k,v)=>`<div style="display:flex;justify-content:space-between;gap:14px;font-size:12.5px;padding:7px 2px;border-bottom:1px dashed rgba(0,0,0,.07)"><span style="color:var(--sub);flex:none">${k}</span><span style="color:var(--ink2);text-align:right;word-break:break-all">${v}</span></div>`;
+  const last=dg.lastTs
+    ? `${dg.lastTs} · ${pkgName(dg.lastPkg)} · ${dg.lastOk?'已记一笔':(dg.lastReason||'未记')}`
+    : '还没收到过';
+
+  openSheet(`<div class="sheet-title"><span>自动记账检测</span><button class="x" data-act="closeSheet">✕</button></div>
+    <div style="background:${bg};border-left:3px solid ${color};border-radius:10px;padding:11px 12px;margin-bottom:12px">
+      <div style="font-size:13.5px;font-weight:600;color:${color};margin-bottom:5px">${title}</div>
+      <div style="font-size:12px;line-height:1.65;color:var(--sub)">${body}</div>
+    </div>
+    ${row('通知使用权', on?'已开启':'未开启')}
+    ${row('监听服务', dg.connected?('连接于 '+dg.connected):'未连接'+(dg.disconnected?'（'+dg.disconnected+' 断开）':''))}
+    ${row('收到支付类通知', (dg.posted||0)+' 条'+(dg.other?`（另有 ${dg.other} 条非支付通知）`:''))}
+    ${row('已记入 / 重复 / 未识别', `${dg.parsed||0} / ${dg.dup||0} / ${dg.failed||0}`)}
+    ${row('最近一条', last)}
+    ${dg.lastRaw?`<div style="font-size:11.5px;color:var(--sub);line-height:1.6;padding:8px 2px;word-break:break-all">原文：${esc(dg.lastRaw)}</div>`:''}
+    ${row('待同步队列', (d.queue||0)+' 条')}
+    ${row('解析器自检', `${okCnt}/${st.length||3} 通过`)}
+    <div class="sheet-actions" style="display:flex;gap:8px">
+      ${on?'':'<button class="btn-solid" data-act="diagNotify">去开启</button>'}
+      <button class="btn-ghost" data-act="diagReset" style="flex:1">清空统计</button>
+      <button class="btn-ghost" data-act="closeSheet" style="flex:1">关闭</button>
+    </div>`);
+}
+
 function entriesSorted(){
   return [].concat(S.finance).sort((a,b)=>(a.date<b.date?1:a.date>b.date?-1:b.createdAt-a.createdAt));
 }
@@ -1918,6 +2033,8 @@ function renderMoney(){
   const now=new Date();
   const lastDay=new Date(now.getFullYear(),now.getMonth()+1,0).getDate();
   $('#archTag').textContent=`${now.getMonth()+1}月${lastDay}日自动归档`;
+
+  refreshPayChk();
 
   // 归档记录
   const keys=Object.keys(S.snapshots).sort().reverse().slice(0,4);
@@ -2727,12 +2844,22 @@ document.addEventListener('click',function(e){
     } break;
 
     case 'openMore': openMore(); break;
+    case 'diagPay': diagPay(); break;
+    case 'diagNotify': {
+      const nat=window.AndroidNative;
+      if(nat&&nat.openNotifySettingsJs) nat.openNotifySettingsJs();
+    } break;
+    case 'diagReset': {
+      const nat=window.AndroidNative;
+      if(nat&&nat.resetDiag){ nat.resetDiag(); toast('统计已清空，去发一笔测试'); }
+      refreshPayChk();
+    } break;
     case 'nativePay': {
       const nat=window.AndroidNative; if(!nat) break;
       if(nat.notifyAccess&&nat.notifyAccess()){
         closeSheet();
         openSheet(`<div class="sheet-title"><span>通知自动记账</span><button class="x" data-act="closeSheet">✕</button></div>
-          <p class="bk-desc">已开启。支付宝、微信在通知栏出现的支付/收款提示，会自动记到「资金」里，不需要打开本页。<br><br>${(nat.todaySummary&&nat.todaySummary())||''}</p>
+          <p class="bk-desc">已开启。支付宝、微信在通知栏出现的支付/收款提示，会自动记到「记账」里，不需要打开本页。<br><br>${(nat.todaySummary&&nat.todaySummary())||''}</p>
           <div class="sheet-actions"><button class="btn-solid" data-act="closeSheet">知道了</button></div>`);
       }else{
         toast('请在设置里找到「M-IUI」并打开开关');
@@ -2958,7 +3085,7 @@ function setSubtitle(){
         <p class="bk-desc" style="font-size:13px;line-height:1.9">
         · 速记：写字或拍照，一键保存<br>
         · 待办：勾选后自动沉到底部，并按日期归档到「已完成」<br>
-        · 资金：记账后自动生成月度曲线，每月最后一天自动归档余额<br>
+        · 记账：记录后自动生成月度曲线，每月最后一天自动归档余额<br>
         · 日历：点任意一天打标记<br>
         · 右上角「⋯」里还有表格和备份<br>
         数据只存在本机，建议定期导出备份。</p>
