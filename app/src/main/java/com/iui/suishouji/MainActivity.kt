@@ -132,7 +132,7 @@ class MainActivity : Activity() {
             getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("asked_notify", true).apply()
             AlertDialog.Builder(this)
                 .setTitle("开启自动记账")
-                .setMessage("随手记需要「通知使用权」才能读取支付宝、微信的支付通知并自动记账。\n\n下一步会跳到系统设置，找到「随手记」并打开开关即可。")
+                .setMessage("M-IUI 需要「通知使用权」才能读取支付宝、微信的支付通知并自动记账。\n\n下一步会跳到系统设置，找到「M-IUI」并打开开关即可。")
                 .setPositiveButton("去开启") { _, _ -> openNotifySettings() }
                 .setNegativeButton("稍后", null)
                 .show()
@@ -226,6 +226,51 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun checkUpdate() {
             runOnUiThread { UpdateManager.check(this@MainActivity, true) }
+        }
+
+        /** 自动记账体检：授权、服务连接、最近捕获、队列积压 */
+        @JavascriptInterface
+        fun diagnose(): String = try {
+            org.json.JSONObject().apply {
+                put("native", true)
+                put("access", isNotifyAccessOn())
+                put("ver", UpdateManager.currentName(this@MainActivity))
+                put("diag", PayDiag.json(this@MainActivity))
+                put("queue", PayQueue.all(this@MainActivity).size)
+                put("summary", PayQueue.todayText(this@MainActivity))
+            }.toString()
+        } catch (e: Exception) {
+            "{\"native\":false}"
+        }
+
+        /** 解析器自检：拿三条典型通知文本跑一遍，确认规则没被系统版本改坏 */
+        @JavascriptInterface
+        fun selfTest(): String {
+            val cases = listOf(
+                Triple("com.tencent.mm", "微信支付 · 支付成功", "收款方：星巴克  ¥18.50"),
+                Triple("com.tencent.mm", "微信支付", "收款到账 25.00元"),
+                Triple("com.eg.android.AlipayGphone", "支付宝", "付款成功 ￥36.80 商户：肯德基")
+            )
+            val arr = org.json.JSONArray()
+            cases.forEachIndexed { i, c ->
+                val raw = "${c.second} | ${c.third}"
+                val it0 = try { PayParser.parse(c.first, raw, System.currentTimeMillis()) } catch (e: Exception) { null }
+                arr.put(
+                    org.json.JSONObject().apply {
+                        put("i", i + 1)
+                        put("ok", it0 != null)
+                        put("type", it0?.type ?: "")
+                        put("amount", it0?.amount ?: 0.0)
+                        put("note", it0?.note ?: "")
+                    }
+                )
+            }
+            return arr.toString()
+        }
+
+        @JavascriptInterface
+        fun resetDiag() {
+            PayDiag.reset(this@MainActivity)
         }
 
         @JavascriptInterface
