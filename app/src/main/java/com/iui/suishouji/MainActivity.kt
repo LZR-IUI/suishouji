@@ -1,0 +1,236 @@
+package com.iui.suishouji
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.view.KeyEvent
+import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.Toast
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+
+class MainActivity : Activity() {
+
+    private lateinit var web: WebView
+    private var fileCallback: ValueCallback<Array<Uri>>? = null
+    private var receiver: BroadcastReceiver? = null
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        val root = FrameLayout(this)
+        web = WebView(this)
+        root.addView(
+            web,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+        setContentView(root)
+
+        web.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            allowFileAccess = true
+            allowContentAccess = true
+            allowFileAccessFromFileURLs = true
+            allowUniversalAccessFromFileURLs = true
+            mediaPlaybackRequiresUserGesture = false
+            useWideViewPort = true
+            loadWithOverviewMode = false
+            cacheMode = WebSettings.LOAD_DEFAULT
+        }
+        WebView.setWebContentsDebuggingEnabled(true)
+
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onPermissionRequest(request: PermissionRequest?) {
+                request?.grant(request.resources)
+            }
+
+            override fun onShowFileChooser(
+                webView: WebView?,
+                filePathCallback: ValueCallback<Array<Uri>>?,
+                fileChooserParams: FileChooserParams?
+            ): Boolean {
+                fileCallback?.onReceiveValue(null)
+                fileCallback = filePathCallback
+                return try {
+                    startActivityForResult(fileChooserParams?.createIntent(), 1001)
+                    true
+                } catch (e: Exception) {
+                    fileCallback = null
+                    false
+                }
+            }
+        }
+
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val u = request?.url?.toString() ?: return false
+                if (u.startsWith("file://")) return false
+                return try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u)))
+                    true
+                } catch (e: Exception) {
+                    false
+                }
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                view?.evaluateJavascript("window.__nativeOnPay&&window.__nativeOnPay()", null)
+            }
+        }
+
+        web.addJavascriptInterface(Bridge(), "AndroidNative")
+        web.loadUrl("file:///android_asset/index.html?v=${UpdateManager.currentCode(this)}")
+
+        receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context?, i: Intent?) {
+                web.post {
+                    web.evaluateJavascript("window.__nativeOnPay&&window.__nativeOnPay()", null)
+                    Toast.makeText(this@MainActivity, "已自动记一笔", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        val filter = IntentFilter(PayListenerService.ACTION_NEW_PAY)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("UnspecifiedRegisterReceiverFlag")
+            registerReceiver(receiver, filter)
+        }
+
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 2001)
+        }
+
+        if (!isNotifyAccessOn() && !getSharedPreferences("app", MODE_PRIVATE).getBoolean("asked_notify", false)) {
+            getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("asked_notify", true).apply()
+            AlertDialog.Builder(this)
+                .setTitle("开启自动记账")
+                .setMessage("随手记需要「通知使用权」才能读取支付宝、微信的支付通知并自动记账。\n\n下一步会跳到系统设置，找到「随手记」并打开开关即可。")
+                .setPositiveButton("去开启") { _, _ -> openNotifySettings() }
+                .setNegativeButton("稍后", null)
+                .show()
+        }
+
+        // 每次启动静默检查更新
+        web.postDelayed({ UpdateManager.check(this, false) }, 4000)
+    }
+
+    fun isNotifyAccessOn(): Boolean {
+        val flat = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: return false
+        return flat.contains(packageName)
+    }
+
+    fun openNotifySettings() {
+        try {
+            startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
+        } catch (e: Exception) {
+            startActivity(Intent(Settings.ACTION_SETTINGS))
+        }
+    }
+
+    private fun openBatterySettings() {
+        try {
+            val i = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+            startActivity(i)
+        } catch (e: Exception) {
+            startActivity(Intent(Settings.ACTION_SETTINGS))
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == 1001) {
+            val cb = fileCallback ?: return
+            fileCallback = null
+            val result = if (resultCode == RESULT_OK && data != null)
+                WebChromeClient.FileChooserParams.parseResult(resultCode, data)
+            else null
+            cb.onReceiveValue(result ?: arrayOf())
+            return
+        }
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK && web.canGoBack()) {
+            web.goBack()
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onDestroy() {
+        try {
+            receiver?.let { unregisterReceiver(it) }
+        } catch (e: Exception) {
+        }
+        super.onDestroy()
+    }
+
+    inner class Bridge {
+
+        @JavascriptInterface
+        fun appVersion(): String = UpdateManager.currentName(this@MainActivity)
+
+        @JavascriptInterface
+        fun drain(): String = PayQueue.allJson(this@MainActivity)
+
+        @JavascriptInterface
+        fun consume(idsCsv: String) {
+            val ids = idsCsv.split(",").map { it.trim() }.filter { it.isNotBlank() }.toSet()
+            PayQueue.consume(this@MainActivity, ids)
+        }
+
+        @JavascriptInterface
+        fun todaySummary(): String = PayQueue.todayText(this@MainActivity)
+
+        @JavascriptInterface
+        fun notifyAccess(): Boolean = isNotifyAccessOn()
+
+        @JavascriptInterface
+        fun openNotifySettingsJs() {
+            runOnUiThread { openNotifySettings() }
+        }
+
+        @JavascriptInterface
+        fun openBatterySettingsJs() {
+            runOnUiThread { openBatterySettings() }
+        }
+
+        @JavascriptInterface
+        fun checkUpdate() {
+            runOnUiThread { UpdateManager.check(this@MainActivity, true) }
+        }
+
+        @JavascriptInterface
+        fun toast(msg: String) {
+            runOnUiThread { Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show() }
+        }
+    }
+}
