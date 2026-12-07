@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 195 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=195;</script>
+<script>/* PAGE_VER 196 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=196;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -570,6 +570,18 @@ main{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;p
 .mh-label{display:flex;align-items:center;justify-content:space-between;font-size:12px;opacity:.82;letter-spacing:.6px;}
 .mh-tag{font-size:10.5px;background:rgba(255,255,255,.18);padding:3px 8px;border-radius:7px;}
 .mh-value{font-size:34px;font-weight:600;letter-spacing:.5px;margin:8px 0 2px;font-variant-numeric:tabular-nums;}
+/* 当前余额默认打码，点眼睛才露出来 */
+.mh-l{display:inline-flex;align-items:center;gap:4px;}
+.mh-eye{width:24px;height:24px;flex:none;padding:0;margin:-6px 0 -6px -2px;border:0;background:transparent;color:rgba(255,255,255,.8);
+  opacity:1;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;
+  -webkit-tap-highlight-color:transparent;transition:opacity .18s;}
+.mh-eye svg{width:17px;height:17px;display:block;}
+.mh-eye .slash{display:none;}
+.mh-eye.off .slash{display:block;}
+.mh-eye:active{opacity:.55;}
+body.glass .mh-eye{color:rgba(11,21,16,.55);}
+body.glassdark .mh-eye,body.dark .mh-eye{color:rgba(255,255,255,.66);}
+.mh-value.masked{letter-spacing:2px;}
 .mh-sub{font-size:12px;opacity:.8;display:flex;gap:14px;}
 .chart-card{padding:14px 12px 12px;}
 .chart-head{display:flex;align-items:baseline;justify-content:space-between;padding:0 4px 6px;}
@@ -2669,7 +2681,7 @@ body.glass:not(.dark) .gband-b{
     <section class="view" id="view-money">
       <div class="card money-hero" id="moneyHero" data-act="openAcct">
         <div class="mh-label">
-          <span>当前余额</span>
+          <span class="mh-l"><span>当前余额</span><button class="mh-eye" id="balEye" data-act="toggleBal" aria-label="显示或隐藏余额"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M1.9 12s3.7-6.2 10.1-6.2S22.1 12 22.1 12 18.4 18.2 12 18.2 1.9 12 1.9 12Z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M3.6 20.4 20.4 3.6"/></svg></button></span>
           <span class="mh-tag" id="archTag">月末自动归档</span>
         </div>
         <div class="mh-value" id="balanceVal">¥0.00</div>
@@ -4388,15 +4400,29 @@ function autoArchive(){
   if(changed) save();
   return changed;
 }
-function renderMoney(){
-  const bal=totalBalance();
+/* 当前余额默认只显示掩码，点眼睛才露出真数（状态存 S.balHide，重开 App 也记得） */
+let balReal='';
+function applyBalMask(){
+  const v=$('#balanceVal'); if(!v) return;
+  const hide=S.balHide!==false;
+  v.textContent = hide ? '¥••••••' : balReal;
+  v.classList.toggle('masked', hide);
+  const eye=$('#balEye'); if(eye) eye.classList.toggle('off', hide);
+}
+function toggleBal(){
+  S.balHide = (S.balHide!==false) ? false : true;
+  save(); applyBalMask();
+}
+
+function renderMoney(){  const bal=totalBalance();
   let inSum=0,outSum=0;
   const mkNow=mkey(new Date());
   S.finance.forEach(e=>{
     if(e.date.slice(0,7)!==mkNow) return;
     if(e.type==='out') outSum+=e.amount; else inSum+=e.amount;
   });
-  $('#balanceVal').textContent=money(heroBalance());
+  balReal=money(heroBalance());
+  applyBalMask();
   $('#sumIn').textContent='本月收入 '+money(inSum);
   $('#sumOut').textContent='本月支出 '+money(outSum);
 
@@ -6610,6 +6636,7 @@ document.addEventListener('click',function(e){
     case 'pickBill': pickBill(); break;
     case 'billToggle': billToggle(Number(el.dataset.i)); break;
     case 'billAmt': break;   // 点金额只是聚焦输入框，不切换勾选
+    case 'toggleBal': toggleBal(); break;
     case 'billConfirm': billConfirm(); break;
     case 'diagNotify': {
       const nat=window.AndroidNative;
