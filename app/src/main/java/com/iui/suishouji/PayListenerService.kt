@@ -7,18 +7,21 @@ import android.service.notification.StatusBarNotification
 import android.util.Log
 
 /**
- * 读取支付宝 / 微信的支付、收款通知。
- * 用户需在「设置 → 通知 → 通知使用权」里手动授权一次。
+ * 备用通道：很多机型（尤其国产 ROM）给短信开通知时会带全文，
+ * 系统级短信广播被拦时，这条还能补上。
+ * 只认短信类 App，微信、支付宝通知一律不管。
  */
 class PayListenerService : NotificationListenerService() {
 
     companion object {
         const val ACTION_NEW_PAY = "com.iui.suishouji.NEW_PAY"
         private const val TAG = "PayListener"
-        private val TARGET_PKGS = setOf(
-            "com.tencent.mm",                    // 微信
-            "com.eg.android.AlipayGphone"        // 支付宝
-        )
+
+        private fun isSmsApp(pkg: String): Boolean {
+            val p = pkg.lowercase()
+            return p.contains("mms") || p.contains("messaging") || p.contains("sms") ||
+                p.contains("telephony")
+        }
     }
 
     override fun onListenerConnected() {
@@ -35,39 +38,40 @@ class PayListenerService : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         val n = sbn ?: return
-        if (!TARGET_PKGS.contains(n.packageName)) return
+        if (!isSmsApp(n.packageName)) return
 
         val extras = n.notification?.extras ?: return
-        val parts = ArrayList<String>(4)
-        extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.let { if (it.isNotBlank()) parts.add(it) }
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: ""
+        val parts = ArrayList<String>(3)
         extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.let { if (it.isNotBlank()) parts.add(it) }
         extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.let { if (it.isNotBlank()) parts.add(it) }
         extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.let { if (it.isNotBlank()) parts.add(it) }
 
-        val raw = parts.joinToString(" | ")
-        if (raw.isBlank()) return
+        // 短信通知常把正文拆成多行 EXTRA_TEXT_LINES
+        extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.forEach {
+            val s = it?.toString() ?: return@forEach
+            if (s.isNotBlank() && !parts.contains(s)) parts.add(s)
+        }
 
-        // 聊天消息之类不含金额的通知只计数，不覆盖「最近一条」诊断
-        if (!PayDiag.hasAmountHint(raw)) {
+        val body = parts.joinToString(" ")
+        val raw = if (title.isBlank()) body else "$title | $body"
+        if (raw.isBlank()) return
+        if (!BankSmsParser.looksLikeBank(raw)) {
             PayDiag.silent(this)
             return
         }
 
-        val item = PayParser.parse(n.packageName, raw, n.postTime)
+        val item = BankSmsParser.parse(title, body, n.postTime)
         if (item == null) {
-            PayDiag.seen(this, n.packageName, raw, false, "没认出金额或收支方向")
+            PayDiag.seen(this, n.packageName, raw, false, "短信通知没认出金额或方向")
             return
         }
-        if (PayQueue.hasFingerprint(this, item.fingerprint)) {
-            PayDiag.seen(this, n.packageName, raw, false, "重复通知已去重")
-            return
-        }
+        if (PayQueue.hasFingerprint(this, item.fingerprint)) return
 
         PayQueue.add(this, item)
-        PayDiag.seen(this, n.packageName, raw, true, "已记一笔")
+        PayDiag.seen(this, n.packageName, raw, true, "短信通知已记一笔 ${item.amount}")
         Log.i(TAG, "captured ${item.type} ${item.amount} ${item.note}")
 
-        // 通知页面刷新（App 在前台时）
         sendBroadcast(Intent(ACTION_NEW_PAY).setPackage(packageName))
     }
 }
