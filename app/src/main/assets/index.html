@@ -322,6 +322,20 @@ main{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;p
 .pay-chk .pc-go{margin-left:auto;font-size:11.5px;color:var(--accent);border:1px solid rgba(61,106,85,.3);padding:4px 9px;border-radius:9px;flex:none;}
 .pay-chk.bill .pc-ic{background:linear-gradient(150deg,#6f9cc4,#3f6b91);}
 .pay-chk.bill .pc-go{color:#3f6b91;border-color:rgba(63,107,145,.32);}
+.tool-block{margin-top:22px;}
+.tool-block .pay-chk{margin-bottom:10px;}
+.tool-block .pay-chk:last-of-type{margin-bottom:2px;}
+
+/* 流水「显示更多 / 收起」 */
+.list-more{
+  display:block;width:100%;margin:10px 0 2px;padding:11px 0;
+  border-radius:14px;font-size:12.5px;font-weight:600;color:var(--accent);
+  background-color:rgba(255,255,255,.55);border:1px dashed rgba(61,106,85,.32);
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+  transition:transform .16s ease;
+}
+.list-more:active{transform:scale(.985);}
+.list-more .arw{font-size:11px;opacity:.75;margin-left:4px;}
 
 /* ===== 账单识别确认 ===== */
 .bill-row{display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:6px;border-radius:13px;background:rgba(255,255,255,.6);border:1px solid rgba(0,0,0,.05);}
@@ -635,6 +649,8 @@ main{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;p
   backdrop-filter:blur(42px) saturate(1.9);
 }
 .sheet.on{transform:none;box-shadow:0 -20px 60px -30px rgba(20,34,28,.7), inset 0 1px 0 rgba(255,255,255,.9);}
+/* 关掉的时候不能吃点击，否则透明的弹层会挡住中间的触摸 */
+.sheet:not(.on){pointer-events:none;}
 /* 余额明细：居中弹窗 */
 .sheet.acct{
   left:16px;right:16px;top:0;bottom:0;margin:auto;
@@ -647,6 +663,7 @@ main{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;p
   box-shadow:0 28px 64px -26px rgba(20,34,28,.6), inset 0 1px 0 rgba(255,255,255,.9);
 }
 .sheet.acct.on{transform:none;opacity:1;}
+.sheet.acct:not(.on){pointer-events:none;visibility:hidden;}
 .sheet.acct .sheet-grip{display:none;}
 .sheet-grip{width:36px;height:4px;border-radius:2px;background:rgba(120,126,118,.35);margin:0 auto 14px;}
 .sheet-title{font-size:16px;font-weight:600;margin:0 0 14px;display:flex;align-items:center;justify-content:space-between;}
@@ -981,25 +998,6 @@ body.recording .rec-preview{display:block;}
 
     <!-- ===== 视图：记账 ===== -->
     <section class="view" id="view-money">
-      <button class="pay-chk" id="payChk" data-act="diagPay">
-        <span class="pc-ic">◎</span>
-        <span>
-          <span class="pc-t">检测自动记账</span>
-          <span class="pc-s" id="payChkSt">点一下，看短信通道通不通</span>
-        </span>
-        <span class="pc-go">检测</span>
-      </button>
-
-      <button class="pay-chk bill" data-act="pickBill">
-        <span class="pc-ic">▤</span>
-        <span>
-          <span class="pc-t">识别账单截图</span>
-          <span class="pc-s" id="billChkSt">传一张收支明细截图，自动补齐漏记的</span>
-        </span>
-        <span class="pc-go">选图</span>
-      </button>
-      <input type="file" id="billFile" accept="image/*" style="display:none">
-
       <div class="card money-hero" data-act="openAcct">
         <div class="mh-label">
           <span>当前余额</span>
@@ -1025,6 +1023,27 @@ body.recording .rec-preview{display:block;}
       </div>
       <div class="chips" id="chChips"></div>
       <div id="entryList"></div>
+
+      <div class="tool-block">
+        <button class="pay-chk" id="payChk" data-act="diagPay">
+          <span class="pc-ic">◎</span>
+          <span>
+            <span class="pc-t">检测自动记账</span>
+            <span class="pc-s" id="payChkSt">点一下，看短信通道通不通</span>
+          </span>
+          <span class="pc-go">检测</span>
+        </button>
+
+        <button class="pay-chk bill" data-act="pickBill">
+          <span class="pc-ic">▤</span>
+          <span>
+            <span class="pc-t">识别账单截图</span>
+            <span class="pc-s" id="billChkSt">传一张收支明细截图，自动补齐漏记的</span>
+          </span>
+          <span class="pc-go">选图</span>
+        </button>
+        <input type="file" id="billFile" accept="image/*" style="display:none">
+      </div>
     </section>
 
     <!-- ===== 视图：日历 ===== -->
@@ -2283,6 +2302,8 @@ const CHS=[
   {k:'manual',n:'手动',   c:'ch-manual'}
 ];
 let moneyCh='all';
+let moneyMore=false;      // 流水默认只露最新 6 笔
+const LIST_PAGE=6;
 function chOf(e){
   if(e&&e.ch) return e.ch;
   const n=(e&&e.note)||'';
@@ -2670,12 +2691,15 @@ function renderMoney(){
     return;
   }
   const groups={};
+  const shown = moneyMore ? list : list.slice(0,LIST_PAGE);
+  const shownIds = {};
+  shown.forEach(function(e){ shownIds[e.id]=1; });
   list.forEach(e=>{ const k=e.date.slice(0,7); (groups[k]=groups[k]||[]).push(e); });
-  $('#entryList').innerHTML=Object.keys(groups).sort().reverse().map(k=>{
+  let listHtml = Object.keys(groups).sort().reverse().map(k=>{
     const arr=groups[k];
     const inc=arr.filter(x=>x.type!=='out').reduce((s,x)=>s+x.amount,0);
     const exp=arr.filter(x=>x.type==='out').reduce((s,x)=>s+x.amount,0);
-    const rows=arr.map(e=>{
+    const rows=arr.filter(e=>shownIds[e.id]).map(e=>{
       const c=chOf(e);
       const chTag = c==='bank'
         ? `<span class="ch-tag ch-bank">${esc(bankCardOf(e))}</span>`
@@ -2687,11 +2711,19 @@ function renderMoney(){
         <span class="amt">${e.type==='out'?'-':'+'}${e.amount.toFixed(2)}</span>
       </div>`;
     }).join('');
+    if(!rows) return '';
     return `<div class="entry-group">
       <div class="eg-head"><span>${k.replace('-','年')}月</span><span>收入 ${moneyShort(inc)} · 支出 ${moneyShort(exp)}</span></div>
       ${rows}
     </div>`;
   }).join('');
+  const rest=list.length-LIST_PAGE;
+  if(rest>0){
+    listHtml += moneyMore
+      ? `<button class="list-more" data-act="moneyLess">收起<span class="arw">▲</span></button>`
+      : `<button class="list-more" data-act="moneyMore">显示更多 · 还有 ${rest} 笔<span class="arw">▼</span></button>`;
+  }
+  $('#entryList').innerHTML=listHtml;
 }
 function drawChart(){
   const cv=$('#chart'); if(!cv) return;
@@ -3153,7 +3185,8 @@ function openSheet(html,kind){
   setTimeout(placeFontTool,80);
 }
 function doCloseSheet(){
-  $('#sheet').classList.remove('on');
+  const sh=$('#sheet');
+  sh.classList.remove('on');
   $('#mask').classList.remove('on');
   setTimeout(placeFontTool,120);
 }
@@ -3524,7 +3557,9 @@ document.addEventListener('click',function(e){
     case 'openAddEntry': openAddEntry(); break;
     case 'entryType': setEntryType(k); break;
     case 'entryCh': setEntryCh(k); break;
-    case 'chPick': moneyCh=k; renderMoney(); break;
+    case 'chPick': moneyCh=k; moneyMore=false; renderMoney(); break;
+    case 'moneyMore': moneyMore=true; renderMoney(); break;
+    case 'moneyLess': moneyMore=false; renderMoney(); break;
     case 'openAcct': openAcct(); break;
     case 'acctEdit': startAcctEdit(); break;
     case 'acctCancel': cancelAcctEdit(); break;
