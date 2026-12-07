@@ -92,15 +92,75 @@ object BankSmsParser {
         "账号", "卡号", "尾号", "储蓄账户", "活期", "借记账户", "信用卡中心"
     )
 
-    /** 955xx / 953xx 这类银行服务号，正文不写银行名也能认 */
-    fun senderLooksBank(sender: String): Boolean {
+    /**
+     * 各家银行的客服 / 短信服务号。发件人出现这串数字就不用看正文，
+     * 直接知道是哪家银行 —— 号码比正文里的签名更不容易被改写。
+     * 只收确认过的号段，拿不准的不写进来，免得把别家的短信记成这家。
+     */
+    private val bankHotlines = listOf(
+        "95588" to "工行",
+        "95599" to "农行",
+        "95566" to "中行",
+        "95533" to "建行",
+        "95559" to "交行",
+        "95555" to "招行",
+        "95580" to "邮储",
+        "95558" to "中信",
+        "95568" to "民生",
+        "95595" to "光大",
+        "95577" to "华夏",
+        "95508" to "广发",
+        "95511" to "平安",
+        "95561" to "兴业",
+        "95528" to "浦发",
+        "95594" to "上海",
+        "95526" to "北京",
+        "95574" to "宁波",
+        "95302" to "江苏",
+        "95527" to "浙商",
+        "95395" to "恒丰",
+        "95541" to "渤海",
+        "96588" to "徽商",
+        "95537" to "哈尔滨",
+        "95516" to "银联"
+    )
+
+    /**
+     * 发件人号码清洗：只留数字，剥掉 0086 / +86 国家码，
+     * 再剥掉 106 这类通道前缀（10695588 其实是工行）。
+     */
+    private fun senderDigits(sender: String): String {
         var s = sender.filter { it.isDigit() }
-        // 带国家码的（+86195588 / 86195588）先剥掉，否则永远认不出来
         if (s.startsWith("0086")) s = s.removePrefix("0086")
-        if (s.startsWith("86") && s.length > 7) s = s.removePrefix("86")
-        if (s.length > 6) s = s.takeLast(6)
-        if (s.length < 5) return false
-        return s.startsWith("95") || s.startsWith("400")
+        else if (s.startsWith("86") && s.length > 7) s = s.removePrefix("86")
+        if (s.startsWith("106")) {
+            val tail = s.removePrefix("106").trimStart('0')
+            if (tail.length >= 5 && tail.startsWith("9")) s = tail
+        }
+        return s
+    }
+
+    /** 按发件人号码认银行；认不出来返回空串 */
+    fun bankOfSender(sender: String): String {
+        val s = senderDigits(sender)
+        if (s.isEmpty()) return ""
+        bankHotlines.firstOrNull { it.first == s }?.let { return it.second }
+        if (s.length > 6) {
+            bankHotlines.firstOrNull { it.first == s.takeLast(6) }?.let { return it.second }
+            bankHotlines.firstOrNull { it.first == s.takeLast(5) }?.let { return it.second }
+        }
+        bankHotlines.firstOrNull { s.contains(it.first) }?.let { return it.second }
+        return ""
+    }
+
+    /** 银行服务号：认得的 955xx/953xx 号段，或 95/96 开头的短号，正文不写银行名也能认 */
+    fun senderLooksBank(sender: String): Boolean {
+        if (bankOfSender(sender).isNotEmpty()) return true
+        val s = senderDigits(sender)
+        if (s.isEmpty()) return false
+        val core = if (s.length > 6) s.takeLast(6) else s
+        if (core.length < 5) return false
+        return core.startsWith("95") || core.startsWith("96")
     }
 
     /** 是不是一条和钱有关的银行短信（用来区分营销/验证码短信） */
@@ -302,7 +362,9 @@ object BankSmsParser {
     }
 
     private fun noteOf(raw: String, sender: String, type: String): String {
-        val bank = bankOf(raw).ifBlank { if (raw.contains("信用卡")) "信用卡" else "银行" }
+        // 先看发件人号码（最可靠），再看正文签名，最后才是兜底
+        val bank = bankOfSender(sender).ifBlank { bankOf(raw) }
+            .ifBlank { if (raw.contains("信用卡")) "信用卡" else "银行" }
         val tail = Regex("""(?:尾号|末四位|卡号后四位|尾数)\s*(\d{4})""").find(raw)?.groupValues?.getOrNull(1)
         val prefix = if (tail != null) "$bank($tail)" else bank
 
