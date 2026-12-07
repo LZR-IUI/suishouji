@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 196 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=196;</script>
+<script>/* PAGE_VER 197 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=197;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -302,6 +302,32 @@ main{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;p
 .note-meta{display:flex;align-items:center;justify-content:space-between;margin-top:10px;}
 .note-folder{font-size:11px;color:var(--accent);background:var(--soft);padding:2px 8px;border-radius:7px;}
 .note-meta .time{font-size:11.5px;color:#b3aea3;}
+/* 笔记文件夹：一格一格，最多三级 */
+.fnav{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin:0 0 10px;}
+.fnav .cr-t{font-size:12px;letter-spacing:.6px;color:var(--sub);font-weight:600;}
+.fnav .cr{border:1px solid var(--glass-line);padding:5px 10px;border-radius:9px;font-size:12px;color:var(--ink2);background-color:var(--glass);}
+.fnav .cr.on{background:var(--accent);color:#fff;border-color:transparent;}
+.fnav .crs{color:var(--sub);font-size:11px;}
+.fgrid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:10px;}
+.fcard{display:flex;align-items:center;gap:9px;padding:11px 12px;border-radius:15px;
+  background-color:var(--glass);border:1px solid var(--glass-line);
+  box-shadow:var(--shadow), inset 0 1px 0 rgba(255,255,255,.7);}
+.fcard .fic{width:30px;height:30px;flex:none;border-radius:9px;display:flex;align-items:center;justify-content:center;
+  font-size:14px;color:var(--accent);background:var(--soft);}
+.fcard .fn{flex:1;min-width:0;}
+.fcard .fv{display:block;font-size:13px;font-weight:600;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.fcard .fs{display:block;font-size:10.5px;color:var(--sub);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.fcard.add{background-color:transparent;border-style:dashed;box-shadow:none;}
+.fcard.add .fic{background-color:transparent;color:var(--sub);}
+.fempty{grid-column:1/-1;font-size:12px;color:var(--sub);padding:8px 2px;}
+/* 浅色玻璃下这几行字本来就淡，压深一点才看得出层次 */
+body.glass .fnav .cr,body.glass .fnav .cr-t{color:#31463c;}
+body.glass .fnav .cr.on{color:#fff;}
+body.glass .fcard .fv{color:#16311f;}
+body.glass .fcard .fs{color:#5c6e64;}
+body.glass .fcard .fic{background-color:rgba(61,106,85,.12);}
+body.glassdark .fcard,body.dark .fcard{background-color:rgba(255,255,255,.07);border-color:rgba(255,255,255,.12);}
+body.glassdark .fnav .cr,body.dark .fnav .cr{color:#d9e5df;}
 
 /* ===== 自动记账检测条 ===== */
 .pay-chk{
@@ -581,7 +607,7 @@ main{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;p
 .mh-eye:active{opacity:.55;}
 body.glass .mh-eye{color:rgba(11,21,16,.55);}
 body.glassdark .mh-eye,body.dark .mh-eye{color:rgba(255,255,255,.66);}
-.mh-value.masked{letter-spacing:2px;}
+.mh-value.masked{letter-spacing:3px;}
 .mh-sub{font-size:12px;opacity:.8;display:flex;gap:14px;}
 .chart-card{padding:14px 12px 12px;}
 .chart-head{display:flex;align-items:baseline;justify-content:space-between;padding:0 4px 6px;}
@@ -2669,7 +2695,8 @@ body.glass:not(.dark) .gband-b{
 
     <!-- ===== 视图：笔记 ===== -->
     <section class="view" id="view-notes">
-      <div class="chips" id="folderChips"></div>
+      <div class="fnav" id="folderCrumbs"></div>
+      <div class="fgrid" id="folderGrid"></div>
       <div class="sec-head" id="noteDayBar" style="display:none;padding-top:0">
         <span class="t">当天的笔记</span>
         <button class="c-btn" data-act="clearDay">查看全部 ›</button>
@@ -3647,26 +3674,72 @@ function renderDonePage(){
 }
 
 /* ================= 笔记 ================= */
-let activeFolder='all';
-function renderNotes(){
-  const chips=$('#folderChips');
-  const bar=$('#noteDayBar'); if(bar) bar.style.display=noteDay?'flex':'none';
-  const allCount=S.notes.length;
-  chips.innerHTML=
-    `<button class="chip ${activeFolder==='all'?'on':''}" data-act="setFolder" data-id="all">全部 <span>${allCount}</span></button>`+
-    S.folders.map(f=>{
-      const c=S.notes.filter(n=>n.folderId===f.id).length;
-      return `<button class="chip ${activeFolder===f.id?'on':''}" data-act="setFolder" data-id="${f.id}">${esc(f.name)} <span>${c}</span></button>`;
-    }).join('')+
-    `<button class="chip add" data-act="newFolder">＋ 文件夹</button>`;
+let activeFolder=null;   // null = 文件夹首页；否则是当前进入的文件夹 id
+function folderById(id){ return id?S.folders.find(f=>f.id===id)||null:null; }
+function folderChildren(pid){ return S.folders.filter(f=>(f.parentId||null)===(pid||null)); }
+/** 从根到该文件夹的完整路径（根级只有它自己，长度 1） */
+function folderPath(id){
+  const out=[]; let f=folderById(id), guard=0;
+  while(f && guard++<8){ out.unshift(f); f=folderById(f.parentId||null); }
+  return out;
+}
+function folderDepth(id){ return folderPath(id).length; }
+function inFolderTree(id,root){
+  let f=folderById(id), guard=0;
+  while(f && guard++<8){ if(f.id===root) return true; f=folderById(f.parentId||null); }
+  return false;
+}
+/** 这个文件夹连同子文件夹一共多少篇 */
+function folderNoteCount(id){ return S.notes.filter(n=>n.folderId&&inFolderTree(n.folderId,id)).length; }
 
-  const list=S.notes
-    .filter(n=>activeFolder==='all'||n.folderId===activeFolder)
-    .filter(n=>!noteDay||dkey(new Date(n.updatedAt))===noteDay)
-    .sort((a,b)=>b.updatedAt-a.updatedAt);
+function renderNotes(){
+  const bar=$('#noteDayBar'); if(bar) bar.style.display=noteDay?'flex':'none';
+  const cur=folderById(activeFolder);
+  const crumbs=$('#folderCrumbs'), grid=$('#folderGrid');
+
+  // 顶部：首页只有「文件夹 + 新建」；进入某层后是一串面包屑
+  if(cur){
+    const path=folderPath(cur.id);
+    crumbs.innerHTML =
+      `<button class="cr" data-act="setFolder" data-id="root">← 全部</button>`+
+      path.map((f,i)=>`<span class="crs">›</span><button class="cr${i===path.length-1?' on':''}" data-act="setFolder" data-id="${f.id}">${esc(f.name)}</button>`).join('');
+  }else{
+    crumbs.innerHTML = `<span class="cr-t">文件夹</span>`;
+  }
+
+  // 一格一格的文件夹
+  const kids=folderChildren(cur?cur.id:null);
+  const depth=cur?folderDepth(cur.id):0;
+  let g = kids.map(function(f){
+    const n=folderNoteCount(f.id);
+    return `<div class="fcard" data-act="setFolder" data-id="${f.id}">
+      <span class="fic">▤</span>
+      <span class="fn"><span class="fv">${esc(f.name)}</span><span class="fs">${n} 篇${folderChildren(f.id).length?' · 含子文件夹':''}</span></span>
+    </div>`;
+  }).join('');
+  if(depth < 3){
+    g += `<div class="fcard add" data-act="newFolder">
+      <span class="fic">＋</span>
+      <span class="fn"><span class="fv">新建文件夹</span><span class="fs">${cur?'建在「'+esc(cur.name)+'」里':'建在顶层'}</span></span>
+    </div>`;
+  }
+  if(!kids.length && !cur) g = '';
+  grid.innerHTML = g + ((!kids.length && !cur && !g)
+    ? `<div class="fempty">还没有文件夹，点右下角「＋」建一个</div>` : '');
+
+  // 下面才是这个层级的笔记
+  let list;
+  if(noteDay){
+    list=S.notes.filter(n=>dkey(new Date(n.updatedAt))===noteDay);
+  }else if(cur){
+    list=S.notes.filter(n=>n.folderId===cur.id);
+  }else{
+    list=S.notes.filter(n=>!n.folderId||!folderById(n.folderId));
+  }
+  list=list.slice().sort((a,b)=>b.updatedAt-a.updatedAt);
 
   $('#noteList').innerHTML = list.length ? list.map(n=>{
-    const folder=S.folders.find(f=>f.id===n.folderId);
+    const folder=folderById(n.folderId);
     const preview=(n.body||'').replace(/\n+/g,' ').slice(0,80);
     const ns=n.fmt?`${n.fmt.b?'font-weight:700;':''}${n.fmt.big?'font-size:15.5px;':''}${n.fmt.color?'color:'+n.fmt.color+';':''}`:'';
     return `<article class="note-card" data-act="openNote" data-id="${n.id}">
@@ -3679,7 +3752,9 @@ function renderNotes(){
     </article>`;
   }).join('') : (noteDay
     ? `<div class="empty"><div class="em-ic">◷</div><p>这天没有笔记</p><span>换个日期看看</span></div>`
-    : `<div class="empty"><div class="em-ic">▤</div><p>这个文件夹还是空的</p><span>点右下角按钮新建一篇</span></div>`);
+    : (cur
+      ? `<div class="empty"><div class="em-ic">▤</div><p>这个文件夹还是空的</p><span>点右下角按钮新建一篇</span></div>`
+      : ''));
 }
 
 let editingNote=null;
@@ -3690,8 +3765,12 @@ function openNoteEditor(id){
   $('#noteBody').value=n?n.body:'';
   applyFmt($('#noteBody'),n&&n.fmt?{b:!!n.fmt.b,big:!!n.fmt.big,color:n.fmt.color||null}:DEFAULT_FMT);
   const sel=$('#noteFolder');
-  sel.innerHTML=S.folders.map(f=>`<option value="${f.id}">${esc(f.name)}</option>`).join('');
-  sel.value = n ? n.folderId : (activeFolder!=='all'?activeFolder:S.folders[0].id);
+  sel.innerHTML=S.folders.map(f=>{
+    const d=folderDepth(f.id);
+    return `<option value="${f.id}">${'　'.repeat(Math.max(0,d-1))}${esc(f.name)}</option>`;
+  }).join('');
+  const defId=activeFolder||(folderChildren(null)[0]&&folderChildren(null)[0].id)||(S.folders[0]&&S.folders[0].id)||'';
+  sel.value = (n&&folderById(n.folderId)) ? n.folderId : defId;
   openPage('page-note');
   if(!id) setTimeout(()=>$('#noteTitle').focus(),320);
 }
@@ -3715,9 +3794,12 @@ function saveNoteEdit(){
   save(); editingNote=null; closePage('page-note'); renderNotes(); toast('已保存');
 }
 function newFolder(){
-  openInputSheet('新建文件夹','',function(name){
+  const cur=folderById(activeFolder);
+  if(cur && folderDepth(cur.id)>=3){ toast('最多三级文件夹'); return; }
+  openInputSheet(cur?('在「'+cur.name+'」里新建'):'新建文件夹','',function(name){
     if(!name) return;
-    S.folders.push({id:'f_'+uid(),name:name,color:'#3d6a55'});
+    if(S.folders.some(f=>(f.parentId||null)===(cur?cur.id:null)&&f.name===name)){ toast('同级已经有这个文件夹'); return; }
+    S.folders.push({id:'f_'+uid(),name:name,color:'#3d6a55',parentId:cur?cur.id:null});
     save(); renderNotes(); toast('已创建');
   });
 }
@@ -4405,7 +4487,7 @@ let balReal='';
 function applyBalMask(){
   const v=$('#balanceVal'); if(!v) return;
   const hide=S.balHide!==false;
-  v.textContent = hide ? '¥••••••' : balReal;
+  v.textContent = hide ? '日进斗金' : balReal;
   v.classList.toggle('masked', hide);
   const eye=$('#balEye'); if(eye) eye.classList.toggle('off', hide);
 }
@@ -6526,7 +6608,12 @@ document.addEventListener('click',function(e){
       S.todos=S.todos.filter(t=>!t.done); save(); renderTodo(); renderDonePage();
     } break;
 
-    case 'setFolder': activeFolder=id; renderNotes(); break;
+    case 'setFolder': {
+      const v=el.dataset.id;
+      activeFolder = (v==='all'||v==='root')?null:v;
+      noteDay=null;                 // 进文件夹就取消「只看某天」，否则会串
+      renderNotes();
+    } break;
     case 'newFolder': newFolder(); break;
     case 'openNote': openNoteEditor(id); break;
     case 'newNote': openNoteEditor(null); break;
@@ -7179,6 +7266,13 @@ function uiBack(){
   const cur=S._tab;
   const day=(cur==='quick')?memoDay:(cur==='todo')?todoDay:(cur==='notes')?noteDay:(cur==='money')?moneyDay:null;
   if(day){ setCurDay(null); renderCurrent(); setSubtitle(); return true; }
+  // ⑤.5 笔记停在某个文件夹里：先退回上一级文件夹，退回顶层再交给下一步
+  if(cur==='notes'&&activeFolder){
+    const f=folderById(activeFolder);
+    activeFolder = f&&f.parentId ? f.parentId : null;
+    renderNotes();
+    return true;
+  }
   // ⑥ 二级列表退回主页面：笔记→速记、已办→待办、出差统计→日历
   if(cur==='notes'){ switchTab('quick'); return true; }
   if(cur==='done'){ switchTab('todo'); return true; }
