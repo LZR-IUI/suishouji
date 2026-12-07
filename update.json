@@ -1,6 +1,6 @@
 {
-  "versionName": "1.8.11",
-  "versionCode": 10811,
-  "apk": "suishouji-10811.apk",
-  "notes": "液态玻璃整屏铺满浅色雾状柔光，顶底不再压深；新增深色玻璃主题可在设置里切换"
+  "versionName": "1.8.12",
+  "versionCode": 10812,
+  "apk": "suishouji-10812.apk",
+  "notes": "状态栏与小白条改成边到边，背景真正铺满整屏；长按弹出改成单段曲线、等比缩放，不再拉伸文字，顺滑不卡"
 }
