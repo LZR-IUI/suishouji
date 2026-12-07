@@ -1144,7 +1144,7 @@ body.recording .rec-preview{display:block;}
       </div>
       <div class="sec-head"><span class="t">本月标记</span><span class="c" id="calCount"></span></div>
       <div id="calList"></div>
-      <div class="cal-hint">长按日历空白处 → 切到出差统计</div>
+      <div class="cal-hint">长按底栏「日历」两个字 → 切到出差统计</div>
     </section>
 
     <!-- ===== 视图：出差统计 ===== -->
@@ -4116,7 +4116,11 @@ function openPickFan(anchor,key){
   if(!items.length) return;
   const r=anchor.getBoundingClientRect();
   const cx=r.left+r.width/2, cy=r.top+r.height/2;
-  const spots=[{dx:70,dy:-136},{dx:138,dy:-70}];
+  let spots=[{dx:70,dy:-136},{dx:138,dy:-70}];
+  // 靠右边的标签（日历/出差统计）球要往左展，不然出屏
+  const ph=document.querySelector('.phone');
+  const pw=ph?ph.getBoundingClientRect().right:window.innerWidth;
+  if(cx+spots[1].dx+46>pw) spots=spots.map(s=>({dx:-s.dx,dy:s.dy}));
   items.forEach((it,i)=>{
     const el=pick.querySelector('.ji-b'+(i+1));
     el.textContent=it.label;
@@ -4180,28 +4184,22 @@ function bindFanTab(btn,key){
   });
 }
 
-/* 长按日历 / 出差统计的空白处：虚化 → 两个球 → 滑过去切换 */
-let calTimer=null, calStart=null;
-function bindCalLongPress(view){
-  if(!view) return;
-  view.addEventListener('pointerdown',function(e){
-    if(e.target.closest('.ty-cell')||e.target.closest('.cal-cell')) return;
-    calStart={x:e.clientX,y:e.clientY};
-    clearTimeout(calTimer);
-    calTimer=setTimeout(function(){
-      const anchor=$('#view-calendar .cal-card')||view.querySelector('.card')||view;
-      openPickFan(anchor,'cal');
-      calTimer=null;
-    },420);
+/* 日历：长按底栏「日历」两个字 → 虚化 → 两个球「日历 / 出差统计」→ 滑过去切换 */
+function bindTabFan(btn,key){
+  let t=null, opened=false;
+  btn.addEventListener('pointerdown',function(){
+    clearTimeout(t); opened=false;
+    t=setTimeout(function(){ opened=true; openPickFan(btn,key); },380);
   },{passive:true});
+  ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
+    btn.addEventListener(ev,function(){ clearTimeout(t); },{passive:true});
+  });
+  btn.addEventListener('contextmenu',function(e){ e.preventDefault(); });
+  btn.addEventListener('click',function(){
+    if(opened){ opened=false; return; }
+    switchTab(btn.dataset.tab);
+  });
 }
-bindCalLongPress($('#view-calendar'));
-bindCalLongPress($('#view-trip'));
-window.addEventListener('pointermove',function(e){
-  if(calTimer&&calStart&&Math.hypot(e.clientX-calStart.x,e.clientY-calStart.y)>12){ clearTimeout(calTimer); calTimer=null; }
-},{capture:true,passive:true});
-window.addEventListener('pointerup',function(){ clearTimeout(calTimer); calTimer=null; },true);
-window.addEventListener('pointercancel',function(){ clearTimeout(calTimer); calTimer=null; },true);
 
 /* 记账页圆加号：单击选账单截图，长按做自动记账自检 */
 let billFabTimer=null, billFabLongAt=0;
@@ -4340,6 +4338,7 @@ document.addEventListener('contextmenu',e=>{
 $$('.tabbar .tab').forEach(t=>{
   const key=t.dataset.tab;
   if(FAN_SETS[key]){ bindFanTab(t,key); return; }
+  if(key==='calendar'){ bindTabFan(t,'cal'); return; }
   t.addEventListener('click',()=>switchTab(key));
 });
 
