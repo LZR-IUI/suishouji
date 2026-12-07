@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 192 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=192;</script>
+<script>/* PAGE_VER 193 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=193;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -812,6 +812,8 @@ main{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;p
 }
 .ji-b1{background:#2f6a51;}
 .ji-b2{background:#43566b;}
+/* 球里的字本来就够粗，动画期间撤销全局描边：缩放的每一帧不用重新光栅化文字，这是之前掉帧的一大来源 */
+body .ji-ball{-webkit-text-stroke:0;}
 .ji-pick.open .ji-ball{opacity:1;transform:translate3d(-50%,-50%,0) scale(1);}
 .ji-pick.open .ji-ball.sel{transform:translate3d(-50%,-50%,0) scale(1.14);}
 .ji-tip{
@@ -821,21 +823,17 @@ main{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;p
 }
 .ji-pick.open .ji-tip{opacity:1;}
 
-/* ===== 水滴蹦出：从底栏被「挤」出来，先压扁、再拉长、回弹成一颗圆 ===== */
+/* ===== 水滴蹦出：从底栏「挤」出来，快出、轻回弹，全程只做位移 + 等比缩放 ===== */
+/* 只用首尾两个关键帧、一条连续曲线：段与段之间没有速度突变，才不会看着「一顿一顿」 */
 @keyframes jiPop{
-  0%  {opacity:0;transform:translate3d(calc(-50% + var(--ox)),calc(-50% + var(--oy)),0) scale(.16,.10);}
-  26% {opacity:1;transform:translate3d(calc(-50% + var(--ox)*.46),calc(-50% + var(--oy)*.46),0) scale(.50,1.30);}
-  50% {transform:translate3d(calc(-50% + var(--ox)*.10),calc(-50% + var(--oy)*.10),0) scale(1.16,.92);}
-  72% {transform:translate3d(-50%,-50%,0) scale(.93,1.07);}
-  88% {transform:translate3d(-50%,-50%,0) scale(1.02,.985);}
+  0%  {opacity:0;transform:translate3d(calc(-50% + var(--ox)),calc(-50% + var(--oy)),0) scale(.52);}
   100%{opacity:1;transform:translate3d(-50%,-50%,0) scale(1);}
 }
-.ji-pick.open .ji-ball{animation:jiPop .56s cubic-bezier(.2,.86,.22,1) backwards;}
-.ji-pick.open .ji-b2{animation-delay:.06s;}
+.ji-pick.open .ji-ball{animation:jiPop .34s cubic-bezier(.2,1.18,.3,1) backwards;}
+.ji-pick.open .ji-b2{animation-delay:.05s;}
 /* ===== 选中后水滴炸开：只做缩放 + 淡出（不碰 filter，避开逐帧重新栅格化） ===== */
 @keyframes jiBlast{
   0%{transform:translate3d(-50%,-50%,0) scale(1.14);opacity:1;}
-  26%{transform:translate3d(-50%,-50%,0) scale(1.40,.86);opacity:.94;}
   100%{transform:translate3d(-50%,-50%,0) scale(1.9);opacity:0;}
 }
 .ji-ball.blast{animation:jiBlast .32s cubic-bezier(.25,.8,.3,1) forwards !important;}
@@ -6044,6 +6042,10 @@ function applyLook(){
   document.body.classList.toggle('dark', S.theme==='glassdark');
   var __mt=document.querySelector('meta[name="theme-color"]');
   if(__mt) __mt.setAttribute('content', S.theme==='glassdark'?'#1b2422':(S.theme==='glass'?'#ededea':'#f4f3ef'));
+  // 状态栏 / 小白条图标明暗跟着主题走（原生边到边后这两个区域露出的是页面自己的底色）
+  if(window.AndroidNative&&window.AndroidNative.setDarkMode){
+    try{ window.AndroidNative.setDarkMode(S.theme==='glassdark'); }catch(e){}
+  }
   const fog=$('.fog');
   if(!fog) return;
   fog.classList.remove('custom','veil');
@@ -6761,7 +6763,7 @@ function bindLongFan(btn,key){
   let t=null, sx=0, sy=0, opened=false;
   btn.addEventListener('pointerdown',function(e){
     clearTimeout(t); t=null; opened=false; sx=e.clientX; sy=e.clientY;
-    t=setTimeout(function(){ t=null; opened=true; fanLong=true; openPickFan(btn,key); },380);
+    t=setTimeout(function(){ t=null; opened=true; fanLong=true; openPickFan(btn,key); },320);
   },{passive:true});
   window.addEventListener('pointermove',function(e){
     if(t&&Math.hypot(e.clientX-sx,e.clientY-sy)>14){ clearTimeout(t); t=null; }
