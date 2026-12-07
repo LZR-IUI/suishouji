@@ -670,6 +670,17 @@ main{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;p
   border-radius:11px;
 }
 .cal-cell .d{font-size:14px;font-variant-numeric:tabular-nums;}
+/* 农历切换 */
+.cal-lu{flex:none;margin-left:8px;padding:3px 9px;border-radius:9px;font-size:11px;letter-spacing:.4px;
+  color:var(--sub);background:rgba(255,255,255,.55);border:1px solid rgba(47,106,81,.16);}
+.cal-lu.on{color:#fff;background:var(--accent);border-color:transparent;}
+.cal-grid.lu .cal-cell{height:56px;gap:1px;}
+.cal-cell .lu{font-size:9px;line-height:1.1;color:#9c968a;letter-spacing:-.2px;}
+.cal-cell .lu.m{font-size:9.5px;color:#8d8779;font-weight:600;}
+.cal-cell.dim .lu{color:#cfc9bd;}
+.cal-cell.today .lu{color:#3d7a63;}
+.cal-cell.bd .lu{color:#b16060;}
+.cal-cell.focus .lu{color:#3d7a63;}
 .cal-cell.dim .d{color:#cdc7bb;}
 .cal-cell.today{background:rgba(47,106,81,.16);box-shadow:inset 0 0 0 1px rgba(47,106,81,.35);}
 .cal-cell.today .d{color:var(--accent);font-weight:700;}
@@ -698,6 +709,10 @@ main{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;p
 .bday-box .brow .bt b{font-size:13px;}
 .bday-name{width:100%;margin-top:9px;padding:9px 11px;border-radius:11px;font-size:13px;outline:none;
   background:rgba(255,255,255,.8);border:1px solid rgba(198,58,58,.22);color:#7d2c2c;}
+.bday-row+.bday-row{margin-top:10px;padding-top:9px;border-top:1px dashed rgba(198,58,58,.22);}
+.bday-add{margin-top:10px;flex-wrap:wrap;row-gap:8px;}
+.bday-add .tb-btn{flex:none;}
+.bday-hint{margin-top:8px;font-size:10.5px;line-height:1.5;color:#a8757a;}
 .bday-emo{font-size:26px;text-align:center;margin:6px 0 8px;}
 .bday-t1{text-align:center;font-size:15px;font-weight:650;color:#8f3232;margin:0 0 5px;}
 .bday-t2{text-align:center;font-size:12px;color:var(--sub);margin:0 0 16px;}
@@ -1318,6 +1333,7 @@ body.recording .rec-preview{display:block;}
         <div class="cal-head">
           <div class="cal-l">
             <button class="cal-title" id="calTitle" data-act="calJump">2026年12月</button>
+            <button class="cal-lu" id="calLu" data-act="calLunar">农历</button>
           </div>
           <div class="cal-nav">
             <button data-act="calPrev"><svg viewBox="0 0 24 24"><path d="M14.5 6l-6 6 6 6"/></svg></button>
@@ -3345,6 +3361,46 @@ const MARKS=[
 ];
 function markColor(k){ const m=MARKS.find(x=>x.k===k); return m?m.c:'#ccc'; }
 
+/* 农历：用系统日历（Intl 中国历法）换算，不内置年表，任何年份都准 */
+let calLunar=!!(S&&S.calLunar);
+let LU_FMT=null;
+try{ LU_FMT=new Intl.DateTimeFormat('zh-CN-u-ca-chinese',{month:'numeric',day:'numeric'}); }catch(e){ LU_FMT=null; }
+const LU_DAY=['初一','初二','初三','初四','初五','初六','初七','初八','初九','初十',
+  '十一','十二','十三','十四','十五','十六','十七','十八','十九','二十',
+  '廿一','廿二','廿三','廿四','廿五','廿六','廿七','廿八','廿九','三十'];
+const LU_MON=['正月','二月','三月','四月','五月','六月','七月','八月','九月','十月','冬月','腊月'];
+const luCache={};
+/* 返回 {t:显示文本, m:是否初一/月名}；Edge/Chrome 的 month 是数字或「闰6」 */
+function lunarOf(k){
+  if(charCacheHas(k)) return luCache[k];
+  if(!LU_FMT){ luCache[k]={t:'',m:0}; return luCache[k]; }
+  let mv='', dn=0;
+  try{
+    const ps=LU_FMT.formatToParts(new Date(k+'T00:00:00'));
+    ps.forEach(function(p){ if(p.type==='month') mv=p.value; else if(p.type==='day') dn=parseInt(p.value,10)||0; });
+  }catch(e){ luCache[k]={t:'',m:0}; return luCache[k]; }
+  let txt='', mon=0, leap=0;
+  if(!dn){ txt=''; }
+  else if(dn===1){
+    leap=mv.indexOf('闰')>=0?1:0;
+    mon=parseInt(String(mv).replace('闰',''),10)||0;
+    txt=(leap?'闰':'')+(LU_MON[mon-1]||mv);
+  }else{
+    mon=parseInt(String(mv).replace('闰',''),10)||0;
+    leap=mv.indexOf('闰')>=0?1:0;
+    txt=LU_DAY[dn-1]||'';
+  }
+  luCache[k]={t:txt, m:dn===1?1:0, mon:mon, day:dn, leap:leap};
+  return luCache[k];
+}
+function charCacheHas(k){ return !!luCache[k]; }
+function calLunarOn(){
+  const b=$('#calLu');
+  if(b) b.classList.toggle('on', calLunar);
+  const g=$('#calGrid');
+  if(g) g.classList.toggle('lu', calLunar);
+}
+
 function renderCalendar(){
   const {y,m}=calCursor;
   $('#calTitle').innerHTML=`${y}年${m}月<span class="cv"></span>`;
@@ -3365,32 +3421,37 @@ function renderCalendar(){
       : `<span class="dots"></span>`;
     const cls=['cal-cell'];
     if(k===today) cls.push('today');
-    if(S.bdays&&S.bdays[k.slice(5)]) cls.push('bd');
+    if(S.bdays&&bdayEntriesOn(k).length) cls.push('bd');
     if(calFocus===k) cls.push('focus');
-    html+=`<div class="${cls.join(' ')}" data-act="openDay" data-k="${k}"><span class="d">${d}</span>${dots}</div>`;
+    const lt=calLunar?lunarOf(k):null;
+    const lu=(lt&&lt.t)?`<span class="lu${lt.m?' m':''}">${lt.t}</span>`:'';
+    html+=`<div class="${cls.join(' ')}" data-act="openDay" data-k="${k}"><span class="d">${d}</span>${lu}${dots}</div>`;
   }
   const tail=(7-((startPad+days)%7))%7;
   for(let i=1;i<=tail;i++){
     html+=`<div class="cal-cell dim"><span class="d">${i}</span></div>`;
   }
   $('#calGrid').innerHTML=html;
+  calLunarOn();
 
   // 本月标记列表
   const prefix=`${y}-${pad(m)}`;
   const items=Object.keys(S.marks).filter(k=>k.indexOf(prefix)===0&&((S.marks[k].marks||[]).length||S.marks[k].note))
     .sort();
-  const bdKeys=Object.keys(S.bdays||{}).filter(k=>k.indexOf(pad(m)+'-')===0).sort();
-  const bdRows=bdKeys.map(mmdd=>{
-    const dd=+mmdd.slice(3), b=S.bdays[mmdd]||{};
-    return `<div class="note-card" data-act="openDay" data-k="${y}-${mmdd}" style="padding:12px 14px;background:rgba(198,58,58,.10);border-color:rgba(198,58,58,.16)">
+  const bdList=bdayRowsOfMonth(y,m);
+  const bdRows=bdList.map(function(e){
+    const b=e.b||{};
+    const dd=+e.sk.slice(8,10);
+    const tag=e.kind==='lunar'?('🎂 生日 · 农历 '+lunarTxtOf(e.key)):'🎂 生日';
+    return `<div class="note-card" data-act="openDay" data-k="${e.sk}" style="padding:12px 14px;background:rgba(198,58,58,.10);border-color:rgba(198,58,58,.16)">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
-        <span style="font-size:14px;font-weight:600;color:#8f3232">${m}月${dd}日 <span style="font-size:11.5px;color:#a85a5a;font-weight:400">🎂 生日</span></span>
+        <span style="font-size:14px;font-weight:600;color:#8f3232">${m}月${dd}日 <span style="font-size:11.5px;color:#a85a5a;font-weight:400">${tag}</span></span>
         <span style="font-size:11px;color:#a85a5a">每年</span>
       </div>
       <div style="font-size:12px;color:#8f3232;margin-top:5px">${esc((b.n||'').trim()||'生日')}</div>
     </div>`;
   }).join('');
-  const total=items.length+bdKeys.length;
+  const total=items.length+bdList.length;
   $('#calCount').textContent=total?total+' 天有标记':'';
   const markRows=items.length?items.map(k=>{
     const mk=S.marks[k];
@@ -3404,7 +3465,7 @@ function renderCalendar(){
       </div>
       <div style="font-size:12px;color:var(--sub);margin-top:5px">${esc(names)}${names&&mk.note?' · ':''}${esc(mk.note||'')}</div>
     </div>`;
-  }).join('') : (bdKeys.length?'':`<div class="empty"><div class="em-ic">◷</div><p>本月还没有标记</p><span>点日历上任意一天开始标记</span></div>`);
+  }).join('') : (bdList.length?'':`<div class="empty"><div class="em-ic">◷</div><p>本月还没有标记</p><span>点日历上任意一天开始标记</span></div>`);
   $('#calList').innerHTML=bdRows+markRows;
 }
 
@@ -3416,7 +3477,7 @@ function openDay(k){
 
   openSheet(`
     <div class="sheet-title">
-      <span>${d.getMonth()+1}月${d.getDate()}日 ${WEEK[d.getDay()]}</span>
+      <span>${d.getMonth()+1}月${d.getDate()}日 ${WEEK[d.getDay()]}${(()=>{const t=lunarFull(k);return t?'<span style="font-size:11.5px;font-weight:400;color:var(--sub);margin-left:7px">农历 '+t+'</span>':'';})()}</span>
       <button class="x" data-act="closeSheet">✕</button>
     </div>
     <div class="mark-grid">
@@ -3438,15 +3499,14 @@ function openDay(k){
       S.marks[k]=cur; save();
     });
   }
-  const bn=$('#bdayName');
-  if(bn){
-    bn.addEventListener('input',()=>{
-      const key=k.slice(5);
+  $$('.bday-name').forEach(function(inp){
+    const bk=inp.dataset.bk;
+    inp.addEventListener('input',()=>{
       S.bdays=S.bdays||{};
-      S.bdays[key]=Object.assign({},S.bdays[key]||{},{n:bn.value});
+      S.bdays[bk]=Object.assign({},S.bdays[bk]||{},{n:inp.value});
       save(); renderCalendar();
     });
-  }
+  });
 }
 function toggleMark(k,m){
   const cur=S.marks[k]||{marks:[],note:''};
@@ -3498,50 +3558,122 @@ document.addEventListener('keydown',function(e){
   if(!t||!t.id||t.id!=='calJumpIn') return;
   if(e.key==='Enter'||e.keyCode===13){ e.preventDefault(); calJumpGo(); t.blur(); }
 });
-/* 生日：按「月-日」存，每年重复 */
-function bdayOf(k){ return (S.bdays||{})[k.slice(5)]||null; }
-function bdayBlock(k){
-  const b=bdayOf(k);
-  const m=+k.slice(5,7), d=+k.slice(8,10);
-  if(b){
-    return `<div class="bday-box">
-      <div class="brow">
-        <span class="bt">🎂 生日 · 每年 ${m}月${d}日</span>
-        <button class="tb-btn ghost" data-act="bdayDel" data-k="${k}">删掉</button>
-      </div>
-      <input id="bdayName" class="bday-name" placeholder="谁过生日？如 妈妈" value="${esc(b.n||'')}">
-    </div>`;
-  }
-  return `<div class="bday-box">
-    <div class="brow">
-      <span class="bt">这一天是生日？标记后日历上是红底，每年都提醒</span>
-      <button class="tb-btn solid" data-act="bdayAdd" data-k="${k}">标记生日</button>
-    </div>
-  </div>`;
+/* 生日：公历存 'MM-DD'，农历存 'L<月>-<日>'（取农历月/日数字），每年重复 */
+function lunarTxtOf(key){
+  const mon=+key.slice(1,key.indexOf('-'));
+  const day=+key.slice(key.indexOf('-')+1);
+  return (LU_MON[mon-1]||'')+(LU_DAY[day-1]||'');
 }
-function bdayAdd(k){
+/* 某天的完整农历（月+日，如「冬月初一」） */
+function lunarFull(k){
+  const l=lunarOf(k);
+  return (l&&l.day)?lunarTxtOf('L'+l.mon+'-'+l.day):'';
+}
+const luSolarCache={};
+/* 某公历年里，每个农历「月-日」落在哪一天（扫全年一次，缓存） */
+function lunarSolarInYear(year){
+  const ck=String(year);
+  if(luSolarCache[ck]) return luSolarCache[ck];
+  const map={};
+  const d=new Date(year,0,1);
+  while(d.getFullYear()===year){
+    const l=lunarOf(dkey(d));
+    if(l&&l.day){
+      const mk='L'+l.mon+'-'+l.day;
+      if(!map[mk]) map[mk]=dkey(d);
+    }
+    d.setDate(d.getDate()+1);
+  }
+  luSolarCache[ck]=map;
+  return map;
+}
+/* 这一天上的生日条目（公历 + 命中的农历，可能各一个） */
+function bdayEntriesOn(k){
+  const bd=S.bdays||{}; const out=[];
+  const sKey=k.slice(5);
+  if(bd[sKey]) out.push({key:sKey, b:bd[sKey], kind:'solar'});
+  const map=lunarSolarInYear(+k.slice(0,4));
+  Object.keys(bd).forEach(function(key){
+    if(key.charAt(0)!=='L' || !bd[key]) return;
+    if(map[key]===k) out.push({key:key, b:bd[key], kind:'lunar'});
+  });
+  return out;
+}
+/* 某年某月里的生日（农历的换成当年公历日期） */
+function bdayRowsOfMonth(y,m){
+  const bd=S.bdays||{}; const map=lunarSolarInYear(y); const rows=[];
+  Object.keys(bd).forEach(function(key){
+    if(!bd[key]) return;
+    if(key.charAt(0)==='L'){
+      const sk=map[key];
+      if(!sk || +sk.slice(5,7)!==m) return;
+      rows.push({key:key, sk:sk, b:bd[key], kind:'lunar'});
+    }else{
+      if(+key.slice(0,2)!==m) return;
+      rows.push({key:key, sk:y+'-'+key, b:bd[key], kind:'solar'});
+    }
+  });
+  rows.sort(function(a,b){ return a.sk<b.sk?-1:1; });
+  return rows;
+}
+function bdayBlock(k){
+  const ents=bdayEntriesOn(k);
+  const l=lunarOf(k);
+  const ltxt=(l&&l.day)?lunarTxtOf('L'+l.mon+'-'+l.day):'';
+  const rows=ents.map(function(e){
+    const b=e.b||{};
+    const tag=e.kind==='lunar'?('农历 '+lunarTxtOf(e.key)):('公历 '+(+e.key.slice(0,2))+'月'+(+e.key.slice(3))+'日');
+    return `<div class="bday-row">
+      <div class="brow">
+        <span class="bt">🎂 ${esc((b.n||'').trim()||'生日')} · ${tag}</span>
+        <button class="tb-btn ghost" data-act="bdayDel" data-k="${k}" data-bk="${e.key}">删掉</button>
+      </div>
+      <input id="bdayName_${e.key}" class="bday-name" data-bk="${e.key}" placeholder="谁过生日？如 妈妈" value="${esc(b.n||'')}">
+    </div>`;
+  }).join('');
+  const hasSolar=ents.some(function(e){ return e.kind==='solar'; });
+  const hasLunar=ents.some(function(e){ return e.kind==='lunar'; });
+  const lunarKey=(l&&l.day)?('L'+l.mon+'-'+l.day):'';
+  const btns=[
+    hasSolar?'':'<button class="tb-btn solid" data-act="bdayAdd" data-k="'+k+'" data-kind="solar">按公历</button>',
+    (hasLunar||!lunarKey)?'':'<button class="tb-btn solid" data-act="bdayAdd" data-k="'+k+'" data-kind="lunar">按农历 '+esc(ltxt)+'</button>'
+  ].join('');
+  const addRow=btns?`<div class="brow bday-add"><span class="bt">${ents.length?'再加一个：':'这一天是生日？'}</span>${btns}</div>`:'';
+  const hint=`<div class="bday-hint">公历＝每年 ${+k.slice(5,7)}月${+k.slice(8,10)}日；农历＝每年农历同一天，公历日期会变（这天是${ltxt?'农历 '+esc(ltxt):'—'}）</div>`;
+  return `<div class="bday-box">${rows}${addRow}${hint}</div>`;
+}
+function bdayAdd(k, kind){
   S.bdays=S.bdays||{};
-  S.bdays[k.slice(5)]={n:''};
+  if(kind==='lunar'){
+    const l=lunarOf(k);
+    if(!l||!l.day){ toast('这天算不出农历，换一天试试'); return; }
+    S.bdays['L'+l.mon+'-'+l.day]={n:'',kind:'lunar',mon:l.mon,day:l.day};
+  }else{
+    S.bdays[k.slice(5)]={n:'',kind:'solar'};
+  }
   save(); renderCalendar(); openDay(k);
 }
-function bdayDel(k){
-  if(S.bdays) delete S.bdays[k.slice(5)];
+function bdayDel(k, bk){
+  if(S.bdays) delete S.bdays[bk||k.slice(5)];
   save(); renderCalendar(); openDay(k);
 }
 /* 生日当天早上 8 点弹一次 */
 function checkBday(){
   const now=new Date();
   const k=dkey(now);
-  const b=(S.bdays||{})[k.slice(5)];
-  if(!b) return;
+  const ents=bdayEntriesOn(k);
+  if(!ents.length) return;
   if(now.getHours()<8) return;
   const flag='iui_bday_'+k;
   try{ if(localStorage.getItem(flag)) return; localStorage.setItem(flag,'1'); }catch(e){}
-  const name=(b.n||'').trim();
+  const names=ents.map(function(e){
+    const n=((e.b||{}).n||'').trim();
+    return (n?esc(n):'有人')+(e.kind==='lunar'?'（农历）':'');
+  }).join('、');
   openSheet(`<div class="sheet-title"><span>生日提醒</span><button class="x" data-act="closeSheet">✕</button></div>
     <div class="bday-tip">
       <div class="bday-emo">🎂</div>
-      <p class="bday-t1">今天是${name?esc(name):'有人'}的生日</p>
+      <p class="bday-t1">今天是${names}的生日</p>
       <p class="bday-t2">${k.slice(5,7)*1}月${k.slice(8,10)*1}日 ${WEEK[now.getDay()]} · 记得说句生日快乐</p>
     </div>
     <div class="sheet-actions"><button class="btn-solid" data-act="closeSheet" style="flex:1">知道了</button></div>`);
@@ -4821,8 +4953,8 @@ document.addEventListener('click',function(e){
     case 'tripBaseSave': tripBaseSave(); break;
     case 'calJump': calJumpOpen(); break;
     case 'calJumpGo': calJumpGo(); break;
-    case 'bdayAdd': bdayAdd(el.dataset.k); break;
-    case 'bdayDel': bdayDel(el.dataset.k); break;
+    case 'bdayAdd': bdayAdd(el.dataset.k, el.dataset.kind); break;
+    case 'bdayDel': bdayDel(el.dataset.k, el.dataset.bk); break;
     case 'acctEdit': startAcctEdit(); break;
     case 'acctCancel': cancelAcctEdit(); break;
     case 'acctDel': deleteAcctRow(el.dataset.id); break;
@@ -4839,6 +4971,7 @@ document.addEventListener('click',function(e){
     case 'calNext': calFocus=null; calCursor.m++; if(calCursor.m>12){calCursor.m=1;calCursor.y++;} renderCalendar(); break;
     case 'calToday': { calFocus=null; const n=new Date(); calCursor={y:n.getFullYear(),m:n.getMonth()+1}; renderCalendar(); } break;
     case 'openDay': openDay(k); break;
+    case 'calLunar': calLunar=!calLunar; S.calLunar=calLunar; save(); renderCalendar(); break;
     case 'toggleMark': toggleMark(k,el.dataset.m); break;
 
     case 'openSheetsPage': closeSheet(); renderSheetList(); openPage('page-sheets'); break;
