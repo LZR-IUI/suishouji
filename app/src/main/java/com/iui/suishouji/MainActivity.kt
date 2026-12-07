@@ -270,6 +270,18 @@ class MainActivity : Activity() {
             }
         }
 
+        /** 兜底：直接扫最近几天的短信收件箱，补上那些压根没投递广播的短信 */
+        @JavascriptInterface
+        fun syncSms(days: Int): String = try {
+            if (!hasSmsPerm()) {
+                org.json.JSONObject().put("ok", false).put("needPerm", true).toString()
+            } else {
+                SmsInbox.scan(this@MainActivity, days.coerceIn(1, 30))
+            }
+        } catch (e: Exception) {
+            org.json.JSONObject().put("ok", false).put("err", e.message ?: "").toString()
+        }
+
         /** 识别账单截图：结果异步回给页面 window.__onOcr */
         @JavascriptInterface
         fun ocrBill(dataUrl: String) {
