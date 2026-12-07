@@ -119,6 +119,7 @@ object BankSmsParser {
 
     /** 从短信里挑出真正的交易金额，跳过"余额 / 可用额度"这类数字 */
     private fun extractAmount(raw: String): Double? {
+        val bals = balanceValues(raw)
         for (re in amountPatterns) {
             for (m in re.findAll(raw)) {
                 val g = m.groups[1] ?: continue
@@ -126,11 +127,20 @@ object BankSmsParser {
                 val before = raw.substring(maxOf(0, start - 12), start)
                 if (residualWords.any { before.contains(it) }) continue
                 val v = g.value.replace(",", "").toDoubleOrNull() ?: continue
-                if (v > 0.0) return v
+                if (v <= 0.0) continue
+                // 数字正好等于本条短信里的余额/额度，说明抓到的是余额列
+                if (bals.any { Math.abs(it - v) < 0.005 }) continue
+                return v
             }
         }
         return null
     }
+
+    /** 短信里明写的余额数值（余额/可用余额/账户余额…），OCR 或排版换行都不影响 */
+    private val balValueRe = Regex("""(?:余额|可用余额|账户余额|帐户余额|当前余额|结余)\s*[:：]?\s*(?:人民币|CNY|RMB|¥|￥)?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)""")
+
+    private fun balanceValues(raw: String): List<Double> =
+        balValueRe.findAll(raw).mapNotNull { it.groupValues[1].replace(",", "").toDoubleOrNull() }.toList()
 
     private fun smsDate(raw: String, ts: Long): String {
         val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA)
