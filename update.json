@@ -1,6 +1,6 @@
 {
-  "versionName": "1.8.8",
-  "versionCode": 10808,
-  "apk": "suishouji-10808.apk",
-  "notes": "日历可切农历；生日支持公历/农历两种记法（农历生日按每年农历同一天提醒）"
+  "versionName": "1.8.9",
+  "versionCode": 10809,
+  "apk": "suishouji-10809.apk",
+  "notes": "汇总行把开机/售后提到最前（开机黄底、售后蓝底）；新增页面热更新：以后改页面只下约 70KB，不必重下整个 APK"
 }
