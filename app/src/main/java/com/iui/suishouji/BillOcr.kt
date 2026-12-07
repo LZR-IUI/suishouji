@@ -164,8 +164,15 @@ object BillOcr {
         return t.replace('\uFF0B', '+').replace('\uFF0E', '.').trim()
     }
 
-    /** 余额 / 可用额度 那一列，连同标签和数字一起切掉 */
-    private val balRe = Regex("""(?:零钱余额|账户余额|可用余额|当前余额|余额|可用额度|总额度|额度)\s*[¥￥]?\s*[\d,]""")
+    /** 余额 / 可用额度 那一列，连同标签和数字一起切掉。
+        OCR 常把「余 额」拆开、或把「余」认成「佘」，所以允许字间空格并兼容常见误识。 */
+    private val balRe = Regex("""(?:零\s*钱\s*余\s*额|账\s*户\s*余\s*额|帐\s*户\s*余\s*额|可\s*用\s*余\s*额|当\s*前\s*余\s*额|历\s*史\s*余\s*额|结\s*余|余\s*款|[余佘]\s*额|可\s*用\s*额\s*度|总\s*额\s*度|额\s*度)\s*[:：]?\s*[¥￥]?\s*[\d]""")
+
+    /** 行里出现的余额数值：用来把「余额数字」从候选金额里剔掉 */
+    private val balNum = Regex("""(?:零钱余额|账户余额|帐户余额|可用余额|当前余额|历史余额|结余|余款|余\s*额)\s*[:：]?\s*[¥￥]?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)""")
+
+    private fun balanceVals(s: String): List<Double> =
+        balNum.findAll(s).mapNotNull { it.groupValues[1].replace(",", "").toDoubleOrNull() }.toList()
 
     private fun cutBalance(s: String): String {
         val m = balRe.find(s) ?: return s.trim()
@@ -245,8 +252,11 @@ object BillOcr {
         if (v <= 0.0 || v > 10_000_000.0) return null
         val prefix = t.substring(0, m.range.first).trim()
         if (prefix.isBlank() && sign.isBlank() && dec.isBlank()) return null
-        // 块尾跟着的是"余额 / 可用额度"这种数字，不是这笔的钱
-        if (prefix.contains("余额") || prefix.contains("额度") || prefix.contains("积分")) return null
+        // 块尾跟着的是"余额 / 可用额度"这种数字，不是这笔的钱（OCR 可能在字间多插空格）
+        val pf = prefix.replace(Regex("""\s+"""), "")
+        if (pf.contains("余额") || pf.contains("额度") || pf.contains("积分") || pf.contains("结余")) return null
+        // 这个数字和本行写明的余额一模一样，也是余额列
+        if (balanceVals(t).any { kotlin.math.abs(it - v) < 0.005 }) return null
         return Amt(v, sign, -1, prefix)
     }
 
@@ -332,6 +342,9 @@ object BillOcr {
                 amtTry = Amt(v, m.groupValues[1], -1, "")
             }
             val amt = amtTry ?: return@forEachIndexed
+            // 最后一道闸：挑中的金额正好等于本行余额/额度，一律当余额行丢掉
+            val rowRaw = row.joinToString(" ") { it.text }
+            if (balanceVals(rowRaw).any { kotlin.math.abs(it - amt.v) < 0.005 }) return@forEachIndexed
 
             var time = ""
             row.forEach { l ->
