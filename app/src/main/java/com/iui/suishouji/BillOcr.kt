@@ -275,7 +275,7 @@ object BillOcr {
 
         rows.forEachIndexed { idx, row ->
             val rowText = texts[idx]
-            if (rowText.isEmpty()) return@forEach
+            if (rowText.isEmpty()) return@forEachIndexed
 
             // ① 先看是不是日期分组头
             val hit = hits[idx]
@@ -299,9 +299,9 @@ object BillOcr {
             }
 
             // 汇总行（"合计 1234.00"、"本月支出 …"）只在开头命中时跳过，别误伤长名称的商户
-            if (skipWords.any { rowText.trim().startsWith(it) }) return@forEach
+            if (skipWords.any { rowText.trim().startsWith(it) }) return@forEachIndexed
             // 同时出现"支出"和"收入"的是月度汇总，不是一笔流水
-            if (rowText.contains("支出") && rowText.contains("收入")) return@forEach
+            if (rowText.contains("支出") && rowText.contains("收入")) return@forEachIndexed
 
             // ② 找金额：右往左，先认整块纯金额，再认块尾金额。
             //    每块先切掉余额列、再抠掉日期时间，手机号和订单号就不会冒充金额。
@@ -327,11 +327,11 @@ object BillOcr {
             }
             if (amtTry == null) {
                 val core = coreText(row.joinToString(" ") { it.text })
-                val m = amtLoose.find(core) ?: return@forEach
-                val v = m.groupValues[2].replace(",", "").toDoubleOrNull() ?: return@forEach
+                val m = amtLoose.find(core) ?: return@forEachIndexed
+                val v = m.groupValues[2].replace(",", "").toDoubleOrNull() ?: return@forEachIndexed
                 amtTry = Amt(v, m.groupValues[1], -1, "")
             }
-            val amt = amtTry ?: return@forEach
+            val amt = amtTry ?: return@forEachIndexed
 
             var time = ""
             row.forEach { l ->
