@@ -9,15 +9,19 @@ import java.util.UUID
 /**
  * 解析银行短信里的收支。
  * 短信里金额、方向、卡尾号基本都是明文，比 App 通知可靠得多，所以自动记账只走这条路。
- * 认不出就丢，原文留在 src 里方便人工核对。
+ * 认不出就丢，原文留在诊断面板里方便人工核对。
  */
 object BankSmsParser {
 
+    /** 金额：先认带语境的，再认裸金额。全都要求不是"余额/额度/积分"那种数字。 */
     private val amountPatterns = listOf(
+        Regex("""(?:交易金额|消费金额|金额|交易|消费|支付|付款|支出|收入|存入|转入|转出|扣款|取款|还款|入账|到账)[:：为]?\s*(?:人民币|CNY|RMB|¥|￥)?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)"""),
         Regex("""(?:人民币|RMB|CNY|¥|￥)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)"""),
-        Regex("""([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*元"""),
-        Regex("""金额\s*[:：]?\s*(?:人民币|CNY|RMB)?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)""")
+        Regex("""([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*元""")
     )
+
+    /** 这些词后面的数字不是这笔交易的钱 */
+    private val residualWords = listOf("余额", "额度", "限额", "积分", "可用", "剩余", "账单")
 
     private val inWords = listOf(
         "收入", "存入", "转入", "入账", "到账", "退款", "退货", "汇入",
@@ -30,8 +34,9 @@ object BankSmsParser {
     )
 
     private val ignoreWords = listOf(
-        "验证码", "动态码", "校验码", "登录", "密码", "额度提醒",
-        "账单日", "到期还款日", "请勿泄露", "谨防", "诈骗", "中奖", "贷款", "理财推荐"
+        "验证码", "动态码", "校验码", "登录密码", "修改密码", "额度提醒",
+        "账单日", "到期还款日", "请勿泄露", "谨防", "诈骗", "中奖", "贷款",
+        "理财推荐", "回馈", "活动", "优惠券", "办理", "下载", "退订"
     )
 
     private val bankNames = listOf(
@@ -44,27 +49,41 @@ object BankSmsParser {
         "汇丰", "渣打", "花旗", "东亚银行", "星展"
     )
 
-    /** 是不是一条和钱有关的银行短信（用来区分营销/验证码短信） */
-    fun looksLikeBank(raw: String): Boolean {
-        if (ignoreWords.any { raw.contains(it) }) return false
-        val hasBank = bankNames.any { raw.contains(it) } || raw.contains("银行") ||
-            raw.contains("信用卡") || raw.contains("储蓄卡") || raw.contains("借记卡")
-        val hasMoney = amountPatterns.any { it.containsMatchIn(raw) }
-        return hasBank && hasMoney
+    /** 卡/账户的隐含说法，很多小银行的短信正文里不写"银行"两个字 */
+    private val cardHints = listOf(
+        "银行", "信用卡", "储蓄卡", "借记卡", "贷记卡", "一卡通", "账户", "账号",
+        "卡号", "尾号", "储蓄账户", "活期", "借记账户"
+    )
+
+    /** 955xx/953xx 这类银行服务号，正文不写银行名也能认 */
+    fun senderLooksBank(sender: String): Boolean {
+        val s = sender.filter { it.isDigit() }
+        if (s.length < 5 || s.length > 6) return false
+        return s.startsWith("95")
     }
+
+    /** 是不是一条和钱有关的银行短信（用来区分营销/验证码短信） */
+    fun looksLikeBank(raw: String, sender: String = ""): Boolean {
+        if (ignoreWords.any { raw.contains(it) }) return false
+        if (!hasMoney(raw)) return false
+        val hasBank = bankNames.any { raw.contains(it) } || cardHints.any { raw.contains(it) }
+        if (hasBank) return true
+        // 正文没点名，但来自银行服务号，且出现了收支字眼，也算
+        return senderLooksBank(sender) &&
+            (inWords.any { raw.contains(it) } || outWords.any { raw.contains(it) })
+    }
+
+    fun hasMoney(raw: String): Boolean = extractAmount(raw) != null
 
     fun parse(sender: String, rawIn: String, ts: Long): PayItem? {
         val raw = rawIn.replace('\n', ' ').replace('\u00A0', ' ').trim()
         if (raw.length < 8) return null
         if (ignoreWords.any { raw.contains(it) }) return null
 
-        val hasBank = bankNames.any { raw.contains(it) } || raw.contains("银行") ||
-            raw.contains("信用卡") || raw.contains("储蓄卡") || raw.contains("借记卡")
-        if (!hasBank) return null
+        val hasBank = bankNames.any { raw.contains(it) } || cardHints.any { raw.contains(it) }
+        if (!hasBank && !senderLooksBank(sender)) return null
 
-        val amount = amountPatterns.firstNotNullOfOrNull { r ->
-            r.find(raw)?.groupValues?.getOrNull(1)?.replace(",", "")?.toDoubleOrNull()
-        } ?: return null
+        val amount = extractAmount(raw) ?: return null
         if (amount <= 0.0 || amount > 10_000_000.0) return null
 
         val hitIn = inWords.filter { raw.contains(it) }
@@ -96,6 +115,21 @@ object BankSmsParser {
             src = raw.take(200),
             fingerprint = fp
         )
+    }
+
+    /** 从短信里挑出真正的交易金额，跳过"余额 / 可用额度"这类数字 */
+    private fun extractAmount(raw: String): Double? {
+        for (re in amountPatterns) {
+            for (m in re.findAll(raw)) {
+                val g = m.groups[1] ?: continue
+                val start = g.range.first
+                val before = raw.substring(maxOf(0, start - 12), start)
+                if (residualWords.any { before.contains(it) }) continue
+                val v = g.value.replace(",", "").toDoubleOrNull() ?: continue
+                if (v > 0.0) return v
+            }
+        }
+        return null
     }
 
     private fun smsDate(raw: String, ts: Long): String {
