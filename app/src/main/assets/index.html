@@ -392,6 +392,11 @@ main{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;p
 .ch-bank{background:rgba(176,125,52,.15);color:#9a6a18;}
 .ch-manual{background:rgba(0,0,0,.055);color:#8a877e;}
 .acct-row{display:flex;align-items:center;gap:8px;padding:11px 0;border-bottom:1px dashed rgba(0,0,0,.06);}
+.ac-ic{width:26px;height:26px;flex:none;border-radius:9px;display:grid;place-items:center;
+  font-size:14px;font-weight:700;color:#fff;line-height:1;}
+.ac-ic.wechat{background:linear-gradient(140deg,#2ee07f,#07c160);box-shadow:0 5px 12px -5px rgba(7,193,96,.75);}
+.ac-ic.alipay{background:linear-gradient(140deg,#4aa2ff,#1677ff);box-shadow:0 5px 12px -5px rgba(22,119,255,.7);}
+.acct-row .al .ac-nm{font-size:14px;font-weight:600;color:var(--ink);}
 .acct-row .al{flex:1;min-width:0;font-size:13.5px;color:var(--ink2);display:flex;align-items:center;gap:7px;}
 .acct-row .al .sub{font-size:10.5px;color:var(--sub);}
 .acct-row .ai{width:106px;text-align:right;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;
@@ -630,6 +635,19 @@ main{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;p
   backdrop-filter:blur(42px) saturate(1.9);
 }
 .sheet.on{transform:none;box-shadow:0 -20px 60px -30px rgba(20,34,28,.7), inset 0 1px 0 rgba(255,255,255,.9);}
+/* 余额明细：居中弹窗 */
+.sheet.acct{
+  left:16px;right:16px;top:0;bottom:0;margin:auto;
+  height:fit-content;max-height:74%;
+  border:1px solid rgba(255,255,255,.85);
+  border-radius:22px;
+  padding:16px 18px calc(16px + var(--safe-b));
+  transform:translateY(14px) scale(.965);opacity:0;
+  transition:transform .28s cubic-bezier(.32,.72,0,1), opacity .24s ease;
+  box-shadow:0 28px 64px -26px rgba(20,34,28,.6), inset 0 1px 0 rgba(255,255,255,.9);
+}
+.sheet.acct.on{transform:none;opacity:1;}
+.sheet.acct .sheet-grip{display:none;}
 .sheet-grip{width:36px;height:4px;border-radius:2px;background:rgba(120,126,118,.35);margin:0 auto 14px;}
 .sheet-title{font-size:16px;font-weight:600;margin:0 0 14px;display:flex;align-items:center;justify-content:space-between;}
 .sheet-title .x{color:var(--sub);font-size:16px;}
@@ -2424,6 +2442,14 @@ function cardParts(name){
   if(b) return {tag:b,label:String(name).slice(b.length).trim(),cls:'ch-bank'};
   return {tag:'自定',label:String(name||''),cls:'ch-manual'};
 }
+function acctBrandRow(kind,val,unset){
+  return `<div class="acct-row"><span class="al"><span class="ac-ic ${kind}">${kind==='wechat'?'微':'支'}</span><span class="ac-nm">${kind==='wechat'?'微信':'支付宝'}</span></span>
+    <span class="acct-val${unset?' unset':''}">${unset?'未设置':money0(val)}</span></div>`;
+}
+function acctBrandEdit(kind,val){
+  return `<div class="acct-row"><span class="al"><span class="ac-ic ${kind}">${kind==='wechat'?'微':'支'}</span><span class="ac-nm">${kind==='wechat'?'微信':'支付宝'}</span></span>
+    <input class="ai" data-k="${kind}" inputmode="decimal" value="${(Number(val)||0).toFixed(2)}"></div>`;
+}
 function acctRowView(cls,tag,label,val,unset){
   return `<div class="acct-row"><span class="al"><span class="ch-tag ${cls}">${tag}</span>${esc(label)}</span>
     <span class="acct-val${unset?' unset':''}">${unset?'未设置':money0(val)}</span></div>`;
@@ -2437,15 +2463,15 @@ function renderAcctSheet(){
   const a=acctS();
   let rows='';
   if(acctEditMode){
-    rows+=acctRowEdit('ch-wechat','微信','零钱','wechat',acctCur('wechat'),'');
-    rows+=acctRowEdit('ch-alipay','支付宝','余额','alipay',acctCur('alipay'),'');
+    rows+=acctBrandEdit('wechat',acctCur('wechat'));
+    rows+=acctBrandEdit('alipay',acctCur('alipay'));
     a.cards.forEach(function(c){
       const q=cardParts(c.name);
       rows+=acctRowEdit(q.cls,q.tag,q.label,'card:'+c.id,cardCur(c),c.id);
     });
   }else{
-    rows+=acctRowView('ch-wechat','微信','零钱',acctCur('wechat'),false);
-    rows+=acctRowView('ch-alipay','支付宝','余额',acctCur('alipay'),false);
+    rows+=acctBrandRow('wechat',acctCur('wechat'),false);
+    rows+=acctBrandRow('alipay',acctCur('alipay'),false);
     a.cards.forEach(function(c){
       const q=cardParts(c.name);
       rows+=acctRowView(q.cls,q.tag,q.label,cardCur(c),!c.set);
@@ -2467,8 +2493,7 @@ function renderAcctSheet(){
     ${rows}
     ${addBlock}
     <div class="acct-total"><span>合计</span><span class="v" id="acTot">${money0(acctSheetTotal())}</span></div>
-    ${actions}`);
-  $('#sheet').classList.add('acct');
+    ${actions}`,'acct');
   placeFontTool();
   if(acctEditMode){
     $$('#sheetBody .acct-row .ai').forEach(function(inp){ inp.addEventListener('input',calcAcctSheet); });
@@ -3108,9 +3133,9 @@ function wipeAll(){
 }
 
 /* ================= 弹层 ================= */
-function openSheet(html){
+function openSheet(html,kind){
   $('#sheetBody').innerHTML=html;
-  $('#sheet').classList.remove('acct');
+  $('#sheet').classList.toggle('acct',kind==='acct');
   $('#sheet').classList.add('on');
   $('#mask').classList.add('on');
   setTimeout(placeFontTool,80);
