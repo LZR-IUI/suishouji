@@ -161,7 +161,7 @@ object BillOcr {
         return s.substring(0, m.range.first).trim()
     }
 
-    private val dtFull = Regex("""\d{4}\s*[-/\.]\s*\d{1,2}\s*[-/\.]\s*\d{1,2}")
+    private val dtFull = Regex("""\d{4}\s*[-/\.]\s*\d{1,2}\s*[-/\.]\s*\d{1,2}""")
     private val dtCn = Regex("""\d{1,2}\s*月\s*\d{1,2}\s*日""")
     private val dtTime = Regex("""\d{1,2}\s*[:：]\s*\d{2}(?:\s*[:：]\s*\d{2})?""")
 
@@ -383,4 +383,5 @@ object BillOcr {
 
     private fun fmt(d: Date): String = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA).format(d)
 }
+
 
