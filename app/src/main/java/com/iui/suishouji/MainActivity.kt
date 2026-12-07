@@ -128,11 +128,19 @@ class MainActivity : Activity() {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 2001)
         }
 
+        if (!hasSmsPerm()) {
+            ActivityCompat.requestPermissions(
+                this,
+                arrayOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS),
+                2002
+            )
+        }
+
         if (!isNotifyAccessOn() && !getSharedPreferences("app", MODE_PRIVATE).getBoolean("asked_notify", false)) {
             getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("asked_notify", true).apply()
             AlertDialog.Builder(this)
                 .setTitle("开启自动记账")
-                .setMessage("W-IUI 需要「通知使用权」才能读取支付宝、微信的支付通知并自动记账。\n\n下一步会跳到系统设置，找到「W-IUI」并打开开关即可。")
+                .setMessage("W-IUI 靠两条路自动记账：\n\n1. 银行短信 —— 收短信就记，需要「短信」权限。\n2. 通知使用权 —— 短信被系统拦了时的备用通道。\n\n下一步跳到系统设置，找到「W-IUI」打开开关即可。")
                 .setPositiveButton("去开启") { _, _ -> openNotifySettings() }
                 .setNegativeButton("稍后", null)
                 .show()
@@ -146,6 +154,9 @@ class MainActivity : Activity() {
         val flat = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: return false
         return flat.contains(packageName)
     }
+
+    fun hasSmsPerm(): Boolean =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
 
     fun openNotifySettings() {
         try {
@@ -237,6 +248,7 @@ class MainActivity : Activity() {
             org.json.JSONObject().apply {
                 put("native", true)
                 put("access", isNotifyAccessOn())
+                put("sms", hasSmsPerm())
                 put("ver", UpdateManager.currentName(this@MainActivity))
                 put("diag", PayDiag.json(this@MainActivity))
                 put("queue", PayQueue.all(this@MainActivity).size)
@@ -246,18 +258,43 @@ class MainActivity : Activity() {
             "{\"native\":false}"
         }
 
-        /** 解析器自检：拿三条典型通知文本跑一遍，确认规则没被系统版本改坏 */
+        /** 申请短信权限（银行短信自动记账用） */
+        @JavascriptInterface
+        fun askSmsPerm() {
+            runOnUiThread {
+                ActivityCompat.requestPermissions(
+                    this@MainActivity,
+                    arrayOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS),
+                    2002
+                )
+            }
+        }
+
+        /** 识别账单截图：结果异步回给页面 window.__onOcr */
+        @JavascriptInterface
+        fun ocrBill(dataUrl: String) {
+            BillOcr.recognize(this@MainActivity, dataUrl) { json ->
+                runOnUiThread {
+                    try {
+                        web.evaluateJavascript("window.__onOcr&&window.__onOcr(${org.json.JSONObject.quote(json)})", null)
+                    } catch (e: Exception) {
+                    }
+                }
+            }
+        }
+
+        /** 解析器自检：拿几条典型银行短信跑一遍，确认规则没被改坏 */
         @JavascriptInterface
         fun selfTest(): String {
             val cases = listOf(
-                Triple("com.tencent.mm", "微信支付 · 支付成功", "收款方：星巴克  ¥18.50"),
-                Triple("com.tencent.mm", "微信支付", "收款到账 25.00元"),
-                Triple("com.eg.android.AlipayGphone", "支付宝", "付款成功 ￥36.80 商户：肯德基")
+                Triple("95588", "工商银行", "【工商银行】您尾号1234卡12月6日14:30消费人民币18.50元，余额5000.00元。"),
+                Triple("95555", "招商银行", "【招商银行】您账户8231于12月6日收款人民币25.00元，来自张三。"),
+                Triple("95533", "建设银行", "【建设银行】您尾号8888的账户12月6日15:20向李四转账100.00元。")
             )
             val arr = org.json.JSONArray()
             cases.forEachIndexed { i, c ->
-                val raw = "${c.second} | ${c.third}"
-                val it0 = try { PayParser.parse(c.first, raw, System.currentTimeMillis()) } catch (e: Exception) { null }
+                val raw = "${c.second}${c.third}"
+                val it0 = try { BankSmsParser.parse(c.first, raw, System.currentTimeMillis()) } catch (e: Exception) { null }
                 arr.put(
                     org.json.JSONObject().apply {
                         put("i", i + 1)
