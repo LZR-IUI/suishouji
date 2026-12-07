@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 189 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=189;</script>
+<script>/* PAGE_VER 191 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=191;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -29,6 +29,11 @@
   --glass-2:rgba(255,255,255,.62);
   --glass-line:rgba(255,255,255,.72);
   --blur:blur(28px) saturate(1.5);
+  /* 雾化：由「外观与背景」里的滑杆实时改（单位 px），玻璃层统一跟着它走 */
+  --frost:26px;
+  --frost-s:18px;
+  --frost-l:50px;
+  --frost-bg:12px;
   --shadow:0 16px 40px -26px rgba(26,40,34,.65), 0 2px 8px -6px rgba(26,40,34,.28);
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-t: env(safe-area-inset-top, 0px);
@@ -784,34 +789,78 @@ main{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;p
 .tab.on{color:var(--accent);}
 .tab.on svg{stroke-width:2;}
 
-/* ===== 长按「记」：虚化 + 第一象限双球 ===== */
+/* ===== 长按「记」：第一象限双球 ===== */
+/* 整层不做背景、不做模糊、不做淡入：少一层满屏要合成的图层，球动起来才不掉帧 */
 .ji-pick{
   position:fixed;inset:0;z-index:76;opacity:0;pointer-events:none;
-  transition:opacity .26s ease;
-  background:rgba(246,247,244,.34);
-  -webkit-backdrop-filter:blur(26px) saturate(1.3);
-  backdrop-filter:blur(26px) saturate(1.3);
+  background:none;
+  -webkit-backdrop-filter:none;backdrop-filter:none;
 }
 .ji-pick.on{opacity:1;}
 .ji-ball{
   position:absolute;width:72px;height:72px;border-radius:50%;
   display:grid;place-items:center;text-align:center;
-  font-size:15px;font-weight:600;letter-spacing:.5px;color:#fff;line-height:1.15;
+  font-size:15px;font-weight:700;letter-spacing:.5px;color:#fff;line-height:1.15;
   opacity:0;pointer-events:none;
-  transform:translate(calc(-50% + var(--ox)),calc(-50% + var(--oy))) scale(.28);
-  transition:transform .4s cubic-bezier(.3,1.42,.5,1), opacity .22s ease, box-shadow .18s;
+  transform:translate3d(-50%,-50%,0) scale(.1);
+  /* 只让 transform / opacity 动：合成层里跑，不碰布局也不重绘底色 */
+  will-change:transform,opacity;
+  -webkit-backface-visibility:hidden;backface-visibility:hidden;
+  -webkit-transform:translateZ(0);transform:translateZ(0);
+  contain:layout style;
   box-shadow:0 18px 32px -16px rgba(24,50,40,.9), inset 0 1px 0 rgba(255,255,255,.35);
 }
 .ji-b1{background:#2f6a51;}
-.ji-b2{background:#43566b;transition-delay:.03s;}
-.ji-pick.open .ji-ball{opacity:1;transform:translate(-50%,-50%) scale(1);}
-.ji-pick.open .ji-ball.sel{transform:translate(-50%,-50%) scale(1.16);box-shadow:0 0 0 4px rgba(255,255,255,.65),0 20px 34px -14px rgba(24,50,40,.95);}
+.ji-b2{background:#43566b;}
+.ji-pick.open .ji-ball{opacity:1;transform:translate3d(-50%,-50%,0) scale(1);}
+.ji-pick.open .ji-ball.sel{transform:translate3d(-50%,-50%,0) scale(1.14);}
 .ji-tip{
   position:absolute;left:0;right:0;top:calc(26px + var(--safe-t));
   text-align:center;font-size:12.5px;letter-spacing:.6px;color:rgba(43,58,50,.62);
   opacity:0;transition:opacity .26s ease .08s;
 }
 .ji-pick.open .ji-tip{opacity:1;}
+
+/* ===== 水滴蹦出：从底栏被「挤」出来，先压扁、再拉长、回弹成一颗圆 ===== */
+@keyframes jiPop{
+  0%  {opacity:0;transform:translate3d(calc(-50% + var(--ox)),calc(-50% + var(--oy)),0) scale(.16,.10);}
+  26% {opacity:1;transform:translate3d(calc(-50% + var(--ox)*.46),calc(-50% + var(--oy)*.46),0) scale(.50,1.30);}
+  50% {transform:translate3d(calc(-50% + var(--ox)*.10),calc(-50% + var(--oy)*.10),0) scale(1.16,.92);}
+  72% {transform:translate3d(-50%,-50%,0) scale(.93,1.07);}
+  88% {transform:translate3d(-50%,-50%,0) scale(1.02,.985);}
+  100%{opacity:1;transform:translate3d(-50%,-50%,0) scale(1);}
+}
+.ji-pick.open .ji-ball{animation:jiPop .56s cubic-bezier(.2,.86,.22,1) backwards;}
+.ji-pick.open .ji-b2{animation-delay:.06s;}
+/* ===== 选中后水滴炸开：只做缩放 + 淡出（不碰 filter，避开逐帧重新栅格化） ===== */
+@keyframes jiBlast{
+  0%{transform:translate3d(-50%,-50%,0) scale(1.14);opacity:1;}
+  26%{transform:translate3d(-50%,-50%,0) scale(1.40,.86);opacity:.94;}
+  100%{transform:translate3d(-50%,-50%,0) scale(1.9);opacity:0;}
+}
+.ji-ball.blast{animation:jiBlast .32s cubic-bezier(.25,.8,.3,1) forwards !important;}
+@keyframes jiRing{
+  0%{opacity:.9;transform:translate3d(-50%,-50%,0) scale(.46);}
+  65%{opacity:.5;}
+  100%{opacity:0;transform:translate3d(-50%,-50%,0) scale(2.05);}
+}
+.ji-ring{
+  position:absolute;width:72px;height:72px;border-radius:50%;pointer-events:none;z-index:2;
+  border:2px solid rgba(255,255,255,.92);
+  will-change:transform,opacity;
+  animation:jiRing .34s cubic-bezier(.18,.75,.3,1) forwards;
+}
+@keyframes jiDropFly{
+  0%{opacity:.95;transform:translate3d(-50%,-50%,0) scale(1.1);}
+  55%{opacity:.8;}
+  100%{opacity:0;transform:translate3d(calc(-50% + var(--bx)),calc(-50% + var(--by)),0) scale(.18);}
+}
+.ji-drop{
+  position:absolute;width:var(--bs,7px);height:var(--bs,7px);border-radius:50%;pointer-events:none;z-index:2;
+  background:rgba(255,255,255,.9);
+  will-change:transform,opacity;
+  animation:jiDropFly .44s cubic-bezier(.22,.9,.35,1) forwards;
+}
 
 /* ===== 长按流水：虚化 + 编辑/删除双球 ===== */
 .ep-pick{
@@ -1237,11 +1286,1203 @@ body.recording .rec-preview{display:block;}
   opacity:0;pointer-events:none;transition:.25s;z-index:200;white-space:nowrap;
 }
 .toast.on{opacity:1;transform:translate(-50%,0);}
+
+/* ===================== 外观：自定义背景 ===================== */
+/* 用户自己选了底色/照片时，把雾层的彩色光斑撤掉，只留一层薄白纱保证字清楚 */
+.fog.custom i{display:none;}
+.fog.custom::before{
+  background:linear-gradient(180deg, rgba(255,255,255,.14) 0%, rgba(255,255,255,.04) 52%, rgba(255,255,255,.12) 100%);
+}
+/* 深色底或照片：压厚一点的白纱，保证正文仍然是深字可读 */
+.fog.veil::before{
+  background:linear-gradient(180deg, rgba(255,255,255,.44) 0%, rgba(255,255,255,.30) 52%, rgba(255,255,255,.40) 100%);
+}
+/* 照片先柔化再当背景：只留下色块和光影，正文不会跟细节打架 */
+.fog.veil{filter:blur(var(--frost-bg)) saturate(1.06);}
+.fog.veil::before{background:linear-gradient(180deg, rgba(255,255,255,.42) 0%, rgba(255,255,255,.26) 52%, rgba(255,255,255,.38) 100%);}
+
+/* ===================== 主题：液态玻璃 ===================== */
+/* 只有一种玻璃：透明白玻璃 —— 白雾底 + 顶部斜光 + 一圈亮边。
+   饱和度不放大，不往里掺任何色相；颜色只留给真正要区分状态的小标签。 */
+body.glass{
+  --glass:rgba(255,255,255,.30);
+  --glass-2:rgba(255,255,255,.44);
+  --glass-line:rgba(255,255,255,.66);
+  --line:rgba(255,255,255,.44);
+  --soft:rgba(255,255,255,.34);
+  --blur:blur(30px) saturate(1.3);
+  --shadow:0 22px 46px -30px rgba(15,32,27,.40), 0 2px 10px -8px rgba(15,32,27,.18);
+  --ink:#0e1712;
+  --ink2:#212d26;
+  --sub:#49554c;
+  /* —— 统一玻璃配方：卡片、弹窗、按钮全部吃这一套 —— */
+  --gs-bg:rgba(255,255,255,.14);
+  /* 柔光：不用小亮斑，改成一大片漫射光从左上透进来，右下再补一层弱反光 */
+  --gs-img:
+    radial-gradient(84% 70% at 16% -30%, rgba(255,255,255,.98) 0%, rgba(255,255,255,.34) 20%, rgba(255,255,255,.08) 44%, rgba(255,255,255,0) 70%),
+    radial-gradient(110% 80% at 90% 128%, rgba(255,255,255,.44) 0%, rgba(255,255,255,.09) 38%, rgba(255,255,255,0) 72%),
+    linear-gradient(112deg, rgba(255,255,255,0) 22%, rgba(255,255,255,.14) 38%, rgba(255,255,255,.02) 54%, rgba(255,255,255,0) 72%),
+    radial-gradient(26% 20% at 100% 0%, rgba(255,255,255,.46) 0%, rgba(255,255,255,0) 74%),
+    radial-gradient(24% 18% at 0% 100%, rgba(255,255,255,.30) 0%, rgba(255,255,255,0) 76%),
+    linear-gradient(176deg, rgba(255,255,255,.09) 0%, rgba(255,255,255,.02) 38%, rgba(255,255,255,0) 72%, rgba(255,255,255,.10) 100%);
+  --gs-rim:rgba(255,255,255,.88);
+  --gs-hi:
+    inset 0 1.2px 1px rgba(255,255,255,1),
+    inset 1px 0 0 rgba(255,255,255,.7),
+    inset -1px 0 0 rgba(255,255,255,.5),
+    inset 0 -1.2px 1px rgba(255,255,255,.6),
+    inset 0 0 0 1px rgba(255,255,255,.16),
+    inset 0 22px 40px -26px rgba(255,255,255,.8),
+    inset 0 -20px 36px -26px rgba(255,255,255,.55),
+    inset 0 0 70px rgba(255,255,255,.28),
+    inset 0 0 16px -8px rgba(16,36,28,.16),
+    inset 0 -16px 24px -20px rgba(16,36,28,.10);
+  /* 柔光晕：玻璃外面先散一圈白光，再压实际投影，边就不再是刀切的 */
+  --gs-shadow:
+    0 0 1px rgba(255,255,255,.92),
+    0 1px 3px rgba(255,255,255,.95),
+    0 0 4px rgba(255,255,255,.6),
+    0 0 20px -4px rgba(255,255,255,.72),
+    0 0 46px -10px rgba(255,255,255,.5),
+    0 0 86px -22px rgba(255,255,255,.36),
+    0 20px 36px -20px rgba(14,32,26,.34),
+    0 8px 18px -12px rgba(14,32,26,.22),
+    var(--gs-hi);
+}
+/* 屏幕四周留一道玻璃边框的反光，整块看起来是一整片 */
+body.glass .phone{
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.5), inset 0 1px 0 rgba(255,255,255,.7), 0 40px 100px -50px rgba(30,44,38,.75);
+}
+/* 玻璃模式下整块屏幕是一张通体玻璃：一层柔和的顶光 + 底部反光，从状态栏一直铺到小白条 */
+/* 背后藏一盏柔光灯：左上大团漫射光、右下弱补光，玻璃才有东西可透、可糊、可泛光 */
+body.glass .fog::before{
+  background:
+    radial-gradient(66% 36% at 18% -6%, rgba(255,255,255,.62) 0%, rgba(255,255,255,.26) 34%, rgba(255,255,255,.06) 64%, rgba(255,255,255,0) 86%),
+    radial-gradient(58% 32% at 92% 104%, rgba(255,255,255,.44) 0%, rgba(255,255,255,.16) 38%, rgba(255,255,255,0) 76%),
+    radial-gradient(38% 24% at 60% 46%, rgba(255,255,255,.22) 0%, rgba(255,255,255,0) 78%),
+    linear-gradient(180deg, rgba(255,255,255,.14) 0%, rgba(255,255,255,.02) 32%, rgba(255,255,255,.01) 68%, rgba(255,255,255,.14) 100%);
+}
+/* 底色只给中性雾团（冷灰蓝 / 暖砂 / 淡紫灰），不掺绿；
+   玻璃得有东西可糊才出层次，所以雾团留着，浓度比上一版高一点，玻璃才有折射感 */
+body.glass .fog i{display:block;opacity:.72;}
+body.glass .fog .f1{background:radial-gradient(circle, rgba(176,196,216,.62), rgba(176,196,216,0) 70%);}
+body.glass .fog .f2{background:radial-gradient(circle, rgba(228,214,196,.6), rgba(228,214,196,0) 70%);}
+body.glass .fog .f3{background:radial-gradient(circle, rgba(196,192,214,.5), rgba(196,192,214,0) 70%);}
+body.glass .fog .f4{background:radial-gradient(circle, rgba(198,210,202,.5), rgba(198,210,202,0) 70%);}
+body.glass .fog::after{opacity:.12;}
+
+/* —— ① 卡片类面板：同一块玻璃 —— */
+body.glass .card,
+body.glass .memo,
+body.glass .note-card,
+body.glass .todo,
+body.glass .fd-day,
+body.glass .quick-add,
+body.glass .tool,
+body.glass .money-hero{
+  background-color:var(--gs-bg);
+  background-image:var(--gs-img);
+  border:1px solid var(--gs-rim);
+  box-shadow:var(--gs-shadow);
+  -webkit-backdrop-filter:blur(var(--frost)) saturate(1.62) brightness(1.1) contrast(1.03);
+  backdrop-filter:blur(var(--frost)) saturate(1.62) brightness(1.1) contrast(1.03);
+}
+body.glass .tool:active{background-color:rgba(255,255,255,.44);}
+/* 余额卡现在也是透明玻璃，字回到墨绿黑，不再靠一层绿底撑白字 */
+body.glass .money-hero,
+body.glass .money-hero .mh-value{color:#0b1510;}
+body.glass .money-hero .mh-label,
+body.glass .money-hero .mh-sub{opacity:1;color:var(--sub);text-shadow:none;}
+body.glass .money-hero .mh-tag{
+  background:rgba(255,255,255,.52);border:1px solid rgba(255,255,255,.82);color:var(--ink2);
+}
+
+/* —— ② 弹层：最厚的一块玻璃（还是同一种） —— */
+body.glass .mask{
+  background:rgba(16,26,22,.14);
+  -webkit-backdrop-filter:blur(var(--frost-s)) saturate(1.2);
+  backdrop-filter:blur(var(--frost-s)) saturate(1.2);
+}
+body.glass .sheet{
+  background-color:rgba(255,255,255,.30);
+  background-image:var(--gs-img);
+  border:0;border-top:1px solid rgba(255,255,255,.88);
+  -webkit-backdrop-filter:blur(var(--frost-l)) saturate(1.45) brightness(1.18) contrast(1.02);
+  backdrop-filter:blur(var(--frost-l)) saturate(1.45) brightness(1.18) contrast(1.02);
+}
+body.glass .sheet.on{
+  box-shadow:
+    0 -2px 2px rgba(255,255,255,.5),
+    0 -6px 26px -6px rgba(255,255,255,.6),
+    0 -14px 60px -16px rgba(255,255,255,.4),
+    0 -30px 64px -34px rgba(12,28,23,.38),
+    inset 0 1px 0 rgba(255,255,255,.96),
+    inset 0 34px 52px -44px rgba(255,255,255,.92),
+    inset 0 0 70px rgba(255,255,255,.24);
+}
+body.glass .sheet-grip{background:rgba(255,255,255,.62);box-shadow:0 0 0 1px rgba(120,128,128,.16);}
+
+/* —— ③ 按钮：一个小模板统管所有按钮，主按钮只是更白更厚，不再染绿 —— */
+body.glass .icon-btn,
+body.glass .mini,
+body.glass .chip,
+body.glass .sub-btn,
+body.glass .cal-nav button,
+body.glass .cal-lu,
+body.glass .cj-in,
+body.glass .cj-btn,
+body.glass .seg,
+body.glass .seg button,
+body.glass .trip-type button,
+body.glass .trip-seg button,
+body.glass .lk-seg button,
+body.glass .sheet-input,
+body.glass .ynav,
+body.glass .yjump,
+body.glass .tb-btn{
+  background-color:rgba(255,255,255,.28);
+  background-image:
+    radial-gradient(110% 96% at 24% -34%, rgba(255,255,255,.96) 0%, rgba(255,255,255,.44) 34%, rgba(255,255,255,.08) 62%, rgba(255,255,255,0) 86%),
+    linear-gradient(156deg, rgba(255,255,255,.44) 0%, rgba(255,255,255,.12) 42%, rgba(255,255,255,.04) 74%, rgba(255,255,255,.24) 100%);
+  border:1px solid rgba(255,255,255,.78);
+  box-shadow:
+    0 0 2px rgba(255,255,255,.5),
+    0 0 16px -5px rgba(255,255,255,.62),
+    0 0 34px -12px rgba(255,255,255,.4),
+    0 10px 22px -20px rgba(14,32,26,.85),
+    inset 0 1.5px 1px rgba(255,255,255,1),
+    inset 0 -2px 1px rgba(255,255,255,.5),
+    inset 0 0 26px rgba(255,255,255,.24);
+  -webkit-backdrop-filter:blur(var(--frost-s)) saturate(1.5) brightness(1.1);
+  backdrop-filter:blur(var(--frost-s)) saturate(1.5) brightness(1.1);
+}
+/* 选中 / 主按钮：同一块玻璃，只是更白、字更实 —— 不带色相 */
+body.glass .chip.on,
+body.glass .seg button.on,
+body.glass .trip-type button.on,
+body.glass .trip-seg button.on,
+body.glass .lk-seg button.on,
+body.glass .cal-lu.on,
+body.glass .btn-primary,
+body.glass .btn-solid,
+body.glass .cj-btn,
+body.glass .tb-btn.solid{
+  background-color:rgba(255,255,255,.70);
+  background-image:
+    radial-gradient(120% 100% at 26% -30%, rgba(255,255,255,1) 0%, rgba(255,255,255,.56) 36%, rgba(255,255,255,.16) 66%, rgba(255,255,255,0) 90%),
+    linear-gradient(158deg, rgba(255,255,255,.86) 0%, rgba(255,255,255,.52) 46%, rgba(255,255,255,.7) 100%);
+  border-color:rgba(255,255,255,.98);
+  color:var(--ink);
+  font-weight:600;
+  text-shadow:none;
+  box-shadow:
+    0 0 2px rgba(255,255,255,.6),
+    0 0 18px -5px rgba(255,255,255,.7),
+    0 0 40px -12px rgba(255,255,255,.45),
+    0 12px 26px -20px rgba(14,32,26,.6),
+    inset 0 0 0 1.5px rgba(24,42,34,.28),
+    inset 0 1.5px 0 #fff,
+    inset 0 0 30px rgba(255,255,255,.3);
+}
+body.glass .chip.on:active,
+body.glass .seg button.on:active,
+body.glass .trip-type button.on:active,
+body.glass .trip-seg button.on:active,
+body.glass .lk-seg button.on:active,
+body.glass .cal-lu.on:active,
+body.glass .btn-primary:active,
+body.glass .btn-solid:active,
+body.glass .cj-btn:active,
+body.glass .tb-btn.solid:active{background-color:rgba(255,255,255,.74);}
+body.glass .icon-btn:active,
+body.glass .mini:active,
+body.glass .chip:active,
+body.glass .sub-btn:active{background-color:rgba(255,255,255,.5);}
+
+/* —— ③′ 其余零散的主色控件（悬浮 +、跳转、确定、字体球、播放键）：并进同一套 —— */
+body.glass .btn-primary,
+body.glass .plus,
+body.glass .fab,
+body.glass .q-fab,
+body.glass .bill-fab,
+body.glass .cj-btn,
+body.glass .jump-btn,
+body.glass .c-btn,
+body.glass .flow-jump button,
+body.glass .ft-item.on,
+body.glass .memo-audio .pa-ic{
+  background-color:rgba(255,255,255,.56);
+  background-image:
+    radial-gradient(120% 104% at 26% -32%, rgba(255,255,255,1) 0%, rgba(255,255,255,.52) 34%, rgba(255,255,255,.12) 64%, rgba(255,255,255,0) 88%),
+    linear-gradient(158deg, rgba(255,255,255,.82) 0%, rgba(255,255,255,.40) 46%, rgba(255,255,255,.6) 100%);
+  border:1px solid rgba(255,255,255,.96);
+  color:var(--ink);
+  font-weight:600;
+  text-shadow:none;
+  box-shadow:
+    0 0 2px rgba(255,255,255,.55),
+    0 0 18px -5px rgba(255,255,255,.68),
+    0 0 38px -12px rgba(255,255,255,.42),
+    0 12px 26px -20px rgba(14,32,26,.58),
+    inset 0 1.5px 0 #fff,
+    inset 0 0 26px rgba(255,255,255,.26);
+  -webkit-backdrop-filter:blur(var(--frost-s)) saturate(1.3);
+  backdrop-filter:blur(var(--frost-s)) saturate(1.3);
+}
+body.glass .plus:active,
+body.glass .fab:active,
+body.glass .q-fab:active,
+body.glass .bill-fab:active,
+body.glass .c-btn:active,
+body.glass .jump-btn:active,
+body.glass .cj-btn:active{background-color:rgba(255,255,255,.76);}
+/* 白玻璃上的图标跟着换成深色描线 */
+body.glass .q-fab svg,
+body.glass .bill-fab svg{stroke:var(--ink);}
+/* 输入条也是玻璃，别留一块奶白塑料 */
+body.glass .jump-input,
+body.glass .flow-jump input{
+  background-color:rgba(255,255,255,.26);
+  background-image:linear-gradient(152deg, rgba(255,255,255,.72) 0%, rgba(255,255,255,.16) 58%, rgba(255,255,255,.24) 100%);
+  border:1px solid rgba(255,255,255,.64);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.92);
+  -webkit-backdrop-filter:blur(var(--frost-s)) saturate(1.3);
+  backdrop-filter:blur(var(--frost-s)) saturate(1.3);
+}
+
+/* —— ④ 长按弹出的两颗球：哑光磨砂玻璃的水滴。动画期间一律不做实时模糊（那是最掉帧的一环） —— */
+body.glass .ji-pick{
+  background:none;
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+}
+body.glass .ji-ball{
+  color:#122019;font-size:15px;letter-spacing:.8px;
+  text-shadow:none;
+  background-color:rgba(255,255,255,.46);
+  background-image:radial-gradient(72% 64% at 32% 14%, rgba(255,255,255,.92) 0%, rgba(255,255,255,.30) 48%, rgba(255,255,255,0) 80%);
+  border:1px solid rgba(255,255,255,.5);
+  /* 正圆：椭圆圆角 + 缩放会让浏览器掉回逐帧软件光栅，这是卡顿的老根，换掉了 */
+  border-radius:50%;
+  box-shadow:0 10px 20px -14px rgba(10,30,24,.42);
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+  overflow:hidden;
+  will-change:transform,opacity;
+  backface-visibility:hidden;
+}
+body.glass .ji-ball::after{display:none;}
+body.glass .ji-pick.open .ji-ball.sel{
+  background-color:rgba(255,255,255,.70);
+  border-color:rgba(255,255,255,.88);
+  box-shadow:0 10px 20px -14px rgba(10,30,24,.5);
+}
+/* —— ⑤ 只给「状态」留一点色：标签仍然是彩色玻璃片，但饱和度压下来 —— */
+body.glass .tl-kind,
+body.glass .tl-n,
+body.glass .tl-wk,
+body.glass .trip-view .pill{
+  border:1px solid rgba(255,255,255,.62);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.85), inset 0 -6px 10px -8px rgba(14,30,24,.16);
+  -webkit-backdrop-filter:blur(var(--frost-s)) saturate(1.3);
+  backdrop-filter:blur(var(--frost-s)) saturate(1.3);
+}
+body.glass .tl-kind.k-run{background:linear-gradient(160deg, rgba(255,247,224,.9), rgba(238,204,132,.52));color:#5c4100;}
+body.glass .tl-kind.k-fix{background:linear-gradient(160deg, rgba(230,243,255,.9), rgba(152,187,226,.52));color:#0d3a64;}
+body.glass .tl-n{background:linear-gradient(160deg, rgba(228,246,237,.86), rgba(134,188,162,.46));color:#1a5240;}
+body.glass .tl-wk{background:linear-gradient(160deg, rgba(255,243,222,.9), rgba(214,176,118,.48));color:#61440f;}
+body.glass .trip-view .pill.rest{background:linear-gradient(160deg, rgba(255,243,222,.92), rgba(206,164,102,.55));}
+body.glass .trip-view .pill.office{background:linear-gradient(160deg, rgba(232,241,251,.92), rgba(146,168,192,.55));}
+
+/* —— ⑥ 日历：不要一格一格的块 —— 格线全撤，只在数字上戴一枚小圆标记 —— */
+body.glass .cal-cell,
+body.glass .cal-cell.blank,
+body.glass .cal-cell.dim,
+body.glass .cal-cell.today,
+body.glass .cal-cell.bd,
+body.glass .cal-cell.sel,
+body.glass .cal-cell.focus,
+body.glass .pick-grid button.cal-cell{
+  background:none;background-image:none;border:0;box-shadow:none;
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+}
+/* 数字小圆：今天 / 生日 / 选中 / 定位 都只做一枚，不再铺满整格 */
+body.glass .cal-cell.today .d{
+  width:27px;height:27px;border-radius:50%;display:grid;place-items:center;
+  color:#0d1c15;font-weight:700;
+  background:radial-gradient(130% 120% at 30% 18%, rgba(255,255,255,1), rgba(255,255,255,.42) 58%, rgba(255,255,255,.62));
+  box-shadow:inset 0 0 0 1.5px rgba(47,106,81,.42), inset 0 1.5px 0 #fff, 0 8px 16px -10px rgba(18,48,36,.55);
+}
+body.glass .cal-cell.bd .d{
+  width:27px;height:27px;border-radius:50%;display:grid;place-items:center;
+  color:#8c1f1f;font-weight:700;
+  background:radial-gradient(130% 120% at 30% 18%, rgba(255,255,255,1), rgba(255,206,206,.62) 58%, rgba(255,255,255,.6));
+  box-shadow:inset 0 0 0 1.5px rgba(198,58,58,.42), inset 0 1.5px 0 #fff, 0 8px 16px -10px rgba(150,40,40,.45);
+}
+body.glass .cal-cell.bd.today .d{
+  box-shadow:inset 0 0 0 1.5px rgba(198,58,58,.55), inset 0 0 0 4px rgba(47,106,81,.16), inset 0 1.5px 0 #fff;
+}
+body.glass .cal-cell.sel .d{
+  width:27px;height:27px;border-radius:50%;display:grid;place-items:center;
+  color:#fff;font-weight:700;
+  background:radial-gradient(130% 120% at 30% 16%, #6fa88e 0%, #2f6a51 62%, #275840 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.65), 0 10px 18px -10px rgba(18,60,44,.85);
+}
+body.glass .cal-cell.focus .d{
+  width:27px;height:27px;border-radius:50%;display:grid;place-items:center;
+  color:#12402f;font-weight:700;
+  box-shadow:inset 0 0 0 2px rgba(47,106,81,.7);
+}
+/* 出差统计同款网格：也不再一格一格，连续区间靠同色背景自然并成一条 */
+body.glass .ty-cell{
+  background:none;border:0;box-shadow:none;
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+}
+body.glass .ty-cell.blank,
+body.glass .ty-cell.empty{
+  border:0;box-shadow:none;
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+}
+body.glass .ty-cell.today{box-shadow:inset 0 0 0 1.5px rgba(47,106,81,.42);}
+body.glass .ty-cell.run{box-shadow:inset 0 0 0 2px rgba(47,106,81,.55);}
+body.glass .ty-cell.rec-trip{background:linear-gradient(180deg, rgba(47,106,81,.22), rgba(47,106,81,.13));}
+body.glass .ty-cell.rec-rest{background:linear-gradient(180deg, rgba(180,129,60,.20), rgba(180,129,60,.12));}
+body.glass .ty-cell.rec-office{background:linear-gradient(180deg, rgba(67,86,107,.20), rgba(67,86,107,.12));}
+body.glass .ty-cell.hol{background:none;}
+body.glass .ty-cell.hol .d,
+body.glass .ty-cell.hol .tag{color:#b8443c;}
+body.glass .ty-cell.work{color:#9aa095;}
+/* 拖动选择时才给实块，平时不铺 */
+body.glass .ty-cell.sel{box-shadow:inset 0 0 0 1px rgba(255,255,255,.55);}
+
+/* —— ⑦ 玻璃底上把字压深，正文别再灰蒙蒙 —— */
+body.glass .cal-cell .lu{color:#7a766a;}
+body.glass .cal-cell.dim .d{color:#a2a094;}
+body.glass .cal-cell.dim .lu{color:#b6b1a4;}
+body.glass .cal-hint,
+body.glass .tl-tip,
+body.glass .tl-sum,
+body.glass .cal-week span{color:#54604f;}
+body.glass .tab{color:#69735f;}
+body.glass .composer textarea::placeholder{color:rgba(62,74,64,.66);}
+
+/* —— ⑧ 顶栏 / 底栏：不单独成层，状态栏与小白条都算在通体背景里 —— */
+body.glass .topbar{
+  background:none;border-bottom:0;box-shadow:none;
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+}
+body.glass .tabbar{
+  background:none;border-top:0;box-shadow:none;
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+}
+
+/* —— ⑨ 出差汇总：整块当成一整片玻璃，只留发丝线分区 —— */
+body.glass .trip-all .trip-sum{
+  background:linear-gradient(180deg, rgba(255,255,255,.30) 0%, rgba(255,255,255,.06) 70%, rgba(255,255,255,0) 100%);
+  border:0;border-radius:16px;box-shadow:inset 0 1px 0 rgba(255,255,255,.6);
+  padding:12px 2px 6px;margin:0 0 4px;
+}
+body.glass .trip-sum .tdiv{
+  background:linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,.55), rgba(255,255,255,0));
+  height:1px;margin:13px 4px 12px;
+}
+body.glass .tstat-tip{color:rgba(74,86,78,.72);}
+body.glass .trip-all .tl-list{gap:0;}
+body.glass .tl-list .tl-row{
+  background:none;border:0;border-radius:0;box-shadow:none;
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+  padding:13px 3px;
+  border-top:1px solid rgba(255,255,255,.42);
+}
+body.glass .tl-list .tl-row:first-child{border-top:0;}
+body.glass .tl-list .tl-row:active{background:rgba(255,255,255,.26);border-radius:12px;}
+
+/* —— ⑩ 出差统计的连续日期：并成一条，别被一格一格的玻璃边切开 —— */
+body.glass .ty-grid{gap:0;}
+body.glass .ty-cell{border-radius:9px;}
+body.glass .ty-cell.rj-l,
+body.glass .ty-cell.rj-r{
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.5);
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+}
+body.glass .ty-cell.rj-l{
+  margin-left:0;border-left:0;
+  border-top-left-radius:0;border-bottom-left-radius:0;
+}
+body.glass .ty-cell.rj-r{
+  margin-right:0;border-right:0;
+  border-top-right-radius:0;border-bottom-right-radius:0;
+}
+body.glass .ty-cell.rj-l.rj-r{border-radius:0;}
+
+
+/* —— ⑪ 水光：一层慢慢扫过的高光，让玻璃「活」起来（不改颜色，只挪光） —— */
+@keyframes gsSheen{
+  0%{transform:translate3d(-80%,0,0) rotate(8deg);opacity:0;}
+  22%{opacity:.26;}
+  50%{opacity:.12;}
+  70%{opacity:.22;}
+  100%{transform:translate3d(190%,0,0) rotate(8deg);opacity:0;}
+}
+body.glass .money-hero{position:relative;overflow:hidden;}
+body.glass .q-fab,
+body.glass .bill-fab,
+body.glass .fab{overflow:hidden;}
+body.glass .money-hero::after,
+body.glass .q-fab::after,
+body.glass .bill-fab::after,
+body.glass .fab::after{
+  content:'';position:absolute;top:-80%;left:0;width:62%;height:260%;pointer-events:none;
+  background:linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,.46) 50%, rgba(255,255,255,0));
+  filter:blur(16px);
+  animation:gsSheen 11s cubic-bezier(.4,0,.5,1) infinite;
+}
+/* 背后的柔光灯缓慢呼吸，整屏玻璃跟着「亮一下、暗一下」 */
+@keyframes gsLightBreath{0%{opacity:.86;}50%{opacity:1;}100%{opacity:.86;}}
+body.glass .fog::before{animation:gsLightBreath 13s ease-in-out infinite;}
+
+/* —— ⑫ 上下边缘：深色「柔光玻璃」——压暗但透光，边缘有一层弥散柔光，不要雾也不要砂 —— */
+.gband{display:none;}
+body.glass .gband{
+  display:block;position:absolute;left:0;right:0;z-index:2;pointer-events:none;
+  -webkit-backdrop-filter:blur(15px) saturate(1.18) brightness(.90);
+  backdrop-filter:blur(15px) saturate(1.18) brightness(.90);
+}
+/* 砂粒去掉：柔光是光，不是磨砂 */
+body.glass .gband::before{display:none;}
+/* 过渡只用一条连续的长渐变：不再有硬停点（那就是能看到的那条"线"），
+   最外沿略浅一点，往内到 20% 处最深，再一路淡回背景，四周不着黑。 */
+body.glass .gband-t{
+  top:0;height:calc(186px + var(--safe-t));
+  background-image:linear-gradient(180deg,
+    rgba(19,27,25,.42) 0%,
+    rgba(19,27,25,.54) 10%,
+    rgba(19,27,25,.58) 20%,
+    rgba(19,27,25,.55) 30%,
+    rgba(19,27,25,.48) 40%,
+    rgba(19,27,25,.39) 50%,
+    rgba(19,27,25,.29) 60%,
+    rgba(19,27,25,.20) 70%,
+    rgba(19,27,25,.12) 80%,
+    rgba(19,27,25,.05) 90%,
+    rgba(19,27,25,0) 100%);
+  -webkit-mask-image:linear-gradient(180deg, rgba(0,0,0,1) 0%, rgba(0,0,0,.72) 42%, rgba(0,0,0,.34) 68%, rgba(0,0,0,.1) 86%, rgba(0,0,0,0) 100%);
+  mask-image:linear-gradient(180deg, rgba(0,0,0,1) 0%, rgba(0,0,0,.72) 42%, rgba(0,0,0,.34) 68%, rgba(0,0,0,.1) 86%, rgba(0,0,0,0) 100%);
+}
+body.glass .gband-b{
+  bottom:0;height:calc(186px + var(--safe-b));
+  background-image:linear-gradient(0deg,
+    rgba(19,27,25,.42) 0%,
+    rgba(19,27,25,.54) 10%,
+    rgba(19,27,25,.58) 20%,
+    rgba(19,27,25,.55) 30%,
+    rgba(19,27,25,.48) 40%,
+    rgba(19,27,25,.39) 50%,
+    rgba(19,27,25,.29) 60%,
+    rgba(19,27,25,.20) 70%,
+    rgba(19,27,25,.12) 80%,
+    rgba(19,27,25,.05) 90%,
+    rgba(19,27,25,0) 100%);
+  -webkit-mask-image:linear-gradient(0deg, rgba(0,0,0,1) 0%, rgba(0,0,0,.72) 42%, rgba(0,0,0,.34) 68%, rgba(0,0,0,.1) 86%, rgba(0,0,0,0) 100%);
+  mask-image:linear-gradient(0deg, rgba(0,0,0,1) 0%, rgba(0,0,0,.72) 42%, rgba(0,0,0,.34) 68%, rgba(0,0,0,.1) 86%, rgba(0,0,0,0) 100%);
+}
+/* 深色玻璃区里的字要翻成浅色，否则黑字压深底看不清 */
+body.glass .tb-title h1{color:#f4faf7;}
+body.glass .tb-title .sub{color:rgba(238,247,242,.82);}
+body.glass .tb-btn{color:#f2f8f4;}
+body.glass .tb-btn svg,
+body.glass .tb-btn .caret{stroke:#f2f8f4;}
+body.glass .tb-btn{background-color:rgba(255,255,255,.14);border-color:rgba(255,255,255,.24);}
+body.glass .tb-btn:active{background-color:rgba(255,255,255,.24);}
+body.glass .tb-btn.solid{background-color:rgba(255,255,255,.22);color:#f7fbf9;}
+body.glass .sub-btn.pickable{color:#eaf6ef;border-color:rgba(255,255,255,.34);}
+body.glass .tab{color:rgba(236,245,240,.62);}
+body.glass .tab.on{color:#ffffff;}
+body.glass .tab svg{stroke:currentColor;}
+
+/* ===== 全局字重：整体压重一档（Android WebView 下 500 会被回落到 Regular，所以再补一点描边） ===== */
+body{font-weight:500;}
+body *{-webkit-text-stroke:.24px currentColor;}
+.tb-title h1{font-weight:750;}
+.mh-value{font-weight:700;}
+.sheet h2,.sheet .sh-t,.tb-title .sub{font-weight:600;}
+
+/* ===================== 统一风格：雾面染色玻璃（Frosted Tint） ===================== */
+/* 取自查验过的「出差统计日历」观感：只有一层薄雾 + 一层同色淡染，
+   不要亮边、不要高光、不要白色光晕、不要扫光，靠颜色和位置区分状态。 */
+body.glass{
+  --gs-bg:rgba(255,255,255,.30);
+  --gs-img:none;
+  --gs-rim:rgba(255,255,255,.36);
+  --gs-hi:none;
+  --gs-shadow:0 8px 20px -20px rgba(14,32,26,.26);
+}
+/* ① 面板：一律均匀薄雾，不再有渐变与光圈 */
+body.glass .card,
+body.glass .memo,
+body.glass .note-card,
+body.glass .todo,
+body.glass .fd-day,
+body.glass .quick-add,
+body.glass .tool,
+body.glass .money-hero{
+  background-color:var(--gs-bg);
+  background-image:none;
+  border:1px solid var(--gs-rim);
+  box-shadow:var(--gs-shadow);
+  -webkit-backdrop-filter:blur(var(--frost)) saturate(1.34) brightness(1.05);
+  backdrop-filter:blur(var(--frost)) saturate(1.34) brightness(1.05);
+}
+body.glass .tool:active{background-color:rgba(255,255,255,.44);}
+/* ② 弹层：同一层雾，只是更实一点 */
+body.glass .sheet{
+  background-color:rgba(255,255,255,.38);
+  background-image:none;
+  border:0;border-top:1px solid rgba(255,255,255,.6);
+  -webkit-backdrop-filter:blur(var(--frost-l)) saturate(1.36) brightness(1.06);
+  backdrop-filter:blur(var(--frost-l)) saturate(1.36) brightness(1.06);
+}
+body.glass .sheet.on{
+  box-shadow:0 -18px 40px -30px rgba(12,28,23,.34), inset 0 1px 0 rgba(255,255,255,.55);
+}
+body.glass .sheet-grip{background:rgba(255,255,255,.5);box-shadow:none;}
+/* ③ 按钮：去掉高光与白边，只剩一片淡淡的白雾 */
+body.glass .icon-btn,
+body.glass .mini,
+body.glass .chip,
+body.glass .sub-btn,
+body.glass .cal-nav button,
+body.glass .cal-lu,
+body.glass .cj-in,
+body.glass .cj-btn,
+body.glass .seg,
+body.glass .seg button,
+body.glass .trip-type button,
+body.glass .trip-seg button,
+body.glass .lk-seg button,
+body.glass .sheet-input,
+body.glass .ynav,
+body.glass .yjump,
+body.glass .tb-btn,
+body.glass .btn-primary,
+body.glass .plus,
+body.glass .fab,
+body.glass .q-fab,
+body.glass .bill-fab,
+body.glass .jump-btn,
+body.glass .c-btn,
+body.glass .flow-jump button,
+body.glass .ft-item.on,
+body.glass .memo-audio .pa-ic{
+  background-color:rgba(255,255,255,.32);
+  background-image:none;
+  border:1px solid rgba(255,255,255,.38);
+  box-shadow:none;
+  color:var(--ink);
+  text-shadow:none;
+  -webkit-backdrop-filter:blur(var(--frost-s)) saturate(1.3) brightness(1.04);
+  backdrop-filter:blur(var(--frost-s)) saturate(1.3) brightness(1.04);
+}
+body.glass .icon-btn:active,
+body.glass .mini:active,
+body.glass .chip:active,
+body.glass .sub-btn:active,
+body.glass .plus:active,
+body.glass .fab:active,
+body.glass .q-fab:active,
+body.glass .bill-fab:active,
+body.glass .c-btn:active,
+body.glass .jump-btn:active,
+body.glass .cj-btn:active,
+body.glass .btn-primary:active{background-color:rgba(255,255,255,.5);}
+/* 选中 / 主按钮：只是一片更白一点的雾，不做描边强调 */
+body.glass .chip.on,
+body.glass .seg button.on,
+body.glass .trip-type button.on,
+body.glass .trip-seg button.on,
+body.glass .lk-seg button.on,
+body.glass .cal-lu.on,
+body.glass .btn-primary,
+body.glass .btn-solid,
+body.glass .cj-btn,
+body.glass .tb-btn.solid{
+  background-color:rgba(255,255,255,.56);
+  background-image:none;
+  border-color:rgba(255,255,255,.5);
+  box-shadow:none;
+  color:var(--ink);
+  font-weight:600;
+}
+body.glass .chip.on:active,
+body.glass .seg button.on:active,
+body.glass .cal-lu.on:active,
+body.glass .btn-primary:active,
+body.glass .btn-solid:active,
+body.glass .tb-btn.solid:active{background-color:rgba(255,255,255,.62);}
+body.glass .q-fab svg,
+body.glass .bill-fab svg{stroke:var(--ink);}
+/* 输入条：浅一层雾，不要塑料边 */
+body.glass .jump-input,
+body.glass .flow-jump input{
+  background-color:rgba(255,255,255,.26);
+  background-image:none;
+  border:1px solid rgba(255,255,255,.34);
+  box-shadow:none;
+  -webkit-backdrop-filter:blur(var(--frost-s)) saturate(1.28);
+  backdrop-filter:blur(var(--frost-s)) saturate(1.28);
+}
+/* ④ 长按两颗球：依然是水滴，只是把高光收干，跟雾面统一 */
+body.glass .ji-ball{
+  background-color:rgba(255,255,255,.52);
+  background-image:radial-gradient(64% 54% at 30% 16%, rgba(255,255,255,.72) 0%, rgba(255,255,255,0) 72%);
+  border:1px solid rgba(255,255,255,.58);
+  box-shadow:0 12px 22px -16px rgba(10,30,24,.4);
+  color:#122019;
+  text-shadow:none;
+}
+body.glass .ji-ball::after{display:none;}
+body.glass .ji-pick.open .ji-ball.sel{
+  background-color:rgba(255,255,255,.72);
+  box-shadow:0 12px 22px -16px rgba(10,30,24,.45);
+}
+/* ⑤ 状态标签：改成平涂淡色，不再用玻璃渐变 */
+body.glass .tl-kind,
+body.glass .tl-n,
+body.glass .tl-wk,
+body.glass .trip-view .pill{
+  border:1px solid rgba(255,255,255,.34);
+  box-shadow:none;
+  -webkit-backdrop-filter:blur(var(--frost-s)) saturate(1.2);
+  backdrop-filter:blur(var(--frost-s)) saturate(1.2);
+}
+body.glass .tl-kind.k-run{background:rgba(214,166,66,.18);color:#5c4100;}
+body.glass .tl-kind.k-fix{background:rgba(120,166,214,.20);color:#0d3a64;}
+body.glass .tl-n{background:rgba(96,164,132,.20);color:#1a5240;}
+body.glass .tl-wk{background:rgba(206,166,102,.20);color:#61440f;}
+body.glass .trip-view .pill.rest{background:rgba(206,164,102,.22);}
+body.glass .trip-view .pill.office{background:rgba(146,168,192,.22);}
+/* ⑥ 日历：数字上的小圆也只用淡染，不再有亮边 */
+body.glass .cal-cell.today .d{
+  background:rgba(47,106,81,.10);color:#0d1c15;
+  box-shadow:none;border:1px solid rgba(47,106,81,.26);
+}
+body.glass .cal-cell.bd .d{
+  background:rgba(198,58,58,.12);color:#8c1f1f;
+  box-shadow:none;border:1px solid rgba(198,58,58,.26);
+}
+body.glass .cal-cell.bd.today .d{box-shadow:none;border:1px solid rgba(198,58,58,.4);}
+body.glass .cal-cell.sel .d{
+  background:rgba(47,106,81,.24);color:#0d2a1f;
+  box-shadow:none;border:1px solid rgba(47,106,81,.4);
+}
+body.glass .cal-cell.focus .d{background:none;box-shadow:none;border:1px solid rgba(47,106,81,.45);color:#12402f;}
+/* ⑦ 出差汇总：行程行不再画线分块 */
+body.glass .trip-all .trip-sum{
+  background:rgba(255,255,255,.20);
+  border:0;box-shadow:none;
+  padding:12px 10px 8px;margin:0 0 6px;
+}
+body.glass .tl-list .tl-row{
+  background:none;border:0;box-shadow:none;
+  padding:13px 3px;
+}
+body.glass .tl-list .tl-row:active{background:rgba(255,255,255,.24);border-radius:12px;}
+/* ⑧ 关掉扫光：雾面不反光 */
+body.glass .money-hero::after,
+body.glass .q-fab::after,
+body.glass .bill-fab::after,
+body.glass .fab::after{display:none;}
+
+/* ===================================================================== */
+/* ============ 深色柔光玻璃（整屏）：把通体背景压成深色玻璃 ============ */
+/* ===================================================================== */
+
+/* —— 1. 底色：不管当前用的是哪张壁纸/哪个预设，都在雾层上盖一层深色玻璃，
+       壁纸的颜色会从下面透出来一点，成为「柔光」的色源 —— */
+body.dark{background:#1b2422;}
+body.dark .fog::before{
+  background:linear-gradient(166deg,
+    rgba(10,16,15,.90) 0%,
+    rgba(14,22,20,.86) 42%,
+    rgba(11,18,17,.88) 70%,
+    rgba(8,13,12,.93) 100%);
+  animation:none;
+}
+body.dark .fog::after{opacity:.13;}
+
+/* —— 2. 深色调色板 —— */
+body.dark{
+  color:#eaf2ee;
+  --ink:#eaf2ee;
+  --ink2:#cfdad4;
+  --sub:#9aa7a1;
+  --line:rgba(255,255,255,.13);
+  --accent:#7cc4a2;
+  --accent2:#8fcbb0;
+  --soft:rgba(124,196,162,.16);
+  --red:#f0998f;
+  --blue:#94b9e2;
+  --amber:#e6bd82;
+  --green:#85d1a9;
+  --card:rgba(255,255,255,.075);
+  --shadow:0 18px 40px -28px rgba(0,0,0,.9), 0 2px 10px -6px rgba(0,0,0,.6);
+}
+
+/* —— 3. 卡片：薄薄一层浅玻璃浮在深底上 —— */
+body.dark{
+  --gs-bg:rgba(255,255,255,.075);
+  --gs-rim:rgba(255,255,255,.14);
+  --gs-shadow:0 12px 28px -24px rgba(0,0,0,.95);
+}
+body.dark .card,
+body.dark .memo,
+body.dark .note-card,
+body.dark .todo,
+body.dark .fd-day,
+body.dark .quick-add,
+body.dark .tool,
+body.dark .money-hero{
+  -webkit-backdrop-filter:blur(var(--frost)) saturate(1.18);
+  backdrop-filter:blur(var(--frost)) saturate(1.18);
+}
+body.dark .tool:active{background-color:rgba(255,255,255,.14);}
+body.dark .money-hero .mh-value{color:#f3f8f5;}
+body.dark .money-hero .mh-note,
+body.dark .money-hero .mh-sub{color:var(--sub);}
+
+/* —— 4. 弹层：深玻璃，不是奶白 —— */
+body.dark .sheet{
+  background-color:rgba(22,30,28,.74);
+  border-top:1px solid rgba(255,255,255,.12);
+  -webkit-backdrop-filter:blur(var(--frost-l)) saturate(1.22) brightness(.96);
+  backdrop-filter:blur(var(--frost-l)) saturate(1.22) brightness(.96);
+}
+body.dark .sheet.on{
+  box-shadow:0 -20px 44px -30px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.14);
+}
+body.dark .sheet-grip{background:rgba(255,255,255,.26);}
+body.dark .sheet h2,
+body.dark .sheet .sh-t{color:#f1f7f4;}
+
+/* —— 5. 按钮 / 芯片：淡淡的浅玻璃；被填实的那一档用深字 —— */
+body.dark .icon-btn,
+body.dark .mini,
+body.dark .chip,
+body.dark .sub-btn,
+body.dark .cal-nav button,
+body.dark .cal-lu,
+body.dark .cj-in,
+body.dark .cj-btn,
+body.dark .seg,
+body.dark .seg button,
+body.dark .trip-type button,
+body.dark .trip-seg button,
+body.dark .lk-seg button,
+body.dark .sheet-input,
+body.dark .ynav,
+body.dark .yjump,
+body.dark .btn-primary,
+body.dark .plus,
+body.dark .fab,
+body.dark .q-fab,
+body.dark .bill-fab,
+body.dark .jump-btn,
+body.dark .c-btn,
+body.dark .flow-jump button,
+body.dark .ft-item.on,
+body.dark .memo-audio .pa-ic{
+  background-color:rgba(255,255,255,.10);
+  border:1px solid rgba(255,255,255,.16);
+  color:var(--ink);
+  -webkit-backdrop-filter:blur(var(--frost-s)) saturate(1.16);
+  backdrop-filter:blur(var(--frost-s)) saturate(1.16);
+}
+body.dark .chip.on,
+body.dark .seg button.on,
+body.dark .trip-type button.on,
+body.dark .trip-seg button.on,
+body.dark .lk-seg button.on,
+body.dark .cal-lu.on,
+body.dark .btn-primary,
+body.dark .btn-solid,
+body.dark .cj-btn,
+body.dark .tb-btn.solid{
+  background-color:rgba(255,255,255,.22);
+  border-color:rgba(255,255,255,.3);
+  color:#f6fbf8;
+}
+body.dark .icon-btn:active,
+body.dark .mini:active,
+body.dark .chip:active,
+body.dark .sub-btn:active,
+body.dark .plus:active,
+body.dark .fab:active,
+body.dark .q-fab:active,
+body.dark .bill-fab:active,
+body.dark .c-btn:active,
+body.dark .jump-btn:active,
+body.dark .cj-btn:active,
+body.dark .btn-primary:active,
+body.dark .chip.on:active{background-color:rgba(255,255,255,.32);}
+body.dark .q-fab svg,
+body.dark .bill-fab svg{stroke:#f2f8f4;}
+
+/* —— 6. 输入框 —— */
+body.dark .jump-input,
+body.dark .flow-jump input,
+body.dark .sheet-input,
+body.dark .quick-add input,
+body.dark .composer textarea{
+  background-color:rgba(255,255,255,.08);
+  border:1px solid rgba(255,255,255,.14);
+  color:#eef5f1;
+  box-shadow:none;
+}
+body.dark .jump-input::placeholder,
+body.dark .flow-jump input::placeholder,
+body.dark .sheet-input::placeholder,
+body.dark .quick-add input::placeholder,
+body.dark .composer textarea::placeholder,
+body.dark .cal-jump .cj-in::placeholder,
+body.dark .pt-in::placeholder{color:rgba(234,242,238,.42);}
+
+/* —— 7. 记账 —— */
+body.dark .ch-wechat{background:rgba(7,193,96,.16);color:#7fe0aa;}
+body.dark .ch-alipay{background:rgba(22,119,255,.18);color:#8ab8f0;}
+body.dark .ch-bank{background:rgba(176,125,52,.20);color:#e3b880;}
+body.dark .ch-manual{background:rgba(255,255,255,.08);color:#c3cdc8;}
+body.dark .fd-day .arw,
+body.dark .list-tip,
+body.dark .note-meta .time{color:var(--sub);}
+
+/* —— 8. 日历 —— */
+body.dark .cal-cell .d{color:#e7efeb;}
+body.dark .cal-cell.dim .d{color:#7b8883;}
+body.dark .cal-cell .lu{color:#8d9a95;}
+body.dark .cal-cell .lu.m{color:#8d9a95;}
+body.dark .cal-cell.dim .lu{color:#6d7a75;}
+body.dark .cal-cell.today .d{
+  background:rgba(124,196,162,.18);color:#d6f6e6;
+  border:1px solid rgba(124,196,162,.5);
+}
+body.dark .cal-cell.today .lu{color:#9fd9bd;}
+body.dark .cal-cell.bd .d{
+  background:rgba(240,153,143,.16);color:#ffd9d3;
+  border:1px solid rgba(240,153,143,.45);
+}
+body.dark .cal-cell.bd .d,
+body.dark .cal-cell.bd .lu{color:#f6b3aa;}
+body.dark .cal-cell.sel .d{
+  background:rgba(124,196,162,.34);color:#eafff4;
+  border:1px solid rgba(124,196,162,.62);
+}
+body.dark .cal-cell.focus .d{background:none;border:1px solid rgba(124,196,162,.6);color:#cdeedd;}
+body.dark .cal-week span,
+body.dark .cal-hint,
+body.dark .ty-week span{color:var(--sub);}
+body.dark .ty-cell{color:#dfe8e3;}
+body.dark .ty-cell.hol{color:#f39c93;background:rgba(240,120,110,.10);}
+body.dark .ty-cell.hol .tag{color:#f39c93;}
+body.dark .ty-cell.work{color:#9aa7a1;}
+body.dark .ty-cell.rec-trip .d{color:#9adfc0;}
+body.dark .ty-cell.rec-trip .tag{color:#9adfc0;}
+body.dark .ty-cell.rec-rest .d{color:#ecc78f;}
+body.dark .ty-cell.rec-rest .tag{color:#ecc78f;}
+body.dark .ty-cell.rec-office .d{color:#a8c8ea;}
+body.dark .ty-cell.rec-office .tag{color:#a8c8ea;}
+body.dark .ty-cell.sel{background:rgba(124,196,162,.55)!important;color:#0d211a!important;}
+body.dark .ty-cell.sel .d,
+body.dark .ty-cell.sel .tag{color:#0d211a!important;}
+
+/* —— 9. 出差统计 / 汇总 —— */
+body.dark .trip-stat .n{color:#dff0e8;}
+body.dark .trip-stat.trip .n{color:#9adfc0;}
+body.dark .trip-stat.rest .n{color:#ecc78f;}
+body.dark .trip-stat.office .n{color:#a8c8ea;}
+body.dark .trip-stat.earn .n{color:#ecc78f;}
+body.dark .trip-stat.left .n{color:#9adfc0;}
+body.dark .trip-stat.left.out .n{color:#f4a09a;}
+body.dark .trip-stat.base .n{color:#cfdad4;}
+body.dark .trip-stat.base .l{color:var(--sub);}
+body.dark .trip-stat .l,
+body.dark .tstat-tip{color:var(--sub);}
+body.dark .trip-all .trip-sum{background:rgba(255,255,255,.05);}
+body.dark .tl-list .tl-row{border-top:1px solid rgba(255,255,255,.09);}
+body.dark .tl-list .tl-row:active{background:rgba(255,255,255,.10);}
+body.dark .tl-d{color:#cfeee0;}
+body.dark .tl-proj-n{color:#c8d6e2;}
+body.dark .tl-week b{color:#ecc78f;}
+body.dark .tl-kind.k-run{background:rgba(214,166,66,.22);color:#f1d49c;}
+body.dark .tl-kind.k-fix{background:rgba(120,166,214,.24);color:#a9cbec;}
+body.dark .tl-n{background:rgba(96,164,132,.24);color:#a2e2c4;}
+body.dark .tl-wk{background:rgba(206,166,102,.24);color:#eccf9c;}
+body.dark .trip-view .pill{color:#d8e5df;}
+body.dark .trip-view .pill.rest{background:rgba(206,164,102,.26);color:#eccf9c;}
+body.dark .trip-view .pill.office{background:rgba(146,168,192,.26);color:#b6cde4;}
+body.dark .trip-view .tv-pv{color:#cfeee0;}
+body.dark .tl-sum,
+body.dark .tl-tip{color:var(--sub);}
+
+/* —— 10. 待办 / 笔记 / 生日 —— */
+body.dark .todo.done .txt{color:#8d9a95;}
+body.dark .todo .del{color:#a8b4ae;}
+body.dark .todo .mistake.on{background:rgba(185,138,61,.22);border-color:rgba(230,189,130,.5);color:#ecc78f;}
+body.dark .done-head .arr{color:var(--sub);}
+body.dark .bday-t1,
+body.dark .bday-box .brow .bt,
+body.dark .bday-hint{color:#f0a8a2;}
+body.dark .bday-box{background:rgba(240,120,110,.10);border:1px solid rgba(240,153,143,.28);}
+body.dark .proj-tpl .pt-h .t,
+body.dark .proj-tpl .pt-k{color:#c8d6e2;}
+body.dark .proj-tpl .pt-h .eg,
+body.dark .pt-in::placeholder{color:var(--sub);}
+
+/* —— 11. 顶底：整屏都深了以后，边缘只留一层极淡的加深，做纵深 —— */
+body.dark .gband{
+  -webkit-backdrop-filter:blur(20px) saturate(1.06) brightness(.92);
+  backdrop-filter:blur(20px) saturate(1.06) brightness(.92);
+}
+body.dark .gband-t{
+  background-image:linear-gradient(180deg,
+    rgba(4,8,7,.30) 0%,
+    rgba(4,8,7,.24) 14%,
+    rgba(4,8,7,.19) 28%,
+    rgba(4,8,7,.14) 44%,
+    rgba(4,8,7,.09) 60%,
+    rgba(4,8,7,.045) 78%,
+    rgba(4,8,7,.014) 90%,
+    rgba(4,8,7,0) 100%);
+}
+body.dark .gband-b{
+  background-image:linear-gradient(0deg,
+    rgba(4,8,7,.32) 0%,
+    rgba(4,8,7,.25) 14%,
+    rgba(4,8,7,.19) 28%,
+    rgba(4,8,7,.14) 44%,
+    rgba(4,8,7,.09) 60%,
+    rgba(4,8,7,.045) 78%,
+    rgba(4,8,7,.014) 90%,
+    rgba(4,8,7,0) 100%);
+}
+
+/* —— 12. 长按的两颗球：深底上保持「亮玻璃」，字用深色，才像一颗发光的水滴 —— */
+body.dark .ji-ball{
+  background-color:rgba(255,255,255,.30);
+  background-image:radial-gradient(64% 54% at 30% 16%, rgba(255,255,255,.52) 0%, rgba(255,255,255,.06) 72%);
+  border:1px solid rgba(255,255,255,.34);
+  box-shadow:0 14px 26px -18px rgba(0,0,0,.9);
+  color:#0d1b16;
+}
+body.dark .ji-pick.open .ji-ball.sel{
+  background-color:rgba(255,255,255,.46);
+  border-color:rgba(255,255,255,.52);
+}
+/* ===================================================================== */
+/* —— 14. 收口：深色下把还偏亮/偏暗的旧组件收回深玻璃 —— */
+/* ===================================================================== */
+
+/* 旧的 --glass / --glass-line 是奶白高光，深色下直接把变量改成薄玻璃 */
+body.dark{
+  --glass:rgba(255,255,255,.075);
+  --glass-line:rgba(255,255,255,.13);
+}
+
+/* 流水行：原来 46% 白 + 62% 白渐变，看着像灰塑料块，改成深玻璃 + 一点点顶部柔光 */
+body.dark .entry{
+  background-color:rgba(255,255,255,.065);
+  background-image:linear-gradient(160deg, rgba(255,255,255,.06) 0%, rgba(255,255,255,.018) 46%, rgba(255,255,255,0) 80%);
+  border:1px solid rgba(255,255,255,.11);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.07);
+  -webkit-backdrop-filter:blur(var(--frost-s)) saturate(1.12);
+  backdrop-filter:blur(var(--frost-s)) saturate(1.12);
+}
+body.dark .entry .etxt .n{color:#f1f7f4;}
+body.dark .entry .etxt .d{color:#a3b0aa;}
+body.dark .eg-head{color:#9daba5;}
+
+/* 「查看流水详情」虚线按钮 */
+body.dark .list-more{
+  background-color:rgba(255,255,255,.07);
+  border:1px dashed rgba(150,215,182,.34);
+  color:#9fdcbf;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06);
+}
+
+/* 弹层里的次要按钮「取消」等 */
+body.dark .btn-ghost{
+  background-color:rgba(255,255,255,.10);
+  border:1px solid rgba(255,255,255,.16);
+  color:var(--ink2);
+}
+body.dark .btn-ghost:active{background-color:rgba(255,255,255,.18);}
+
+/* 悬浮加号：淡玻璃圆 + 白十字，别做成灰饼 */
+body.dark .q-fab,
+body.dark .bill-fab{
+  background-color:rgba(255,255,255,.16);
+  border:1px solid rgba(255,255,255,.22);
+  box-shadow:0 18px 32px -20px rgba(0,0,0,.95), inset 0 1px 0 rgba(255,255,255,.24);
+}
+body.dark .q-fab svg,
+body.dark .bill-fab svg{stroke:#f6fbf8;}
+body.dark .q-fab:active,
+body.dark .bill-fab:active{background-color:rgba(255,255,255,.26);}
+
+/* 弹层：顶部加一层柔光，别是一整块死板深灰 */
+body.dark .sheet{
+  background-color:rgba(24,32,30,.76);
+  background-image:radial-gradient(124% 64% at 50% 0%, rgba(255,255,255,.085) 0%, rgba(255,255,255,.028) 44%, rgba(255,255,255,0) 74%);
+  border-top:1px solid rgba(255,255,255,.16);
+}
+/* ===================================================================== */
+/* —— 15. 深色收口之二：去掉壁纸的暖橄榄味、余额卡换玻璃、遮罩压深 —— */
+/* ===================================================================== */
+
+/* 雾层：偏冷一点，避免深色底下透出橄榄绿/土黄 */
+body.dark .fog::before{
+  background:linear-gradient(166deg,
+    rgba(28,39,37,.74) 0%,
+    rgba(33,45,42,.66) 44%,
+    rgba(28,40,38,.70) 72%,
+    rgba(23,33,31,.80) 100%);
+  animation:none;
+}
+body.dark .fog::after{opacity:.10;}
+
+/* 余额卡原来是实心墨绿，改成和卡片同一种深玻璃 */
+body.dark .money-hero{
+  background-color:rgba(255,255,255,.07);
+  background-image:linear-gradient(150deg, rgba(255,255,255,.10) 0%, rgba(255,255,255,.02) 46%, rgba(255,255,255,0) 78%);
+  border:1px solid rgba(255,255,255,.12);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08), 0 16px 34px -28px rgba(0,0,0,.9);
+  -webkit-backdrop-filter:blur(var(--frost)) saturate(1.16);
+  backdrop-filter:blur(var(--frost)) saturate(1.16);
+}
+body.dark .money-hero .mh-label,
+body.dark .money-hero .mh-note,
+body.dark .money-hero .mh-sub{color:#a7b4ae;}
+
+/* 卡片统一：稍厚一点的填充 + 顶边一丝高光，才不会看着像灰饼 */
+body.dark{
+  --gs-bg:rgba(255,255,255,.085);
+}
+body.dark .card,
+body.dark .memo,
+body.dark .note-card,
+body.dark .todo,
+body.dark .fd-day,
+body.dark .quick-add,
+body.dark .tool,
+body.dark .ty-month,
+body.dark .bk-list > a,
+body.dark .bk-list > span{
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08), 0 14px 30px -28px rgba(0,0,0,.9);
+}
+
+/* 弹层遮罩：压深，让弹层从背景里浮出来 */
+body.dark .mask{
+  background:rgba(5,9,9,.46);
+  -webkit-backdrop-filter:blur(var(--frost-s)) saturate(1.1);
+  backdrop-filter:blur(var(--frost-s)) saturate(1.1);
+}
+
+/* 输入框占位字再亮一点 */
+body.dark input::placeholder,
+body.dark textarea::placeholder{color:rgba(234,242,238,.5);}
+/* ===================================================================== */
+/* —— 16. 关键：.phone 原来写死 #ededea 的浅底，卡片 backdrop 一直在糊这块亮面 —— */
+/* ===================================================================== */
+body.dark{--bg:#0b1211;}
+body.dark .phone{
+  background:#1b2422;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.10), 0 40px 100px -50px rgba(0,0,0,.9);
+}
+body.dark .page{background:transparent;}
+/* ===================================================================== */
+/* —— 17. 深色玻璃整体调浅：不是纯黑，是一层压暗的雾面玻璃 —— */
+/* ===================================================================== */
+body.dark{
+  --bg:#1b2422;
+  --gs-bg:rgba(255,255,255,.115);
+  --gs-rim:rgba(255,255,255,.20);
+  --card:rgba(255,255,255,.115);
+  --glass:rgba(255,255,255,.115);
+  --glass-line:rgba(255,255,255,.19);
+  --ink:#eef5f1;
+  --ink2:#d8e2dc;
+  --sub:#b6c2bc;
+}
+body.dark .fog::after{opacity:.14;}
+body.dark .fog::before{
+  background:linear-gradient(166deg,
+    rgba(43,55,52,.955) 0%,
+    rgba(39,51,48,.955) 44%,
+    rgba(33,43,41,.96) 72%,
+    rgba(27,36,34,.965) 100%);
+  animation:none;
+}
+body.dark .entry{background-color:rgba(255,255,255,.10);}
+body.dark .sheet{background-color:rgba(44,57,54,.80);}
+body.dark .q-fab,
+body.dark .bill-fab{background-color:rgba(255,255,255,.20);}
+/* 深色下四团彩色雾球太亮，把整片底色提灰了：只留很淡一层柔光 */
+body.dark .fog i{opacity:.26;filter:blur(64px) saturate(.85);}
+body.dark{--gs-bg:rgba(255,255,255,.125);--card:rgba(255,255,255,.125);--glass:rgba(255,255,255,.125);}
+/* 深色下正文以外的说明字再提一档亮度 */
+body.dark .money-hero .mh-label,
+body.dark .money-hero .mh-note,
+body.dark .money-hero .mh-sub,
+body.dark .entry .etxt .d,
+body.dark .eg-head{color:#c2cdc7;}/* ===================== 外观设置面板 ===================== */
+.lk-l{font-size:12px;color:var(--sub);letter-spacing:.6px;margin:16px 2px 8px;}
+.lk-seg{display:flex;gap:8px;}
+.lk-seg button{
+  flex:1;padding:11px 0;border-radius:13px;font-size:13.5px;color:var(--ink2);
+  background:rgba(255,255,255,.42);border:1px solid rgba(255,255,255,.7);
+  transition:.16s;
+}
+.lk-seg button.on{background:rgba(47,106,81,.9);color:#fff;border-color:transparent;font-weight:600;box-shadow:0 10px 22px -16px rgba(24,64,48,.9);}
+.lk-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;}
+.lk-sw{
+  position:relative;height:58px;border-radius:14px;overflow:hidden;
+  border:1px solid rgba(255,255,255,.7);color:#3a4038;
+  display:flex;align-items:flex-end;padding:6px 7px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.7);
+}
+.lk-sw span{
+  font-size:10.5px;letter-spacing:.3px;padding:2px 6px;border-radius:7px;
+  background:rgba(255,255,255,.72);backdrop-filter:blur(6px);
+}
+.lk-sw.on{box-shadow:0 0 0 2px rgba(47,106,81,.85), inset 0 1px 0 rgba(255,255,255,.8);}
+.lk-sw.lk-color{background:linear-gradient(135deg,#eef1f0,#d5dad7);}
+.lk-sw.lk-img{background:linear-gradient(135deg,#cfd8e3,#aebccd);}
+.lk-sw input[type=color]{position:absolute;inset:0;opacity:0;width:100%;height:100%;border:0;cursor:pointer;}
+.lk-note{font-size:11px;line-height:1.6;color:var(--sub);margin:10px 2px 0;}
+/* 雾化滑杆：轨道也做成一条细玻璃 */
+.lk-range{display:flex;align-items:center;gap:10px;margin:2px 0 0;}
+.lk-range span{flex:none;font-size:11px;color:var(--sub);letter-spacing:.3px;}
+.lk-range input[type=range]{
+  -webkit-appearance:none;appearance:none;flex:1;height:26px;background:transparent;
+}
+.lk-range input[type=range]::-webkit-slider-runnable-track{
+  height:7px;border-radius:99px;
+  background:linear-gradient(180deg, rgba(255,255,255,.85), rgba(255,255,255,.45));
+  border:1px solid rgba(120,132,120,.22);
+  box-shadow:inset 0 1px 2px rgba(20,40,30,.18);
+}
+.lk-range input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;appearance:none;width:20px;height:20px;margin-top:-7px;border-radius:50%;
+  background:radial-gradient(120% 120% at 30% 22%, #ffffff 0%, #e8f1ec 46%, #b9d3c6 100%);
+  border:1px solid rgba(255,255,255,.9);
+  box-shadow:0 4px 10px -4px rgba(20,52,38,.75), inset 0 1px 1px rgba(255,255,255,.95);
+}
+.lk-frostv{font-size:10.5px;color:var(--sub);margin:4px 2px 0;letter-spacing:.2px;}
+.lk-frostv b{color:var(--ink2);font-size:12px;font-variant-numeric:tabular-nums;}
 </style>
 </head>
 <body>
 <div class="phone">
   <div class="fog"><i class="f1"></i><i class="f2"></i><i class="f3"></i><i class="f4"></i></div>
+  <div class="gband gband-t"></div>
+  <div class="gband gband-b"></div>
 
   <!-- ===== 顶栏 ===== -->
   <header class="topbar">
@@ -1324,6 +2565,10 @@ body.recording .rec-preview{display:block;}
       <div class="sec-head">
         <span class="t">流水</span>
         <button class="link" data-act="openAddEntry">+ 记一笔</button>
+      </div>
+      <div class="sec-head" id="moneyDayBar" style="display:none;padding:2px 0 6px">
+        <span class="t">当天的流水</span>
+        <button class="c-btn" data-act="clearDay">查看全部 ›</button>
       </div>
       <div class="chips" id="chChips"></div>
       <div id="entryList"></div>
@@ -1588,6 +2833,7 @@ body.recording .rec-preview{display:block;}
   <input type="file" id="fileCam" accept="image/*" capture="environment" multiple hidden />
   <input type="file" id="fileAlbum" accept="image/*" multiple hidden />
   <input type="file" id="fileImport" accept="application/json,.json" hidden />
+  <input type="file" id="fileBg" accept="image/*" hidden />
 </div>
 
 <script>
@@ -1647,6 +2893,10 @@ function loadState(){
   if(!S.marks||typeof S.marks!=='object') S.marks={};
   if(!S.trips||typeof S.trips!=='object') S.trips={};
   if(!S.bdays||typeof S.bdays!=='object') S.bdays={};   // 生日：{'MM-DD':{n:'名字'}}，每年重复
+  if(S.theme!=='glass'&&S.theme!=='glassdark') S.theme='classic';
+  if(!S.bg||typeof S.bg!=='object'||!S.bg.t) S.bg={t:'preset',v:'mist'};
+  if(typeof S.frost!=='number'||isNaN(S.frost)) S.frost=55;   // 背景雾化：0 最清晰、100 最朦胧
+  S.frost=Math.max(0,Math.min(100,Math.round(S.frost)));
   if(!S.folders.length) S.folders=[{id:'f_default',name:'默认',color:'#3d6a55'}];
 }
 function save(){
@@ -1770,8 +3020,8 @@ function closePage(id){ $('#'+id).classList.remove('on'); setTimeout(placeFontTo
 
 /* ================= 速记 ================= */
 let quickImages=[];
-let memoDay=null, todoDay=null, noteDay=null;   // 各页「只看某一天」：'YYYY-MM-DD'
-const DAY_PICKABLE=['quick','todo','notes'];
+let memoDay=null, todoDay=null, noteDay=null, moneyDay=null;   // 各页「只看某一天」：'YYYY-MM-DD'
+const DAY_PICKABLE=['quick','todo','notes','money'];
 
 function dayLabel(k){
   const [y,m,d]=k.split('-').map(Number);
@@ -1783,22 +3033,26 @@ function dayLabel(k){
 function curDay(){
   if(S._tab==='todo') return todoDay;
   if(S._tab==='notes') return noteDay;
+  if(S._tab==='money') return moneyDay;
   return memoDay;
 }
 function setCurDay(k){
   if(S._tab==='todo') todoDay=k;
   else if(S._tab==='notes') noteDay=k;
+  else if(S._tab==='money') moneyDay=k;
   else memoDay=k;
 }
 function dayItems(k){
   if(!k) return [];
   if(S._tab==='todo') return S.todos.filter(t=>dkey(new Date(t.createdAt))===k);
   if(S._tab==='notes') return S.notes.filter(n=>dkey(new Date(n.updatedAt))===k);
+  if(S._tab==='money') return S.finance.filter(e=>e.date===k);
   return S.memos.filter(m=>dkey(new Date(m.createdAt))===k);
 }
 function renderCurrent(){
   if(S._tab==='todo') renderTodo();
   else if(S._tab==='notes') renderNotes();
+  else if(S._tab==='money') renderMoney();
   else renderQuick();
 }
 
@@ -1863,6 +3117,7 @@ function renderDayPicker(){
   const cnt={};
   if(S._tab==='todo') S.todos.forEach(x=>{ const k=dkey(new Date(x.createdAt)); cnt[k]=(cnt[k]||0)+1; });
   else if(S._tab==='notes') S.notes.forEach(x=>{ const k=dkey(new Date(x.updatedAt)); cnt[k]=(cnt[k]||0)+1; });
+  else if(S._tab==='money') S.finance.forEach(x=>{ const k=x.date; cnt[k]=(cnt[k]||0)+1; });
   else S.memos.forEach(x=>{ const k=dkey(new Date(x.createdAt)); cnt[k]=(cnt[k]||0)+1; });
   const cells=[];
   for(let i=0;i<lead;i++) cells.push('<span class="cal-cell dim"></span>');
@@ -1960,7 +3215,7 @@ function applyDay(k){
   pickYM={y:dt.getFullYear(),m:dt.getMonth()};
   const n=dayItems(k).length;
   closeSheet(); renderCurrent(); $('#main').scrollTop=0; setSubtitle();
-  toast(`${dayLabel(k)} · ${n} 条记录`);
+  toast(`${dayLabel(k)} · ${n} ${S._tab==='money'?'笔':'条'}记录`.replace(' 笔记录','笔').replace(' 条记录','条'));
 }
 function clearDay(){
   setCurDay(null);
@@ -3032,18 +4287,31 @@ function renderMoney(){
   }).join('');
   $('#chChips').innerHTML=chipHtml;
 
-  // 流水：先按渠道筛，再按月分组；页面上只露最近 10 笔
-  const list=entriesSorted().filter(function(e){ return moneyCh==='all'||chOf(e)===moneyCh; });
+  // 「只看某一天」提示条
+  const dayBar=$('#moneyDayBar');
+  if(dayBar){
+    dayBar.style.display=moneyDay?'flex':'none';
+    const t=dayBar.querySelector('.t');
+    if(t&&moneyDay) t.textContent='只看 '+dayLabel(moneyDay);
+  }
+
+  // 流水：先按渠道筛，再按天筛，再按月分组；页面上只露最近 10 笔
+  let list=entriesSorted().filter(function(e){ return moneyCh==='all'||chOf(e)===moneyCh; });
+  if(moneyDay) list=list.filter(function(e){ return e.date===moneyDay; });
   const moreBtn=$('#flowMoreBtn');
-  if(moreBtn) moreBtn.style.display=list.length?'block':'none';
+  if(moreBtn) moreBtn.style.display=(list.length&&!moneyDay)?'block':'none';
   if(!list.length){
+    if(moneyDay){
+      $('#entryList').innerHTML=`<div class="empty"><div class="em-ic">¥</div><p>${dayLabel(moneyDay)}还没有流水</p><span>点上方「记一笔」补上，或点上方日期看别的天</span></div>`;
+      return;
+    }
     $('#entryList').innerHTML = moneyCh==='all'
       ? `<div class="empty"><div class="em-ic">¥</div><p>还没有流水</p><span>点上方「记一笔」开始记账</span></div>`
       : `<div class="empty"><div class="em-ic">¥</div><p>这里还没有${chName(moneyCh)}的流水</p><span>点「全部」看其他渠道</span></div>`;
     return;
   }
   const groups={};
-  const shown=list.slice(0,LIST_PAGE);
+  const shown = moneyDay ? list : list.slice(0,LIST_PAGE);
   const shownIds={};
   shown.forEach(function(e){ shownIds[e.id]=1; });
   list.forEach(e=>{ const k=e.date.slice(0,7); (groups[k]=groups[k]||[]).push(e); });
@@ -3064,12 +4332,15 @@ function renderMoney(){
       </div>`;
     }).join('');
     if(!rows) return '';
+    const headK = moneyDay
+      ? `${+moneyDay.slice(5,7)}月${+moneyDay.slice(8,10)}日 ${WEEK[new Date(moneyDay+'T00:00:00').getDay()]}`
+      : `${k.replace('-','年')}月`;
     return `<div class="entry-group">
-      <div class="eg-head"><span>${k.replace('-','年')}月</span><span>收入 ${moneyShort(inc)} · 支出 ${moneyShort(exp)}</span></div>
+      <div class="eg-head"><span>${headK}</span><span>收入 ${moneyShort(inc)} · 支出 ${moneyShort(exp)}</span></div>
       ${rows}
     </div>`;
   }).join('');
-  if(list.length>LIST_PAGE){
+  if(!moneyDay && list.length>LIST_PAGE){
     listHtml += `<div class="list-tip">页面只显示最近 ${LIST_PAGE} 笔，共 ${list.length} 笔 · 点下方看全部</div>`;
   }
   $('#entryList').innerHTML=listHtml;
@@ -4623,6 +5894,152 @@ function upHint(){
   return 'v'+((nat.appVersion&&nat.appVersion())||'')+(pv?' · 页面 '+pv:'');
 }
 
+/* ================= 外观：主题 / 背景 ================= */
+const BG_PRESETS=[
+  {id:'mist',name:'雾白',css:'radial-gradient(1100px 700px at 10% -12%, #d5e1e7 0%, rgba(213,225,231,0) 62%),radial-gradient(900px 700px at 94% 6%, #f0e0cf 0%, rgba(240,224,207,0) 58%),radial-gradient(900px 900px at 50% 112%, #d3dcea 0%, rgba(211,220,234,0) 62%),#e6e4df'},
+  {id:'mint',name:'薄荷',css:'radial-gradient(900px 700px at 4% -4%, #6fd4ab 0%, rgba(111,212,171,0) 58%),radial-gradient(820px 680px at 100% 10%, #a9e2ff 0%, rgba(169,226,255,0) 56%),radial-gradient(900px 900px at 46% 108%, #7fe3b8 0%, rgba(127,227,184,0) 62%),#e4f9ef'},
+  {id:'sunset',name:'晚霞',css:'radial-gradient(900px 700px at 6% -6%, #ffbe78 0%, rgba(255,190,120,0) 60%),radial-gradient(820px 700px at 98% 6%, #ff9dbd 0%, rgba(255,157,189,0) 56%),radial-gradient(900px 900px at 48% 108%, #b39dff 0%, rgba(179,157,255,0) 62%),#fff0e3'},
+  {id:'shore',name:'海岸',css:'radial-gradient(900px 700px at 4% 0%, #7fc9ff 0%, rgba(127,201,255,0) 58%),radial-gradient(820px 700px at 100% 4%, #8fdcc8 0%, rgba(143,220,200,0) 56%),radial-gradient(900px 900px at 50% 110%, #66bde0 0%, rgba(102,189,224,0) 62%),#e2f1fb'},
+  {id:'violet',name:'暮紫',css:'radial-gradient(900px 700px at 8% -8%, #bfa8ff 0%, rgba(191,168,255,0) 58%),radial-gradient(820px 700px at 98% 8%, #ffaed2 0%, rgba(255,174,210,0) 56%),radial-gradient(900px 900px at 50% 108%, #9fb8ff 0%, rgba(159,184,255,0) 62%),#ebe5fb'},
+  {id:'cream',name:'奶油',css:'radial-gradient(900px 700px at 6% -2%, #ffd79b 0%, rgba(255,215,155,0) 58%),radial-gradient(820px 700px at 96% 6%, #f7bcd2 0%, rgba(247,188,210,0) 56%),radial-gradient(900px 900px at 48% 110%, #cabdff 0%, rgba(202,189,255,0) 62%),#fdf0e0'},
+  {id:'plain',name:'素白',css:'linear-gradient(165deg,#fbfbfa 0%,#eeefec 55%,#e7ebef 100%)'}
+];
+function lookCfg(){
+  const b=S.bg;
+  if(!b||typeof b!=='object'||!b.t) return {t:'preset',v:'mist'};
+  return b;
+}
+function hexLum(hex){
+  const m=/^#?([0-9a-f]{6})$/i.exec(String(hex||''));
+  if(!m) return .85;
+  const n=parseInt(m[1],16), r=(n>>16)&255, g=(n>>8)&255, b=n&255;
+  return (0.299*r+0.587*g+0.114*b)/255;
+}
+/* 往白里兑 p（0~1），保留色相 */
+function mixWhite(hex,p){
+  const m=/^#?([0-9a-f]{6})$/i.exec(String(hex||''));
+  if(!m) return '#eef1ef';
+  const n=parseInt(m[1],16);
+  let r=(n>>16)&255, g=(n>>8)&255, b=n&255;
+  r=Math.round(r+(255-r)*p); g=Math.round(g+(255-g)*p); b=Math.round(b+(255-b)*p);
+  return '#'+[r,g,b].map(function(v){ return ('0'+v.toString(16)).slice(-2); }).join('');
+}
+/* 雾化强度：一个滑杆同时调「背景柔化」和「玻璃层糊得有多厚」 */
+function applyFrost(){
+  const f=(typeof S.frost==='number')?S.frost:55;
+  const base=3+f*0.44;              // 3 ~ 47px
+  const r=document.documentElement.style;
+  r.setProperty('--frost', base.toFixed(1)+'px');
+  r.setProperty('--frost-s', (base*0.7).toFixed(1)+'px');
+  r.setProperty('--frost-l', (base*1.85).toFixed(1)+'px');
+  r.setProperty('--frost-bg', (2+f*0.3).toFixed(1)+'px');
+}
+/* 把主题和背景真正贴到页面上 */
+function applyLook(){
+  applyFrost();
+  const b=lookCfg();
+  document.body.classList.toggle('glass', S.theme!=='classic');
+  document.body.classList.toggle('dark', S.theme==='glassdark');
+  var __mt=document.querySelector('meta[name="theme-color"]');
+  if(__mt) __mt.setAttribute('content', S.theme==='glassdark'?'#1b2422':(S.theme==='glass'?'#ededea':'#f4f3ef'));
+  const fog=$('.fog');
+  if(!fog) return;
+  fog.classList.remove('custom','veil');
+  fog.style.background='';
+  fog.style.backgroundImage='';
+  fog.style.backgroundColor='';
+  fog.style.backgroundSize='';
+  fog.style.backgroundPosition='';
+  if(b.t==='img'&&b.v&&imgCache[b.v]){
+    fog.classList.add('custom','veil');
+    fog.style.backgroundImage='url("'+imgCache[b.v]+'")';
+    fog.style.backgroundSize='cover';
+    fog.style.backgroundPosition='center';
+    fog.style.backgroundColor='#e6e7e4';
+  }else if(b.t==='color'&&b.v){
+    fog.classList.add('custom');
+    fog.style.backgroundImage='none';   // 底色是纯色，必须撤掉雾层自带的浅色渐变，否则被它盖住
+    // 颜色太深会跟深色正文打架，往白里调一档，色相留住、字还能看清
+    fog.style.backgroundColor=(hexLum(b.v)<.62)?mixWhite(b.v,.55):b.v;
+  }else{
+    const p=BG_PRESETS.find(x=>x.id===b.v)||BG_PRESETS[0];
+    fog.style.background=p.css;
+  }
+}
+function lookSet(patch){
+  S.bg=Object.assign({t:'preset',v:'mist'},lookCfg(),patch);
+  save(); applyLook();
+}
+function openLook(){
+  const b=lookCfg();
+  const glass=S.theme!=='classic';
+  const dark=S.theme==='glassdark';
+  const sw=BG_PRESETS.map(function(p){
+    const on=(b.t==='preset'&&b.v===p.id)?' on':'';
+    return `<button class="lk-sw${on}" data-act="lookBg" data-v="${p.id}" style="background:${p.css}"><span>${p.name}</span></button>`;
+  }).join('');
+  const isColor=b.t==='color';
+  const isImg=b.t==='img';
+  openSheet(`
+    <div class="sheet-title"><span>外观与背景</span><button class="x" data-act="closeSheet">✕</button></div>
+    <div class="lk-l">主题</div>
+    <div class="lk-seg">
+      <button class="${!glass?'on':''}" data-act="lookTheme" data-v="classic">经典</button>
+      <button class="${glass&&!dark?'on':''}" data-act="lookTheme" data-v="glass">液态玻璃</button>
+      <button class="${dark?'on':''}" data-act="lookTheme" data-v="glassdark">深色玻璃</button>
+    </div>
+    <div class="lk-l">背景</div>
+    <div class="lk-grid">
+      ${sw}
+      <label class="lk-sw lk-color${isColor?' on':''}" style="${isColor?'background:'+b.v:''}">
+        <span>自选色</span>
+        <input type="color" id="lkColor" value="${isColor?b.v:'#e8efec'}">
+      </label>
+      <button class="lk-sw lk-img${isImg?' on':''}" data-act="lookImg"${isImg&&imgCache[b.v]?' style="background-image:url('+imgCache[b.v]+');background-size:cover;background-position:center"':''}><span>${isImg?'换一张':'照片'}</span></button>
+    </div>
+    <p class="lk-note">液态玻璃会把卡片、按钮、弹窗都换成磨砂玻璃，背景越有色彩或层次，折射感越明显。照片会先柔化再压一层白纱，颜色选得太深会自动提亮一档，保证正文看得清。</p>
+    <div class="lk-l">背景雾化</div>
+    <div class="lk-range">
+      <span>清晰</span>
+      <input type="range" id="lkFrost" min="0" max="100" step="1" value="${S.frost}" aria-label="背景雾化程度">
+      <span>朦胧</span>
+    </div>
+    <div class="lk-frostv"><b id="lkFrostV">${S.frost}</b> · 越往右抓得越糊，往左更容易看清背景图案</div>
+    <div class="sheet-actions">
+      <button class="tool" style="flex:1;justify-content:center;padding:11px" data-act="lookReset">恢复默认</button>
+      <button class="btn-solid" data-act="closeSheet">完成</button>
+    </div>
+  `);
+}
+function lookPickTheme(v){
+  S.theme=(v==='glass'||v==='glassdark')?v:'classic';
+  save(); applyLook();
+  openLook();
+}
+function lookPickBg(v){
+  lookSet({t:'preset',v:v});
+  openLook();
+}
+/* 换背景照片：压缩后存 IndexedDB，避免把状态存爆 */
+function lookPickImg(file){
+  if(!file) return;
+  compress(file,1600,.82).then(function(data){
+    if(!data){ toast('这张图读不了'); return; }
+    putImg('bgimg',data);
+    lookSet({t:'img',v:'bgimg'});
+    toast('背景已换');
+    openLook();
+  });
+}
+function lookReset(){
+  S.theme='classic';
+  S.bg={t:'preset',v:'mist'};
+  S.frost=55;
+  save(); applyLook();
+  openLook();
+  toast('已恢复默认外观');
+}
+
 function openMore(){
   const nat=window.AndroidNative;
   const natBlock=nat?`
@@ -4644,6 +6061,10 @@ function openMore(){
     </button>
     <button class="tool" style="width:100%;justify-content:flex-start;padding:14px;margin-bottom:9px" data-act="openBackupPage">
       <span style="font-size:15px">☁</span><span style="margin-left:10px">备份与恢复</span>
+    </button>
+    <button class="tool" style="width:100%;justify-content:flex-start;padding:14px;margin-bottom:9px" data-act="openLook">
+      <span style="font-size:15px">◐</span><span style="margin-left:10px">外观与背景</span>
+      <span style="margin-left:auto;font-size:11.5px;color:var(--sub)">${S.theme==='glassdark'?'深色玻璃':(S.theme==='glass'?'液态玻璃':'经典')} · ${(function(){const b=lookCfg();if(b.t==='img')return '照片';if(b.t==='color')return '自选色';const p=BG_PRESETS.find(x=>x.id===b.v);return p?p.name:'雾青';})()}</span>
     </button>
     ${natBlock}
     <button class="tool" style="width:100%;justify-content:flex-start;padding:14px" data-act="aboutApp">
@@ -5029,6 +6450,11 @@ document.addEventListener('click',function(e){
     } break;
 
     case 'openMore': openMore(); break;
+    case 'openLook': closeSheet(); openLook(); break;
+    case 'lookTheme': lookPickTheme(el.dataset.v); break;
+    case 'lookBg': lookPickBg(el.dataset.v); break;
+    case 'lookImg': $('#fileBg').click(); break;
+    case 'lookReset': lookReset(); break;
     case 'diagPay': diagPay(); break;    case 'diagSms': {
       const nat=window.AndroidNative;
       if(nat&&nat.askSmsPerm) nat.askSmsPerm();
@@ -5106,7 +6532,7 @@ document.addEventListener('keydown',function(e){
 });
 
 /* 长按底栏「记 / 事宜」：虚化全场，第一象限弹两个球，滑到哪个切哪个 */
-let fanTimer=null, fanLong=false, fanOpen=false, fanSel=null, fanLastVib=null;
+let fanTimer=null, fanLong=false, fanOpen=false, fanSel=null, fanLastVib=null, fanCache=[], fanHit=null;
 const FAN_SETS={
   ji:[{tab:'quick',label:'速记'},{tab:'notes',label:'笔记'}],
   yi:[{tab:'todo',label:'待办'},{tab:'done',label:'已办'}],
@@ -5118,7 +6544,7 @@ function openPickFan(anchor,key){
   if(!items.length) return;
   const r=anchor.getBoundingClientRect();
   const cx=r.left+r.width/2, cy=r.top+r.height/2;
-  let spots=[{dx:70,dy:-136},{dx:138,dy:-70}];
+  let spots=[{dx:38,dy:-178},{dx:108,dy:-114}];
   // 靠右边的标签（日历/出差统计）球要往左展，不然出屏
   const ph=document.querySelector('.phone');
   const pw=ph?ph.getBoundingClientRect().right:window.innerWidth;
@@ -5131,8 +6557,15 @@ function openPickFan(anchor,key){
     el.style.top=(cy+spots[i].dy)+'px';
     el.style.setProperty('--ox',(-spots[i].dx)+'px');
     el.style.setProperty('--oy',(-spots[i].dy)+'px');
-    el.classList.remove('sel');
+    el.classList.remove('sel','blast');
+    el.style.color=''; el.style.textShadow='';
   });
+  // 球的中心点提前算好，拖动时不再碰布局（getBoundingClientRect 会强制重排，最拖帧）
+  fanCache=items.map((it,i)=>{
+    const el=pick.querySelector('.ji-b'+(i+1));
+    return {el:el, x:cx+spots[i].dx, y:cy+spots[i].dy, tab:it.tab};
+  });
+  fanHit=null;
   fanSel=null; fanLastVib=null;
   pick.classList.add('on');
   fanOpen=true;
@@ -5141,7 +6574,7 @@ function openPickFan(anchor,key){
 }
 function closePickFan(){
   const pick=$('#jiPick');
-  fanOpen=false; fanSel=null;
+  fanOpen=false; fanSel=null; fanHit=null;
   pick.classList.remove('open');
   setTimeout(()=>{ if(!fanOpen) pick.classList.remove('on'); },260);
   setTimeout(()=>{ fanLong=false; },300);
@@ -5149,26 +6582,74 @@ function closePickFan(){
 function fanTrack(x,y){
   if(!fanOpen) return;
   let best=null, bestD=1e9;
-  $$('#jiPick .ji-ball').forEach(el=>{
-    const r=el.getBoundingClientRect();
-    const d=Math.hypot(x-(r.left+r.width/2), y-(r.top+r.height/2));
-    if(d<bestD){ bestD=d; best=el; }
-  });
-  const hit=best&&bestD<Math.min(120,best.getBoundingClientRect().width*1.9)?best:null;
+  for(let i=0;i<fanCache.length;i++){
+    const it=fanCache[i];
+    const dx=x-it.x, dy=y-it.y;
+    const d=dx*dx+dy*dy;
+    if(d<bestD){ bestD=d; best=it; }
+  }
+  const hit=(best&&bestD<120*120)?best.el:null;
   fanSel=hit?hit.dataset.tab:null;
-  $$('#jiPick .ji-ball').forEach(el=>el.classList.toggle('sel',el===hit));
+  if(hit!==fanHit){
+    if(fanHit) fanHit.classList.remove('sel');
+    if(hit) hit.classList.add('sel');
+    fanHit=hit;
+  }
   if(fanSel&&fanSel!==fanLastVib){
     fanLastVib=fanSel;
     if(navigator.vibrate){ try{ navigator.vibrate(8); }catch(e){} }
   }
 }
-window.addEventListener('pointermove',e=>{ if(fanOpen) fanTrack(e.clientX,e.clientY); },{capture:true,passive:true});
+/* 拖动事件合并到一帧里处理，避免一次手势触发上百次重算 */
+let fanRaf=0, fanPend=null;
+window.addEventListener('pointermove',e=>{
+  if(!fanOpen) return;
+  fanPend={x:e.clientX,y:e.clientY};
+  if(!fanRaf) fanRaf=requestAnimationFrame(function(){ fanRaf=0; const p=fanPend; if(p&&fanOpen) fanTrack(p.x,p.y); });
+},{capture:true,passive:true});
+/* 选中那颗水滴原地炸开：一圈水环 + 四散小水珠，炸完再进页面 */
+function fanBurst(el){
+  const pick=$('#jiPick');
+  if(!el||!pick) return;
+  const r=el.getBoundingClientRect();
+  const cx=r.left+r.width/2, cy=r.top+r.height/2;
+  el.classList.add('blast');
+  el.style.color='transparent';          // 水膜炸开时字随之化掉
+  el.style.textShadow='none';
+  const ring=document.createElement('span');
+  ring.className='ji-ring';
+  ring.style.left=cx+'px'; ring.style.top=cy+'px';
+  pick.appendChild(ring);
+  setTimeout(()=>ring.remove(),560);
+  const n=7;
+  for(let i=0;i<n;i++){
+    const d=document.createElement('span');
+    d.className='ji-drop';
+    const a=(i/n)*Math.PI*2+Math.random()*.45;
+    const dist=34+Math.random()*34;
+    d.style.left=cx+'px'; d.style.top=cy+'px';
+    d.style.setProperty('--bx',(Math.cos(a)*dist).toFixed(1)+'px');
+    d.style.setProperty('--by',(Math.sin(a)*dist*0.9-8).toFixed(1)+'px');
+    d.style.setProperty('--bs',(6+Math.random()*7).toFixed(1)+'px');
+    d.style.animationDelay=(Math.random()*.07).toFixed(2)+'s';
+    pick.appendChild(d);
+    setTimeout(()=>d.remove(),640);
+  }
+  setTimeout(()=>el.classList.remove('blast'),420);
+  if(navigator.vibrate){ try{ navigator.vibrate([12,40,8]); }catch(e){} }
+}
 window.addEventListener('pointerup',e=>{
   if(!fanOpen) return;
   fanTrack(e.clientX,e.clientY);
   const go=fanSel;
-  closePickFan();
-  if(go) switchTab(go);
+  const hit=go?$('#jiPick .ji-ball.sel'):null;
+  if(go){
+    fanOpen=false; fanSel=null;          // 先锁住，避免 0.26s 里再触发
+    fanBurst(hit);
+    setTimeout(()=>{ closePickFan(); switchTab(go); },300);
+  } else {
+    closePickFan();
+  }
 },true);
 /* 手势被系统接管（如边缘滑动）时不要立刻收球，交给后面的 touch/pointer 收尾 */
 window.addEventListener('pointercancel',()=>{ fanLong=false; },true);
@@ -5361,6 +6842,25 @@ $('#fileAlbum').addEventListener('change',async function(){
   this.value='';
 });
 
+$('#fileBg').addEventListener('change',function(){
+  const f=(this.files||[])[0];
+  this.value='';
+  if(f) lookPickImg(f);
+});
+/* 自选底色：颜色选择器边拖边预览，松手才落盘 */
+document.addEventListener('input',function(e){
+  if(e.target.id==='lkColor'){ lookSet({t:'color',v:e.target.value}); }
+  if(e.target.id==='lkFrost'){
+    S.frost=Math.max(0,Math.min(100,+e.target.value||0));
+    applyFrost();
+    const v=document.getElementById('lkFrostV'); if(v) v.textContent=S.frost;
+  }
+});
+document.addEventListener('change',function(e){
+  if(e.target.id==='lkColor'){ lookSet({t:'color',v:e.target.value}); toast('底色已换'); }
+  if(e.target.id==='lkFrost'){ save(); toast('雾化 '+S.frost); }
+});
+
 window.addEventListener('resize',()=>{ if(S._tab==='money') drawChart(); placeFontTool(); });
 
 /* ================= 字体工具交互 ================= */
@@ -5405,7 +6905,8 @@ function setSubtitle(){
   const k=curDay();
   const pickable=DAY_PICKABLE.indexOf(S._tab)>=0;
   if(pickable&&k){
-    txt.textContent=`${dayLabel(k)} · ${dayItems(k).length} 条`;
+    const unit=S._tab==='money'?' 笔':' 条';
+    txt.textContent=`${dayLabel(k)} · ${dayItems(k).length}${unit}`;
   }else{
     const n=new Date();
     txt.textContent=`${n.getMonth()+1}月${n.getDate()}日 ${WEEK[n.getDay()]}`;
@@ -5418,6 +6919,7 @@ function setSubtitle(){
   setSubtitle();
   await openDB();
   await loadImages();
+  applyLook();
   autoArchive();
   renderAll();
   switchTab(S._tab&&TITLES[S._tab]?S._tab:'quick');
