@@ -2146,7 +2146,19 @@ window.__onOcr=function(jsonStr){
     toast(r.err||'识别失败');
     return;
   }
-  const entries=(r.entries||[]).filter(x=>Number(x.amount)>0);
+  /* 第二道闸：万一识别把余额列当成金额，这里按「金额 == 备注/原文里的余额数字」丢掉 */
+  const BALN=/(零钱余额|账户余额|帐户余额|可用余额|当前余额|历史余额|结余|余\s*额|可用额度|总额度|额\s*度)\s*[:：]?\s*[¥￥]?\s*([\d,]+(?:\.\d{1,2})?)/g;
+  let entries=(r.entries||[]).filter(function(x){
+    if(!(Number(x.amount)>0)) return false;
+    const txt=((x.src||'')+' '+(x.raw||'')+' '+(x.note||''));
+    if(!/(余|佘)\s*额|零钱余额|可用余额|账户余额|额度/.test(txt)) return true;
+    let m,hit=false; BALN.lastIndex=0;
+    while((m=BALN.exec(txt))){
+      const v=parseFloat(String(m[2]).replace(/,/g,''));
+      if(isFinite(v)&&Math.abs(v-Number(x.amount))<0.005){ hit=true; break; }
+    }
+    return !hit;
+  });
   const chan=r.chan||'';
   entries.forEach(function(x){ x.ch=chan; });
   if(!entries.length){
@@ -3140,10 +3152,40 @@ function openSheet(html,kind){
   $('#mask').classList.add('on');
   setTimeout(placeFontTool,80);
 }
-function closeSheet(){
+function doCloseSheet(){
   $('#sheet').classList.remove('on');
   $('#mask').classList.remove('on');
   setTimeout(placeFontTool,120);
+}
+let acctClosing=false;
+function closeSheet(){
+  const sh=$('#sheet');
+  if(sh&&sh.classList.contains('acct')&&sh.classList.contains('on')&&!acctClosing){
+    acctClosing=true;
+    playAcctShrink(function(){ acctClosing=false; doCloseSheet(); });
+    return;
+  }
+  doCloseSheet();
+}
+/* 退出：和展开相反，缩回「当前余额」数字那里 */
+function playAcctShrink(after){
+  const sh=$('#sheet'), dst=$('#balanceVal')||$('.money-hero');
+  if(!sh||!sh.animate||!dst){ after&&after(); return; }
+  const r=sh.getBoundingClientRect(), s=dst.getBoundingClientRect();
+  const dx=(s.left+s.width/2)-(r.left+r.width/2);
+  const dy=(s.top+s.height/2)-(r.top+r.height/2);
+  sh.style.transition='none';
+  const a=sh.animate([
+    {transform:'translate(0,0) scale(1)', opacity:1},
+    {transform:'translate('+dx*0.22+'px,'+dy*0.22+'px) scale(.94)', opacity:.72, offset:.32},
+    {transform:'translate('+dx+'px,'+dy+'px) scale(.16)', opacity:0}
+  ],{duration:420, easing:'cubic-bezier(.5,0,.75,.4)', fill:'forwards'});
+  a.onfinish=function(){
+    sh.classList.remove('on');
+    a.cancel();
+    sh.style.transition='';
+    setTimeout(function(){ after&&after(); },30);
+  };
 }
 function upHint(){
   const nat=window.AndroidNative;
@@ -3909,6 +3951,10 @@ function nativePull(){
     const amt=Number(p.amount);
     if(!(amt>0)) return;
     ids.push(p.id);
+    // 护栏：金额如果正好等于短信里的「余额」，说明抓的是余额不是这笔钱
+    const bs=(String(p.src||'').match(/(?:余额|可用余额|账户余额|当前余额|结余)[^0-9]{0,6}([0-9][0-9,]*(?:\.\d{1,2})?)/g)||[]);
+    const bals=bs.map(function(s){ const m=s.match(/([0-9][0-9,]*(?:\.\d{1,2})?)$/); return m?parseFloat(m[1].replace(/,/g,'')):NaN; });
+    if(bals.some(function(v){ return isFinite(v)&&Math.abs(v-amt)<0.005; })) return;
     const dup=S.finance.some(function(f){
       return f.date===p.date && Math.abs((f.amount||0)-amt)<0.005 && (f.type||'out')===(p.type||'out') && (f.note||'')===(p.note||'');
     });
