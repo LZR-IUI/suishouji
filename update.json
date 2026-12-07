@@ -1,6 +1,6 @@
 {
-  "versionName": "1.8.9",
-  "versionCode": 10809,
-  "apk": "suishouji-10809.apk",
-  "notes": "汇总行把开机/售后提到最前（开机黄底、售后蓝底）；新增页面热更新：以后改页面只下约 70KB，不必重下整个 APK"
+  "versionName": "1.8.10",
+  "versionCode": 10810,
+  "apk": "suishouji-10810.apk",
+  "notes": "界面统一为雾面玻璃风格；长按「记」水滴球弹出/爆炸动画；记账页支持按日期查看；顶底柔光渐隐；全局字重加粗"
 }
