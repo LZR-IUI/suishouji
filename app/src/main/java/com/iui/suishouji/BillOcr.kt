@@ -68,6 +68,7 @@ object BillOcr {
                 o.put("count", entries.length())
                 o.put("entries", entries)
                 o.put("lines", lines.size)
+                o.put("chan", chanOf(lines))
                 cb(o.toString())
             }
             .addOnFailureListener { e ->
@@ -81,6 +82,16 @@ object BillOcr {
         put("count", 0)
         put("entries", JSONArray())
     }.toString()
+
+    /** 从整页文字里判断这张截图是微信还是支付宝的明细 */
+    private fun chanOf(lines: ArrayList<Ln>): String {
+        val all = lines.joinToString(" ") { it.text }
+        if (all.contains("零钱明细") || all.contains("零钱余额")) return "wechat"
+        if (all.contains("微信")) return "wechat"
+        if (all.contains("余额变动") || all.contains("收支明细")) return "alipay"
+        if (all.contains("支付宝") || all.contains("余额宝") || all.contains("花呗")) return "alipay"
+        return ""
+    }
 
     private fun decode(dataUrl: String): Bitmap? {
         return try {
