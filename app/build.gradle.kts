@@ -16,6 +16,10 @@ android {
         targetSdk = 34
         versionCode = relCode
         versionName = relName
+        // ML Kit 的 .so 每个 ABI 都十几 MB，只留真机在用的 arm64，安装包能瘦一半多
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
     }
 
     val ksFile = rootProject.file("keystore/app.jks")
