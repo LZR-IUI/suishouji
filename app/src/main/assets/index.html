@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 193 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=193;</script>
+<script>/* PAGE_VER 195 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=195;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -551,6 +551,10 @@ main{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;p
 .bill-row .bd{font-size:10.5px;color:var(--sub);margin-top:2px;}
 .bill-row .ba{font-size:13.5px;font-variant-numeric:tabular-nums;color:var(--red);flex:none;}
 .bill-row .ba.in{color:var(--green);}
+/* 识别结果的金额可以就地点改：平时看不出是输入框，点进去才有底色 */
+.bill-row .ba-in{width:7.6ch;border:0;margin:0;padding:1px 2px;background:transparent;font:inherit;color:inherit;
+  text-align:right;font-variant-numeric:tabular-nums;border-radius:6px;outline:none;-webkit-appearance:none;}
+.bill-row .ba-in:focus{background:rgba(127,127,127,.16);box-shadow:inset 0 0 0 1px rgba(127,127,127,.35);}
 .bill-date{font-size:11px;font-weight:600;letter-spacing:.4px;color:var(--sub);padding:8px 12px 5px;}
 
 /* ===== 资金 ===== */
@@ -788,6 +792,17 @@ main{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;p
 .tab .lb{font-size:10.5px;letter-spacing:.6px;}
 .tab.on{color:var(--accent);}
 .tab.on svg{stroke-width:2;}
+
+/* 网页预览专用：返回上一级的临时按钮，装 APK 后不渲染 */
+#previewBack{
+  position:fixed;right:10px;top:calc(86px + var(--safe-t));z-index:62;
+  padding:6px 10px;border-radius:12px;font-size:11px;letter-spacing:.3px;
+  color:#16241d;background:rgba(255,255,255,.66);
+  border:1px solid rgba(255,255,255,.88);
+  box-shadow:0 10px 22px -16px rgba(16,36,28,.5);
+  cursor:pointer;user-select:none;
+}
+body.dark #previewBack{color:#e8f0ec;background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.24);}
 
 /* ===== 长按「记」：第一象限双球 ===== */
 /* 整层不做背景、不做模糊、不做淡入：少一层满屏要合成的图层，球动起来才不掉帧 */
@@ -3932,18 +3947,42 @@ function renderBillSheet(lineCount){
         <span class="bn">${esc(x.note||'未命名')}</span>
         <span class="bd">${x.time?x.time:'—'}${x.dup?' · 已记过':''}</span>
       </span>
-      <span class="ba${x.type==='in'?' in':''}">${x.type==='in'?'+':'-'}${Number(x.amount).toFixed(2)}</span>
+      <span class="ba${x.type==='in'?' in':''}">${x.type==='in'?'+':'-'}<input class="ba-in" data-act="billAmt" data-i="${i}" type="text" inputmode="decimal" value="${Number(x.amount).toFixed(2)}" aria-label="金额"></span>
     </div>`;
   });
 
   openSheet(`<div class="sheet-title"><span>识别结果</span><button class="x" data-act="closeSheet">✕</button></div>
-    <p class="bk-desc" style="margin-bottom:10px">按日期分组，认出 ${list.length} 笔${lineCount?`（${lineCount} 行文字）`:''}；勾选的要补进账里，灰掉的是已经记过的，不会重复。</p>
+    <p class="bk-desc" style="margin-bottom:10px">按日期分组，认出 ${list.length} 笔${lineCount?`（${lineCount} 行文字）`:''}；勾选的要补进账里，灰掉的是已经记过的，不会重复。<br>金额认错了直接点数字改。</p>
     <div style="max-height:46vh;overflow:auto;-webkit-overflow-scrolling:touch">${rows}</div>
     <div class="sheet-actions">
       <button class="btn-ghost" data-act="closeSheet" style="flex:1">取消</button>
       <button class="btn-solid" data-act="billConfirm">入账 ${newCnt} 笔</button>
     </div>`);
 }
+
+/* 金额就地改：光标离开、回车、或者重新渲染前都把值写回 billList */
+document.addEventListener('input',function(e){
+  const el=e.target;
+  if(!el||el.dataset.act!=='billAmt'||!billList) return;
+  const i=+el.dataset.i;
+  const x=billList[i];
+  if(!x) return;
+  const v=parseFloat(String(el.value).replace(/[^\d.\-]/g,''));
+  if(isFinite(v)&&v>0) x.amount=v;
+});
+document.addEventListener('change',function(e){
+  const el=e.target;
+  if(!el||el.dataset.act!=='billAmt'||!billList) return;
+  const i=+el.dataset.i;
+  const x=billList[i];
+  if(!x) return;
+  let v=parseFloat(String(el.value).replace(/[^\d.\-]/g,''));
+  if(!isFinite(v)||v<=0){
+    v=x.amount;                       // 输了乱码就退回原值
+  }
+  x.amount=Math.round(v*100)/100;
+  el.value=x.amount.toFixed(2);
+});
 
 function billToggle(i){
   if(!billList||!billList[i]) return;
@@ -3962,7 +4001,7 @@ function billToggle(i){
 
 function billConfirm(){
   if(!billList) return;
-  const pick=billList.filter(x=>x.on&&!x.dup);
+  const pick=billList.filter(x=>x.on&&!x.dup&&Number(x.amount)>0);
   if(!pick.length){ toast('没有要记的'); return; }
   pick.forEach(function(x){
     S.finance.push({
@@ -6570,6 +6609,7 @@ document.addEventListener('click',function(e){
     } break;
     case 'pickBill': pickBill(); break;
     case 'billToggle': billToggle(Number(el.dataset.i)); break;
+    case 'billAmt': break;   // 点金额只是聚焦输入框，不切换勾选
     case 'billConfirm': billConfirm(); break;
     case 'diagNotify': {
       const nat=window.AndroidNative;
@@ -7087,6 +7127,66 @@ function nativePull(){
   }
 }
 window.__nativeOnPay=nativePull;
+
+/* ===== 返回上一级：手势/返回键先在页面里逐层退，退到底了才交给系统退出 ===== */
+function uiBack(){
+  // ① 长按底栏弹出的双球
+  if(fanOpen){ closePickFan(); return true; }
+  // ② 长按流水弹出的「编辑 / 删除」
+  if(epOpen){ closeEntryPick(); return true; }
+  // ③ 底部弹层：记一笔、更多、日期选择
+  const sh=$('#sheet');
+  if(sh&&sh.classList.contains('on')){ closeSheet(); return true; }
+  // ④ 全屏子页面：记一笔编辑、笔记编辑、表格、备份
+  const pages=['page-memo','page-note','page-sheets','page-table','page-backup'];
+  for(let i=0;i<pages.length;i++){
+    const el=$('#'+pages[i]);
+    if(el&&el.classList.contains('on')){
+      if(pages[i]==='page-note'){ editingNote=null; renderNotes(); }
+      if(pages[i]==='page-memo'){ editingMemo=null; renderQuick(); }
+      closePage(pages[i]);
+      return true;
+    }
+  }
+  // ⑤ 「只看某一天」的筛选，先退回全部流水
+  const cur=S._tab;
+  const day=(cur==='quick')?memoDay:(cur==='todo')?todoDay:(cur==='notes')?noteDay:(cur==='money')?moneyDay:null;
+  if(day){ setCurDay(null); renderCurrent(); setSubtitle(); return true; }
+  // ⑥ 二级列表退回主页面：笔记→速记、已办→待办、出差统计→日历
+  if(cur==='notes'){ switchTab('quick'); return true; }
+  if(cur==='done'){ switchTab('todo'); return true; }
+  if(cur==='trip'){ switchTab('calendar'); return true; }
+  return false;
+}
+window.__onBack=uiBack;
+
+/* 网页预览：用浏览器返回键 / Esc 也能走同一套层级，桌面端能直接在网页里验证 */
+if(!NATIVE){
+  try{ history.replaceState({uiui:1},''); history.pushState({uiui:1},''); }catch(e){}
+  const keepHistory=function(){ try{ history.pushState({uiui:1},''); }catch(e){} };
+  window.addEventListener('popstate',function(){
+    const handled=uiBack();
+    keepHistory();
+    if(!handled) toast('已经在最外层了，再返回就退出程序');
+  });
+  window.addEventListener('keydown',function(e){
+    if(e.key==='Escape'){
+      const handled=uiBack();
+      keepHistory();
+      if(!handled) toast('已经在最外层了，再返回就退出程序');
+    }
+  });
+  // 网页里手势返回会被浏览器自己吃掉，给个临时按钮方便逐层试（装 APK 后不出现）
+  const pb=document.createElement('div');
+  pb.id='previewBack';
+  pb.textContent='← 返回上一级（预览用）';
+  pb.onclick=function(){
+    const handled=uiBack();
+    keepHistory();
+    if(!handled) toast('已经在最外层了，再返回就退出程序');
+  };
+  document.body.appendChild(pb);
+}
 
 /* 兜底：每次打开 App 顺手扫一遍最近 3 天的短信收件箱，
    有些 ROM 根本不把短信广播发给第三方，扫一遍就不会漏。 */
