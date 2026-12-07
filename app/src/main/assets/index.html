@@ -373,13 +373,31 @@ main{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;p
 .fd-body .entry-group{margin:0;}
 
 /* ===== 出差统计 ===== */
-.trip-sum{display:flex;gap:6px;padding:14px 10px;}
+.trip-sum{display:flex;flex-direction:column;gap:0;padding:14px 10px 12px;}
+.trip-sum .trow{display:flex;gap:6px;}
+.trip-sum .tdiv{height:1px;background:rgba(0,0,0,.055);margin:12px 6px 11px;}
 .trip-stat{flex:1;text-align:center;}
 .trip-stat .n{font-size:19px;font-weight:650;letter-spacing:.4px;}
 .trip-stat .l{font-size:11px;color:var(--sub);margin-top:3px;letter-spacing:.5px;}
 .trip-stat.trip .n{color:#2f6a51;}
 .trip-stat.rest .n{color:#b4813c;}
 .trip-stat.office .n{color:#43566b;}
+.trip-stat.earn .n{color:#b4813c;}
+.trip-stat.left .n{color:#2f6a51;}
+.trip-stat.left.out .n{color:#b4453c;}
+.trip-stat.base{cursor:pointer;}
+.trip-stat.base .n{color:#6f6a5e;font-size:17px;}
+.trip-stat.base .l{color:#9a8f7d;}
+.trip-stat.base .l::after{content:"";display:block;width:34px;height:1.5px;margin:4px auto -5px;border-radius:2px;background:linear-gradient(90deg,transparent,rgba(154,143,125,.55),transparent);}
+/* 汇总弹窗里的统计块 */
+.trip-sum.in{
+  padding:12px 6px 11px;border-radius:16px;margin:0 0 12px;
+  background:rgba(255,255,255,.58);
+  border:1px solid rgba(47,106,81,.14);
+}
+.trip-sum.in .n{font-size:18px;}
+.trip-sum.in .tdiv{background:rgba(47,106,81,.12);margin:10px 8px 9px;}
+.trip-sum.in .trow{gap:2px;}
 
 .cal-hint{text-align:center;font-size:11px;color:#b3aea3;padding:16px 0 4px;letter-spacing:.5px;}
 
@@ -397,26 +415,51 @@ main{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;p
 .ty-week span{text-align:center;font-size:10px;color:#b9b4a9;}
 .ty-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;}
 .ty-cell{
-  height:40px;border-radius:10px;display:flex;flex-direction:column;
+  position:relative;height:40px;border-radius:10px;display:flex;flex-direction:column;
   align-items:center;justify-content:center;font-size:12.5px;color:var(--ink2);
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
   transition:transform .12s ease,background .16s ease;
 }
-.ty-cell .d{line-height:1;}
-.ty-cell .tag{font-size:8.5px;line-height:1.15;margin-top:1px;letter-spacing:.2px;}
+.ty-cell .d{line-height:1;transition:color .16s ease;}
+.ty-cell .tag{font-size:8.5px;line-height:1.15;margin-top:1.5px;letter-spacing:.2px;}
 .ty-cell.blank{background:transparent;}
 .ty-cell.hol{color:#b8443c;background:rgba(184,68,60,.07);}
 .ty-cell.hol .tag{color:#b8443c;}
 .ty-cell.work{color:#9a9f97;}
 .ty-cell.work .tag{color:#9a9f97;}
 .ty-cell.today{box-shadow:inset 0 0 0 1.5px var(--accent);}
-.ty-cell.rec-trip{background:rgba(47,106,81,.18);color:#255745;}
-.ty-cell.rec-rest{background:rgba(180,129,60,.20);color:#8a5f20;}
-.ty-cell.rec-office{background:rgba(67,86,107,.18);color:#324a63;}
-.ty-cell.rec-trip .tag,.ty-cell.rec-rest .tag,.ty-cell.rec-office .tag{opacity:.9;}
+/* 已登记的日子：整段浅底色连成条，日期数字本身不加标记 */
+.ty-cell.rec-trip{background:rgba(47,106,81,.13);}
+.ty-cell.rec-trip .d{color:#255745;font-weight:600;}
+.ty-cell.rec-trip .tag{color:#2f6a51;}
+.ty-cell.rec-rest{background:rgba(180,129,60,.13);}
+.ty-cell.rec-rest .d{color:#8a5f20;font-weight:600;}
+.ty-cell.rec-rest .tag{color:#8a5f20;}
+.ty-cell.rec-office{background:rgba(67,86,107,.13);}
+.ty-cell.rec-office .d{color:#324a63;font-weight:600;}
+.ty-cell.rec-office .tag{color:#324a63;}
+/* 连续同类型的天：底色左右接起来，拼成一条长条 */
+.ty-cell.rj-l{margin-left:-1px;border-top-left-radius:0;border-bottom-left-radius:0;}
+.ty-cell.rj-r{margin-right:-1px;border-top-right-radius:0;border-bottom-right-radius:0;}
 .ty-sel .ty-cell{cursor:pointer;}
+.trip-head{padding-bottom:2px;}
+.trip-head .yh{display:flex;align-items:center;gap:4px;flex:1;min-width:0;}
+.ynav{
+  width:26px;height:26px;flex:none;border:0;border-radius:9px;padding:0;
+  background:rgba(255,255,255,.66);color:#2f6a51;font-size:15px;line-height:1;
+  display:flex;align-items:center;justify-content:center;
+}
+.ynav:active{background:rgba(47,106,81,.16);}
+.yjump{
+  margin-left:auto;border:0;background:transparent;color:#2f6a51;
+  font-size:11.5px;padding:4px 6px;border-radius:8px;
+}
+.yjump:active{background:rgba(47,106,81,.12);}
+.ty-sel #tripYear{touch-action:none;}
+.ty-sel .ty-grid{touch-action:none;-webkit-user-select:none;user-select:none;}
 .ty-cell.sel{background:rgba(47,106,81,.92)!important;color:#fff!important;transform:scale(.95);}
 .ty-cell.sel .tag{color:#fff!important;}
+.ty-cell.sel .d{color:#fff!important;}
 
 .trip-bar{
   position:absolute;left:16px;right:16px;bottom:calc(84px + var(--safe-b));z-index:33;
@@ -440,6 +483,37 @@ main{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;p
 .trip-type button.on{color:#fff;background:var(--accent);border-color:transparent;}
 .trip-type button.on.rest{background:#b4813c;}
 .trip-type button.on.office{background:#43566b;}
+.trip-type button.on.bday{background:#c63a3a;}
+/* 日历批量标记：5 个按钮窄一点，靠 --c 上色 */
+.trip-type.cal-mode button{padding:10px 0;font-size:12.5px;}
+#calMarkRow button{color:var(--c,var(--ink2));}
+#calMarkRow button.on{color:#fff;}
+
+.seg-tt{font-size:11.5px;color:var(--sub);margin:2px 2px 7px;letter-spacing:.3px;}.trip-seg{display:flex;gap:8px;margin:0 0 13px;}
+.trip-seg button{
+  flex:1;padding:9px 11px;border-radius:13px;text-align:left;line-height:1.35;
+  background:rgba(255,255,255,.62);border:1px solid rgba(255,255,255,.92);
+  color:var(--ink2);font-size:12.5px;font-weight:600;
+}
+.trip-seg button .s{display:block;font-size:10.5px;color:var(--sub);font-weight:500;margin-top:2px;}
+
+/* 只读查看某天 */
+.trip-view{padding:2px 2px 14px;}
+.trip-view .pill{
+  display:inline-block;padding:5px 13px;border-radius:10px;
+  font-size:12.5px;font-weight:600;color:#fff;background:#2f6a51;letter-spacing:.5px;
+}
+.trip-view .pill.rest{background:#b4813c;}
+.trip-view .pill.office{background:#43566b;}
+.trip-view .note{margin:12px 2px 0;font-size:13.5px;line-height:1.65;color:var(--ink2);white-space:pre-wrap;word-break:break-word;}
+.trip-view .note.empty{color:var(--sub);}
+.trip-view .run-n{margin-left:9px;font-size:11.5px;color:var(--sub);}
+/* 项目信息 */
+.trip-view .tv-proj{margin:12px 2px 0;display:flex;align-items:baseline;gap:8px;}
+.trip-view .tv-pl{flex:none;font-size:11px;color:#fff;background:#43566b;padding:3px 8px;border-radius:8px;letter-spacing:.3px;}
+.trip-view .tv-pv{font-size:13.5px;line-height:1.6;color:#33475c;font-weight:600;word-break:break-word;}
+.trip-view .tv-pv.empty{color:var(--sub);font-weight:400;}
+.ty-cell.run{box-shadow:inset 0 0 0 2px rgba(61,106,85,.5);}
 
 /* ===== 账单识别确认 ===== */
 .bill-row{display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:6px;border-radius:13px;background:rgba(255,255,255,.6);border:1px solid rgba(0,0,0,.05);}
@@ -538,6 +612,14 @@ main{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;p
 .cal-card{padding:14px 10px 12px;}
 .cal-head{display:flex;align-items:center;justify-content:space-between;padding:0 6px 12px;}
 .cal-head .m{font-size:16px;font-weight:600;letter-spacing:.5px;}
+.cal-l{display:flex;align-items:center;gap:8px;min-width:0;}
+.cal-add{
+  width:26px;height:26px;border-radius:9px;flex:none;
+  display:grid;place-items:center;font-size:15px;font-weight:600;line-height:1;
+  color:#2f6a51;background:rgba(47,106,81,.12);border:1px solid rgba(47,106,81,.16);
+}
+.cal-add:active{background:rgba(47,106,81,.22);}
+.cal-add.on{background:rgba(47,106,81,.92);color:#fff;border-color:transparent;}
 .cal-nav{display:flex;gap:2px;}
 .cal-nav button{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;color:var(--ink2);}
 .cal-nav button:active{background:rgba(255,255,255,.6);}
@@ -554,12 +636,37 @@ main{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;p
 .cal-cell.today .d{color:var(--accent);font-weight:700;}
 .cal-cell.sel{background:rgba(47,106,81,.9);}
 .cal-cell.sel .d{color:#fff;}
+/* 生日：红色底色 */
+.cal-cell.bd{
+  background:linear-gradient(180deg,rgba(198,58,58,.24),rgba(198,58,58,.14));
+  box-shadow:inset 0 0 0 1px rgba(198,58,58,.2);
+}
+.cal-cell.bd .d{color:#a53434;font-weight:700;}
+.cal-cell.bd.today{background:linear-gradient(180deg,rgba(198,58,58,.3),rgba(198,58,58,.18));box-shadow:inset 0 0 0 1.5px rgba(198,58,58,.45);}
 .cal-cell:active{background:rgba(255,255,255,.55);}
+/* 滑选模式下日期格子自己吃掉手势，否则会被当成滚动 */
+.cal-sel-on .cal-cell{touch-action:none;}
+/* 生日：红色底色 */
+.cal-cell.bd{background:linear-gradient(180deg,rgba(198,58,58,.30),rgba(198,58,58,.19));box-shadow:inset 0 0 0 1px rgba(198,58,58,.22);}
+.cal-cell.bd .d{color:#a53434;font-weight:700;}
+.cal-cell.bd.today{background:linear-gradient(180deg,rgba(198,58,58,.30),rgba(198,58,58,.18));box-shadow:inset 0 0 0 1.5px rgba(198,58,58,.45);}
+.cal-cell.bd.sel{background:rgba(47,106,81,.9);color:#fff;}
+.cal-cell.bd.sel .d{color:#fff;}
+.bday-box{margin:2px 0 12px;padding:11px 12px;border-radius:14px;background:rgba(198,58,58,.10);border:1px solid rgba(198,58,58,.18);}
+.bday-box .brow{display:flex;align-items:center;gap:9px;}
+.bday-box .brow .bt{flex:1;font-size:12.5px;color:#8f3232;letter-spacing:.2px;}
+.bday-box .brow .bt b{font-size:13px;}
+.bday-name{width:100%;margin-top:9px;padding:9px 11px;border-radius:11px;font-size:13px;outline:none;
+  background:rgba(255,255,255,.8);border:1px solid rgba(198,58,58,.22);color:#7d2c2c;}
+.bday-emo{font-size:26px;text-align:center;margin:6px 0 8px;}
+.bday-t1{text-align:center;font-size:15px;font-weight:650;color:#8f3232;margin:0 0 5px;}
+.bday-t2{text-align:center;font-size:12px;color:var(--sub);margin:0 0 16px;}
 .dots{display:flex;gap:2px;height:5px;align-items:center;}
 .dot{width:4px;height:4px;border-radius:50%;}
 .cal-legend{display:flex;gap:14px;padding:12px 8px 2px;flex-wrap:wrap;}
 .cal-legend .lg{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--sub);}
 .cal-legend .dot{width:6px;height:6px;}
+.cal-legend .bd-swatch{width:9px;height:9px;border-radius:3px;background:linear-gradient(180deg,rgba(198,58,58,.42),rgba(198,58,58,.24));}
 .day-sheet-list .day-item{padding:9px 0;border-bottom:1px solid rgba(255,255,255,.55);font-size:13.5px;}
 .day-sheet-list .day-item:last-child{border:0;}
 .day-item .dt{font-size:11px;color:var(--sub);margin-left:6px;}
@@ -757,6 +864,47 @@ main{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;p
 .sheet.on{transform:none;box-shadow:0 -20px 60px -30px rgba(20,34,28,.7), inset 0 1px 0 rgba(255,255,255,.9);}
 /* 关掉的时候不能吃点击，否则透明的弹层会挡住中间的触摸 */
 .sheet:not(.on){pointer-events:none;}
+/* 出差汇总：带一点回弹的弹出 / 收回 */
+.sheet.triplist{
+  transform:translateY(104%) scale(.965);
+  transform-origin:50% 100%;
+  opacity:0;
+  /* 收回：匀速收下去，先滑后淡 */
+  transition:transform .36s cubic-bezier(.45,.05,.25,1), opacity .28s ease-in .04s;
+}
+.sheet.triplist.on{
+  transform:none;opacity:1;
+  /* 弹出：带一点回弹 */
+  transition:transform .46s cubic-bezier(.16,1.06,.3,1), opacity .22s ease-out;
+}
+.trip-all{padding:2px 2px 10px;}
+.tl-sum{font-size:11.5px;color:var(--sub);margin:1px 2px 10px;letter-spacing:.2px;}
+.tl-list{display:flex;flex-direction:column;gap:8px;}
+.tl-row{
+  display:flex;align-items:flex-start;gap:10px;
+  padding:11px 13px;border-radius:14px;
+  background:rgba(255,255,255,.62);
+  border:1px solid rgba(47,106,81,.14);
+  animation:tlIn .4s cubic-bezier(.2,.9,.25,1) both;
+  animation-delay:calc(var(--i,0) * 36ms + 60ms);
+}
+@keyframes tlIn{ from{opacity:0;transform:translateY(10px) scale(.985);} to{opacity:1;transform:none;} }
+.tl-row:active{background:rgba(47,106,81,.1);}
+.tl-l{flex:1;min-width:0;}
+.tl-d{font-size:13.5px;font-weight:600;color:#255745;letter-spacing:.2px;}
+.tl-notes{margin-top:4px;display:flex;flex-direction:column;align-items:flex-start;gap:2px;}
+.tl-note{font-size:12px;line-height:1.5;color:var(--ink2);word-break:break-word;text-align:left;}
+.tl-note.empty{color:var(--sub);}
+.tl-proj{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:6px;}
+.tl-proj-l{font-size:9.5px;color:#fff;background:#43566b;padding:1.5px 6px;border-radius:6px;letter-spacing:.3px;}
+.tl-proj-n{font-size:11.5px;font-weight:600;color:#33475c;background:rgba(67,86,107,.12);padding:2px 8px;border-radius:7px;}
+.tl-n{flex:none;font-size:11.5px;color:#2f6a51;background:rgba(47,106,81,.11);padding:3px 8px;border-radius:9px;align-self:center;}
+.tl-week{font-size:12.5px;color:var(--ink2);margin:-4px 2px 12px;}
+.tl-week b{color:#b4813c;font-size:14px;font-variant-numeric:tabular-nums;margin:0 2px;}
+.tl-r{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:4px;align-self:center;}
+.tl-wk{font-size:10.5px;color:#8a5f20;background:rgba(180,129,60,.13);padding:2px 7px;border-radius:8px;line-height:1.3;}
+.tl-empty{font-size:12.5px;color:var(--sub);text-align:center;padding:22px 0 18px;}
+.tl-tip{font-size:11px;color:var(--sub);text-align:center;margin-top:12px;}
 /* 余额明细：居中弹窗 */
 .sheet.acct{
   left:16px;right:16px;top:0;bottom:0;margin:auto;
@@ -1128,7 +1276,10 @@ body.recording .rec-preview{display:block;}
     <section class="view" id="view-calendar">
       <div class="card cal-card">
         <div class="cal-head">
-          <span class="m" id="calTitle">2026年12月</span>
+          <div class="cal-l">
+            <span class="m" id="calTitle">2026年12月</span>
+            <button class="cal-add" id="calAdd" data-act="calStartSel" aria-label="选择日期">＋</button>
+          </div>
           <div class="cal-nav">
             <button data-act="calPrev"><svg viewBox="0 0 24 24"><path d="M14.5 6l-6 6 6 6"/></svg></button>
             <button data-act="calToday"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 4.5v2M12 17.5v2M4.5 12h2M17.5 12h2"/></svg></button>
@@ -1142,6 +1293,7 @@ body.recording .rec-preview{display:block;}
           <span class="lg"><span class="dot" style="background:var(--green)"></span><span>完成</span></span>
           <span class="lg"><span class="dot" style="background:var(--blue)"></span><span>记录</span></span>
           <span class="lg"><span class="dot" style="background:var(--amber)"></span><span>提醒</span></span>
+          <span class="lg"><span class="bd-swatch"></span><span>生日</span></span>
         </div>
       </div>
       <div class="sec-head"><span class="t">本月标记</span><span class="c" id="calCount"></span></div>
@@ -1151,10 +1303,16 @@ body.recording .rec-preview{display:block;}
 
     <!-- ===== 视图：出差统计 ===== -->
     <section class="view" id="view-trip">
-      <div class="card trip-sum" id="tripSum"></div>
-      <div class="sec-head" style="padding-top:14px">
-        <span class="t" id="tripYearT">全年日历</span>
-        <span class="c">点日期可编辑 · 右下角 + 多选</span>
+      <div class="sec-head trip-head" style="padding-top:4px">
+        <div class="yh">
+          <button class="ynav" data-act="tripYear" data-step="-1" aria-label="上一年">‹</button>
+          <span class="t" id="tripYearT">全年日历</span>
+          <button class="ynav" data-act="tripYear" data-step="1" aria-label="下一年">›</button>
+          <button class="yjump" data-act="tripToday">回到本月</button>
+        </div>
+      </div>
+      <div class="sec-head" style="padding-top:2px">
+        <span class="c">点日期看详情 · + 滑动选日期 · 长按 + 看出差汇总</span>
       </div>
       <div id="tripYear"></div>
     </section>
@@ -1318,9 +1476,16 @@ body.recording .rec-preview{display:block;}
     <svg viewBox="0 0 24 24"><path d="M12 5.4v13.2M5.4 12h13.2"/></svg>
   </button>
 
+  <!-- 日历：多选 / 标记条 -->
+  <div class="trip-bar" id="calBar">
+    <span class="tb-n" id="calBarN">按住并滑动选日期</span>
+    <button class="tb-btn ghost" data-act="calCancelSel">取消</button>
+    <button class="tb-btn solid" data-act="calNext">下一步</button>
+  </div>
+
   <!-- 出差统计：多选 / 编辑条 -->
   <div class="trip-bar" id="tripBar">
-    <span class="tb-n" id="tripBarN">已选 0 天</span>
+    <span class="tb-n" id="tripBarN">按住并滑动选日期</span>
     <button class="tb-btn ghost" data-act="tripCancelSel">取消</button>
     <button class="tb-btn solid" data-act="tripNext">下一步</button>
   </div>
@@ -1422,6 +1587,7 @@ function loadState(){
   if(!S.snapshots||typeof S.snapshots!=='object') S.snapshots={};
   if(!S.marks||typeof S.marks!=='object') S.marks={};
   if(!S.trips||typeof S.trips!=='object') S.trips={};
+  if(!S.bdays||typeof S.bdays!=='object') S.bdays={};   // 生日：{'MM-DD':{n:'名字'}}，每年重复
   if(!S.folders.length) S.folders=[{id:'f_default',name:'默认',color:'#3d6a55'}];
 }
 function save(){
@@ -1527,6 +1693,7 @@ function switchTab(name){
   $('#billFab').classList.toggle('on',name==='money');
   $('#tripAdd').classList.toggle('on',name==='trip');
   if(name!=='trip') setTripMode(false,true);
+  if(name!=='calendar'&&calSelMode){ calSel=null; setCalSelMode(false); }
   $('#main').scrollTop=0;
   if(name==='quick') renderQuick();
   if(name==='todo') renderTodo();
@@ -3130,6 +3297,7 @@ function saveEditEntry(){
 
 /* ================= 日历 ================= */
 let calCursor={y:new Date().getFullYear(),m:new Date().getMonth()+1};
+let calSel=null, calSelMode=false, calMarkDays=[], calMarkType='red';
 const MARKS=[
   {k:'red',n:'重要',c:'var(--red)'},
   {k:'green',n:'完成',c:'var(--green)'},
@@ -3158,6 +3326,8 @@ function renderCalendar(){
       : `<span class="dots"></span>`;
     const cls=['cal-cell'];
     if(k===today) cls.push('today');
+    if(S.bdays&&S.bdays[k.slice(5)]) cls.push('bd');
+    if(calSel&&calSel.has(k)) cls.push('sel');
     html+=`<div class="${cls.join(' ')}" data-act="openDay" data-k="${k}"><span class="d">${d}</span>${dots}</div>`;
   }
   const tail=(7-((startPad+days)%7))%7;
@@ -3170,8 +3340,20 @@ function renderCalendar(){
   const prefix=`${y}-${pad(m)}`;
   const items=Object.keys(S.marks).filter(k=>k.indexOf(prefix)===0&&((S.marks[k].marks||[]).length||S.marks[k].note))
     .sort();
-  $('#calCount').textContent=items.length?items.length+' 天有标记':'';
-  $('#calList').innerHTML=items.length?items.map(k=>{
+  const bdKeys=Object.keys(S.bdays||{}).filter(k=>k.indexOf(pad(m)+'-')===0).sort();
+  const bdRows=bdKeys.map(mmdd=>{
+    const dd=+mmdd.slice(3), b=S.bdays[mmdd]||{};
+    return `<div class="note-card" data-act="openDay" data-k="${y}-${mmdd}" style="padding:12px 14px;background:rgba(198,58,58,.10);border-color:rgba(198,58,58,.16)">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+        <span style="font-size:14px;font-weight:600;color:#8f3232">${m}月${dd}日 <span style="font-size:11.5px;color:#a85a5a;font-weight:400">🎂 生日</span></span>
+        <span style="font-size:11px;color:#a85a5a">每年</span>
+      </div>
+      <div style="font-size:12px;color:#8f3232;margin-top:5px">${esc((b.n||'').trim()||'生日')}</div>
+    </div>`;
+  }).join('');
+  const total=items.length+bdKeys.length;
+  $('#calCount').textContent=total?total+' 天有标记':'';
+  const markRows=items.length?items.map(k=>{
     const mk=S.marks[k];
     const d=new Date(k+'T00:00:00');
     const dots=(mk.marks||[]).map(x=>`<span class="dot" style="background:${markColor(x)}"></span>`).join('');
@@ -3183,10 +3365,12 @@ function renderCalendar(){
       </div>
       <div style="font-size:12px;color:var(--sub);margin-top:5px">${esc(names)}${names&&mk.note?' · ':''}${esc(mk.note||'')}</div>
     </div>`;
-  }).join('') : `<div class="empty"><div class="em-ic">◷</div><p>本月还没有标记</p><span>点日历上任意一天开始标记</span></div>`;
+  }).join('') : (bdKeys.length?'':`<div class="empty"><div class="em-ic">◷</div><p>本月还没有标记</p><span>点日历上任意一天开始标记</span></div>`);
+  $('#calList').innerHTML=bdRows+markRows;
 }
 
 function openDay(k){
+  if(calSelMode){ calToggle(k); return; }
   const d=new Date(k+'T00:00:00');
   const mk=S.marks[k]||{marks:[],note:''};
   const dayMemos=S.memos.filter(x=>dkey(new Date(x.createdAt))===k);
@@ -3201,6 +3385,7 @@ function openDay(k){
       ${MARKS.map(t=>`<button class="mark-btn ${(mk.marks||[]).includes(t.k)?'on':''}" style="color:${t.c}" data-act="toggleMark" data-k="${k}" data-m="${t.k}">
         <span class="dot" style="background:${t.c}"></span><span>${t.n}</span></button>`).join('')}
     </div>
+    ${bdayBlock(k)}
     <textarea id="dayNote" class="sheet-input" placeholder="当天备注…" style="min-height:70px;margin-bottom:14px">${esc(mk.note||'')}</textarea>
     <div class="day-sheet-list">
       ${dayMemos.length?`<div style="font-size:11.5px;color:var(--sub);letter-spacing:.6px;margin-bottom:4px">当天速记</div>`+dayMemos.map(x=>`<div class="day-item">${esc((x.text||'（图片）').slice(0,40))}<span class="dt">${fmtTime(x.createdAt).split(' ').pop()}</span></div>`).join(''):''}
@@ -3213,6 +3398,15 @@ function openDay(k){
       const cur=S.marks[k]||{marks:[],note:''};
       cur.note=ta.value;
       S.marks[k]=cur; save();
+    });
+  }
+  const bn=$('#bdayName');
+  if(bn){
+    bn.addEventListener('input',()=>{
+      const key=k.slice(5);
+      S.bdays=S.bdays||{};
+      S.bdays[key]=Object.assign({},S.bdays[key]||{},{n:bn.value});
+      save(); renderCalendar();
     });
   }
 }
@@ -3231,7 +3425,180 @@ function toggleMark(k,m){
   renderCalendar();
 }
 
-/* ================= 出差统计 ================= */
+/* ===== 日历：快速多选 + 批量标记 + 生日 ===== */
+function calBarUpdate(){
+  const b=document.getElementById('calBar'); if(!b) return;
+  const n=calSel?calSel.size:0;
+  const t=document.getElementById('calBarN'); if(t) t.textContent=n?('已选 '+n+' 天'):'按住并滑动选日期';
+  const btn=b.querySelector('.tb-btn.solid'); if(btn) btn.disabled=!n;
+}
+function setCalSelMode(on){
+  calSelMode=on;
+  const b=document.getElementById('calBar'); if(b) b.classList.toggle('on',on);
+  const a=document.getElementById('calAdd'); if(a) a.classList.toggle('on',on);
+  const v=document.getElementById('view-calendar'); if(v) v.classList.toggle('cal-sel-on',on);
+}
+function calStartSel(){
+  calSel=new Set(); setCalSelMode(true); calBarUpdate(); renderCalendar();
+  toast('按住某天左右滑，扫过的日期一起选中');
+}
+function calCancelSel(){
+  calSel=null; setCalSelMode(false); closeSheet(); renderCalendar();
+}
+function calToggle(k){
+  if(!calSel) calSel=new Set();
+  if(calSel.has(k)) calSel.delete(k); else calSel.add(k);
+  calBarUpdate(); renderCalendar();
+}
+function calNext(){
+  const days=calSel?Array.from(calSel).sort():[];
+  if(!days.length){ toast('先滑选几天'); return; }
+  calMarkDays=days; calMarkType='red';
+  openCalMark(days);
+}
+const CAL_MARK_TYPES=[
+  {k:'red',n:'重要',c:'var(--red)'},
+  {k:'green',n:'完成',c:'var(--green)'},
+  {k:'blue',n:'记录',c:'var(--blue)'},
+  {k:'amber',n:'提醒',c:'var(--amber)'},
+  {k:'bday',n:'生日',c:'#c63a3a'}
+];
+function openCalMark(days){
+  const d0=new Date(days[0]+'T00:00:00');
+  const title=days.length>1
+    ? `${mdText(days[0])}–${mdText(days[days.length-1])} · ${days.length} 天`
+    : `${mdText(days[0])} ${WEEK[d0.getDay()]}`;
+  openSheet(`<div class="sheet-title"><span>${title}</span><button class="x" data-act="closeSheet">✕</button></div>
+    <div class="trip-type cal-mode" id="calMarkRow">
+      ${CAL_MARK_TYPES.map(t=>`<button data-act="calMarkPick" data-m="${t.k}" class="${t.k==='bday'?'bday':''}${t.k==='red'?' on':''}" style="--c:${t.c}">${t.n}</button>`).join('')}
+    </div>
+    <input id="calMarkNote" class="sheet-input" placeholder="备注（选生日就写谁的名字，做成每年重复）" />
+    <div class="sheet-actions">
+      <button class="tb-btn ghost" data-act="calCancelSel" style="background:rgba(0,0,0,.045)">取消</button>
+      <button class="btn-solid" data-act="calMarkSave" style="flex:1">确定</button>
+    </div>`);
+}
+function calMarkPick(t){
+  calMarkType=t;
+  $$('#calMarkRow button').forEach(function(b){ b.classList.toggle('on',b.dataset.m===t); });
+  const inp=document.getElementById('calMarkNote');
+  if(inp){
+    inp.placeholder = t==='bday' ? '谁过生日？如 妈妈（每年重复提醒）' : '备注（可选）';
+  }
+}
+function calMarkSave(){
+  const days=calMarkDays.slice();
+  const inp=document.getElementById('calMarkNote');
+  const note=inp?inp.value.trim():'';
+  if(!days.length){ toast('没有选中日期'); return; }
+  if(calMarkType==='bday'){
+    days.forEach(function(k){ S.bdays[k.slice(5)]={n:note}; });
+  }else{
+    days.forEach(function(k){
+      const cur=S.marks[k]||{marks:[],note:''};
+      cur.marks=cur.marks||[];
+      if(cur.marks.indexOf(calMarkType)<0) cur.marks.push(calMarkType);
+      if(note) cur.note=note;
+      S.marks[k]=cur;
+    });
+  }
+  save();
+  calMarkDays=[]; calSel=null; setCalSelMode(false);
+  closeSheet(); renderCalendar();
+  toast(calMarkType==='bday' ? ('已记下 '+days.length+' 个生日，每年会自动提醒') : ('已标记 '+days.length+' 天'));
+}
+/* 生日：按「月-日」存，每年重复 */
+function bdayOf(k){ return (S.bdays||{})[k.slice(5)]||null; }
+function bdayBlock(k){
+  const b=bdayOf(k);
+  const m=+k.slice(5,7), d=+k.slice(8,10);
+  if(b){
+    return `<div class="bday-box">
+      <div class="brow">
+        <span class="bt">🎂 生日 · 每年 ${m}月${d}日</span>
+        <button class="tb-btn ghost" data-act="bdayDel" data-k="${k}">删掉</button>
+      </div>
+      <input id="bdayName" class="bday-name" placeholder="谁过生日？如 妈妈" value="${esc(b.n||'')}">
+    </div>`;
+  }
+  return `<div class="bday-box">
+    <div class="brow">
+      <span class="bt">这一天是生日？标记后日历上是红底，每年都提醒</span>
+      <button class="tb-btn solid" data-act="bdayAdd" data-k="${k}">标记生日</button>
+    </div>
+  </div>`;
+}
+function bdayAdd(k){
+  S.bdays=S.bdays||{};
+  S.bdays[k.slice(5)]={n:''};
+  save(); renderCalendar(); openDay(k);
+}
+function bdayDel(k){
+  if(S.bdays) delete S.bdays[k.slice(5)];
+  save(); renderCalendar(); openDay(k);
+}
+/* 生日当天早上 8 点弹一次 */
+function checkBday(){
+  const now=new Date();
+  const k=dkey(now);
+  const b=(S.bdays||{})[k.slice(5)];
+  if(!b) return;
+  if(now.getHours()<8) return;
+  const flag='iui_bday_'+k;
+  try{ if(localStorage.getItem(flag)) return; localStorage.setItem(flag,'1'); }catch(e){}
+  const name=(b.n||'').trim();
+  openSheet(`<div class="sheet-title"><span>生日提醒</span><button class="x" data-act="closeSheet">✕</button></div>
+    <div class="bday-tip">
+      <div class="bday-emo">🎂</div>
+      <p class="bday-t1">今天是${name?esc(name):'有人'}的生日</p>
+      <p class="bday-t2">${k.slice(5,7)*1}月${k.slice(8,10)*1}日 ${WEEK[now.getDay()]} · 记得说句生日快乐</p>
+    </div>
+    <div class="sheet-actions"><button class="btn-solid" data-act="closeSheet" style="flex:1">知道了</button></div>`);
+}
+window.__bdayCheck=checkBday;
+setTimeout(checkBday,1200);
+setInterval(checkBday,30000);
+
+/* 日历滑选：按住某天 → 左右滑 → 连续日期一起选中 */
+(function(){
+  const box=document.getElementById('view-calendar'); if(!box) return;
+  let active=false, anchor=null;
+  function cellAt(x,y){
+    const el=document.elementFromPoint(x,y);
+    const c=el&&el.closest?el.closest('.cal-cell[data-k]'):null;
+    return c&&c.dataset.k?c.dataset.k:null;
+  }
+  function span(a,b){
+    const from=new Date((a<=b?a:b)+'T00:00:00');
+    const to=new Date((a<=b?b:a)+'T00:00:00');
+    const out=[]; let x=from;
+    while(x.getTime()<=to.getTime()){ out.push(dkey(x)); x=new Date(x.getTime()+86400000); }
+    return out;
+  }
+  function pick(k){
+    if(!k||!anchor) return;
+    calSel=new Set(span(anchor,k));
+    calBarUpdate(); renderCalendar();
+  }
+  box.addEventListener('pointerdown',function(e){
+    if(!calSelMode) return;
+    if(e.pointerType==='mouse'&&e.button>0) return;
+    const c=e.target.closest&&e.target.closest('.cal-cell[data-k]');
+    if(!c) return;
+    active=true; anchor=c.dataset.k;
+    try{ box.setPointerCapture(e.pointerId); }catch(err){}
+    calSel=new Set([anchor]); calBarUpdate(); renderCalendar();
+    if(navigator.vibrate){ try{ navigator.vibrate(8); }catch(err){} }
+    e.preventDefault();
+  },{passive:false});
+  box.addEventListener('pointermove',function(e){
+    if(!active) return;
+    pick(cellAt(e.clientX,e.clientY));
+    e.preventDefault();
+  },{passive:false});
+  box.addEventListener('pointerup',function(){ active=false; anchor=null; },{passive:true});
+  box.addEventListener('pointercancel',function(){ active=false; anchor=null; },{passive:true});
+})();
 const TRIP_TYPES=[
   {k:'trip',n:'出差',tag:'差'},
   {k:'rest',n:'调休',tag:'休'},
@@ -3262,10 +3629,18 @@ const HOLI=(function(){
   return m;
 })();
 
-let tripMode=false, tripSel=null, tripEditDays=[], tripPickType='trip';
+let tripMode=false, tripSel=null, tripEditDays=[], tripPickType='trip', tripTouchAt=0;
+let tripYear=new Date().getFullYear(), tripJumped=false, tripBaseFromAll=false;
+
+/* 加号：只要在出差统计页、没在滑选，就一直挂在右下角 */
+function tripAddOn(){
+  const v=document.getElementById('view-trip');
+  return !tripMode && !!v && v.classList.contains('on');
+}
 
 function tripOf(k){ return (S.trips&&S.trips[k])||null; }
 function tripTypeName(t){ const x=TRIP_TYPES.find(function(y){return y.k===t;}); return x?x.n:'出差'; }
+function mdText(k){ const d=new Date(k+'T00:00:00'); return (d.getMonth()+1)+'月'+d.getDate()+'日'; }
 function tripSumOf(k){
   let trip=0,rest=0,office=0;
   Object.keys(S.trips||{}).forEach(function(d){
@@ -3284,20 +3659,32 @@ function tripMonthText(y,m){
   return parts.length?parts.join(' · '):'';
 }
 
-function renderTrip(scrollToToday){
-  const now=new Date(), y=now.getFullYear(), cm=now.getMonth()+1;
-  const t0=$('#tripYearT'); if(t0) t0.textContent=y+' 年日历';
-  const all={trip:0,rest:0,office:0};
-  Object.keys(S.trips||{}).forEach(function(k){
-    if(k.slice(0,4)!==String(y)) return;
-    const t=S.trips[k].t; if(all[t]!=null) all[t]++;
+/* ===== 行程分组：每次点加号划出来的日期 = 一个独立行程（g） ===== */
+function newGid(){ return 'g'+Date.now().toString(36)+Math.floor(Math.random()*46656).toString(36); }
+/* 老数据没有 g：按「连续日期 + 同类型 + 同备注」补一个，保持原有观感 */
+function ensureTripGroups(){
+  if(!S.trips) return;
+  let changed=false, pk=null;
+  Object.keys(S.trips).sort().forEach(function(k){
+    const r=S.trips[k]; if(!r) return;
+    if(r.g){ pk=k; return; }
+    const pr=pk?S.trips[pk]:null;
+    const cont=pr&&pr.t===r.t&&((new Date(k+'T00:00:00')-new Date(pk+'T00:00:00'))/86400000===1);
+    r.g=cont&&pr.g?pr.g:newGid();
+    changed=true; pk=k;
   });
+  if(changed) save();
+}
+function tripDaysOfGid(gid){
+  return Object.keys(S.trips||{}).filter(function(k){ return S.trips[k]&&S.trips[k].g===gid; }).sort();
+}
+function renderTrip(jumpToToday){
+  ensureTripGroups();
+  const now=new Date(), cy=now.getFullYear(), cm=now.getMonth()+1;
+  const y=tripYear;
+  const t0=$('#tripYearT'); if(t0) t0.textContent=y+' 年日历';
   const sum=$('#tripSum');
-  if(sum){
-    sum.innerHTML=TRIP_TYPES.map(function(t){
-      return `<div class="trip-stat ${t.k}"><div class="n">${all[t.k]}</div><div class="l">${t.n}天数</div></div>`;
-    }).join('');
-  }
+  if(sum) sum.innerHTML=tripStatHtml(y);
   const today=dkey(now);
   let html='';
   for(let m=1;m<=12;m++){
@@ -3308,17 +3695,20 @@ function renderTrip(scrollToToday){
     for(let d=1;d<=days;d++){
       const k=`${y}-${pad(m)}-${pad(d)}`;
       const t=tripOf(k), hol=HOLI[k];
+      const col=(startPad+d-1)%7;
       const cls=['ty-cell'];
       let tag='';
       if(hol){ cls.push(hol.off?'hol':'work'); tag=hol.n; }
       if(t){ const tt=TRIP_TYPES.find(function(x){return x.k===t.t;}); if(tt){ cls.push('rec-'+t.t); tag=tt.tag; } }
-      if(k===today) cls.push('today');
+      if(t&&d>1&&col>0){ const pr=tripOf(`${y}-${pad(m)}-${pad(d-1)}`); if(pr&&pr.t===t.t&&pr.g===t.g) cls.push('rj-l'); }
+      if(t&&d<days&&col<6){ const nx=tripOf(`${y}-${pad(m)}-${pad(d+1)}`); if(nx&&nx.t===t.t&&nx.g===t.g) cls.push('rj-r'); }
+      if(k===today&&y===cy) cls.push('today');
       if(tripMode&&tripSel&&tripSel.has(k)) cls.push('sel');
       cells+=`<div class="${cls.join(' ')}" data-act="tripCell" data-k="${k}"><span class="d">${d}</span>${tag?`<span class="tag">${esc(tag)}</span>`:''}</div>`;
     }
     html+=`<div class="ty-month" id="tym-${m}">
       <div class="ty-h">
-        <span class="m">${m}月${m===cm?'<span class="cur">本月</span>':''}</span>
+        <span class="m">${m}月${(y===cy&&m===cm)?'<span class="cur">本月</span>':''}</span>
         <span class="s">${tripMonthText(y,m)}</span>
       </div>
       <div class="ty-week"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div>
@@ -3328,30 +3718,53 @@ function renderTrip(scrollToToday){
   const box=$('#tripYear');
   if(box){ box.innerHTML=html; box.classList.toggle('ty-sel',!!tripMode); }
   const bar=$('#tripBar'); if(bar) bar.classList.toggle('on',!!tripMode);
-  const add=$('#tripAdd'); if(add) add.classList.toggle('on',!tripMode&&S._tab==='trip');
+  const add=$('#tripAdd'); if(add) add.classList.toggle('on',tripAddOn());
   if(tripMode) updateTripBar();
-  if(scrollToToday){
-    setTimeout(function(){
-      const el=document.getElementById('tym-'+cm);
-      const main=$('#main');
-      if(el&&main) main.scrollTop=Math.max(0,el.offsetTop-84);
-    },40);
+  /* 只有第一次进出差页、或点「回到本月」才跳，平时重绘不动滚动位置 */
+  if(jumpToToday&&!tripJumped){
+    tripJumped=true;
+    setTimeout(function(){ tripScrollToMonth(cm); },40);
   }
+}
+function tripScrollToMonth(m,y){
+  const el=document.getElementById('tym-'+m);
+  const main=$('#main');
+  if(el&&main) main.scrollTop=Math.max(0,el.offsetTop-84);
+}
+function tripYearStep(step){
+  const now=new Date();
+  tripYear=Math.min(now.getFullYear()+3, Math.max(now.getFullYear()-5, tripYear+step));
+  renderTrip();
+  toast(tripYear+' 年');
+}
+function tripToday(){
+  const now=new Date();
+  tripYear=now.getFullYear();
+  tripJumped=true;
+  renderTrip();
+  tripScrollToMonth(now.getMonth()+1);
 }
 function setTripMode(on,silent){
   tripMode=!!on;
   if(!tripMode) tripSel=null; else if(!tripSel) tripSel=new Set();
   const bar=$('#tripBar'); if(bar) bar.classList.toggle('on',tripMode);
-  const add=$('#tripAdd'); if(add) add.classList.toggle('on',!tripMode&&S._tab==='trip');
+  const add=$('#tripAdd'); if(add) add.classList.toggle('on',tripAddOn());
   if(!silent) renderTrip();
 }
 function updateTripBar(){
   const n=tripSel?tripSel.size:0;
-  const el=$('#tripBarN'); if(el) el.textContent='已选 '+n+' 天';
+  const days=n?Array.from(tripSel).sort():[];
+  const el=$('#tripBarN');
+  if(el){
+    if(!n) el.textContent='按住并滑动选日期';
+    else if(n===1) el.textContent='已选 '+mdText(days[0]);
+    else el.textContent='已选 '+n+' 天 · '+mdText(days[0])+'–'+mdText(days[days.length-1]);
+  }
   const b=$('#tripBar .tb-btn.solid'); if(b) b.disabled=!n;
 }
 function tripCell(k){
   if(tripMode){
+    if(Date.now()-tripTouchAt<600) return; // 刚滑完的抬手不算点击
     if(!tripSel) tripSel=new Set();
     if(tripSel.has(k)) tripSel.delete(k); else tripSel.add(k);
     const el=document.querySelector('.ty-cell[data-k="'+k+'"]');
@@ -3360,17 +3773,215 @@ function tripCell(k){
     updateTripBar();
     return;
   }
-  openTripEdit([k]);
+  /* 不在编辑态时只看不改：有标记就显示它的备注，没标记提示用加号 */
+  if(tripOf(k)) openTripView(k);
+  else toast('点右下角加号，才能标记日期');
+}
+/* 某天所在的整段行程：按 g 分组，不再按连续日期自动合并 */
+function tripRun(k){
+  ensureTripGroups();
+  const r=tripOf(k); if(!r) return null;
+  const days=tripDaysOfGid(r.g);
+  if(!days.length) return null;
+  const notes=[], projs=[];
+  days.forEach(function(d){
+    const nt=(S.trips[d].note||'').trim();
+    if(nt && notes.indexOf(nt)<0) notes.push(nt);
+    const pj=(S.trips[d].proj||'').trim();
+    if(pj && projs.indexOf(pj)<0) projs.push(pj);
+  });
+  return {from:days[0], to:days[days.length-1], n:days.length, t:r.t, g:r.g, days:days,
+    notes:notes, note:notes.join(' / '), projs:projs, proj:projs.join(' / ')};
+}
+function clearTripRun(){ $$('.ty-cell.run').forEach(function(c){ c.classList.remove('run'); }); }
+/* 这一天是不是「要上班/在出差的周六周日」：
+   周六日 → 若是法定节假日则不算，若是调休补班日则算工作日也不算，其余算 */
+function isTripWeekend(k){
+  const w=new Date(k+'T00:00:00').getDay();
+  if(w!==0 && w!==6) return false;
+  const h=HOLI[k];
+  if(h) return false;   // 法定假期 + 补班（都是 holiday 表里的日期）都不算
+  return true;
+}
+/* 年假基数（默认 15，可自己改）：剩余调休 = 基数 + 可调休 - 已调休 */
+function tripBaseGet(){
+  const v=S.tripBase;
+  return (typeof v==='number' && isFinite(v) && v>=0) ? v : 15;
+}
+/* 某一年的出差/调休/办公天数 + 调休余额 */
+function tripCountsOf(y){
+  const all={trip:0,rest:0,office:0,earn:0};
+  Object.keys(S.trips||{}).forEach(function(k){
+    if(k.slice(0,4)!==String(y)) return;
+    const r=S.trips[k]; if(!r) return;
+    if(all[r.t]!=null) all[r.t]++;
+    if(r.t==='trip' && isTripWeekend(k)) all.earn++;   // 出差里被占掉的周末 = 可调休
+  });
+  all.base=tripBaseGet();
+  all.left=Math.round((all.base+all.earn-all.rest)*10)/10;
+  return all;
+}
+function tripStatHtml(y){
+  const c=tripCountsOf(y);
+  return `<div class="trip-sum in">
+      <div class="trow">
+        <div class="trip-stat trip"><div class="n">${c.trip}</div><div class="l">出差天数</div></div>
+        <div class="trip-stat rest"><div class="n">${c.rest}</div><div class="l">已调休天数</div></div>
+        <div class="trip-stat office"><div class="n">${c.office}</div><div class="l">办公天数</div></div>
+      </div>
+      <div class="tdiv"></div>
+      <div class="trow">
+        <div class="trip-stat earn"><div class="n">${c.earn}</div><div class="l">可调休天数</div></div>
+        <div class="trip-stat left${c.left<=0?' out':''}"><div class="n">${c.left}</div><div class="l">剩余调休天数</div></div>
+        <div class="trip-stat base" data-act="tripBase"><div class="n">${c.base}</div><div class="l">年假基数</div></div>
+      </div>
+    </div>`;
+}
+function openTripBase(){
+  const sh=document.getElementById('sheet');
+  tripBaseFromAll=!!(sh && sh.classList.contains('on') && sh.classList.contains('triplist'));
+  openSheet(`<div class="sheet-title"><span>年假基数</span><button class="x" data-act="closeSheet">✕</button></div>
+    <div class="trip-view">
+      <p class="note">剩余调休天数 = 年假基数 + 可调休天数 − 已调休天数</p>
+      <p class="note empty">填你自己实际能休的天数就行</p>
+    </div>
+    <input id="tripBaseIn" class="sheet-input" type="number" inputmode="numeric" min="0" step="0.5" value="${tripBaseGet()}" />
+    <div class="sheet-actions">
+      <button class="btn-solid" data-act="tripBaseSave" style="flex:1">确定</button>
+    </div>`);
+}
+function tripBaseSave(){
+  const el=document.getElementById('tripBaseIn');
+  const v=el?parseFloat(el.value):NaN;
+  if(!isFinite(v) || v<0){ toast('请填一个 0 以上的数字'); return; }
+  S.tripBase=Math.round(v*10)/10;
+  save();
+  renderTrip();
+  if(tripBaseFromAll){ tripBaseFromAll=false; openTripAll(); }
+  else closeSheet();
+  toast('年假基数改成 '+S.tripBase+' 天');
+}
+/* 所有出差行程：按 g 分组，每次加号划出来的一次算一次 */
+function tripTripRuns(){
+  ensureTripGroups();
+  const groups={};
+  Object.keys(S.trips||{}).sort().forEach(function(k){
+    const r=S.trips[k]; if(!r||r.t!=='trip') return;
+    if(!groups[r.g]) groups[r.g]={from:k,to:k,t:r.t,g:r.g,days:[]};
+    groups[r.g].days.push(k); groups[r.g].to=k;
+  });
+  const runs=Object.keys(groups).map(function(g){ return groups[g]; }).sort(function(a,b){ return a.from<b.from?-1:1; });
+  runs.forEach(function(r){
+    r.n=r.days.length;
+    r.wk=r.days.filter(isTripWeekend).length;
+    r.notes=[];
+    r.projs=[];
+    r.days.forEach(function(d){
+      const nt=(S.trips[d].note||'').trim();
+      if(nt && r.notes.indexOf(nt)<0) r.notes.push(nt);
+      const pj=(S.trips[d].proj||'').trim();
+      if(pj && r.projs.indexOf(pj)<0) r.projs.push(pj);
+    });
+  });
+  return runs;
+}
+/* 长按加号：当年行程 + 统计（原来在页面顶部的统计卡挪进来了） */
+function openTripAll(){
+  const y=tripYear;
+  const runs=tripTripRuns().filter(function(r){ return r.from.slice(0,4)===String(y); });
+  const totalDays=runs.reduce(function(a,r){ return a+r.n; },0);
+  const rows=runs.length?runs.map(function(r,i){
+    const range=r.n>1
+      ? `${mdText(r.from)}–${mdText(r.to)}`
+      : `${mdText(r.from)} ${WEEK[new Date(r.from+'T00:00:00').getDay()]}`;
+    const proj=r.projs&&r.projs.length
+      ? '<div class="tl-proj"><span class="tl-proj-l">项目</span>'+r.projs.map(function(x){ return '<span class="tl-proj-n">'+esc(x)+'</span>'; }).join('')+'</div>'
+      : '';
+    const note=r.notes.length
+      ? '<div class="tl-notes">'+r.notes.map(function(x){ return '<span class="tl-note">'+esc(x)+'</span>'; }).join('')+'</div>'
+      : '<div class="tl-notes"><span class="tl-note empty">没有写备注</span></div>';
+    const wk=r.wk?'<div class="tl-wk">可调休 '+r.wk+'</div>':'';
+    return `<div class="tl-row" data-act="tripLook" data-k="${r.from}" style="--i:${i}">
+      <div class="tl-l"><div class="tl-d">${range}</div>${proj}${note}</div>
+      <div class="tl-r"><div class="tl-n">${r.n} 天</div>${wk}</div>
+    </div>`;
+  }).join('') : '<div class="tl-empty">'+y+' 年还没有出差行程，点加号滑选日期标一下</div>';
+  openSheet(`<div class="sheet-title"><span>出差汇总</span><button class="x" data-act="closeSheet">✕</button></div>
+    <div class="trip-all">
+      <div class="tl-sum">${y} 年 · 共 ${runs.length} 次行程 · ${totalDays} 天</div>
+      ${tripStatHtml(y)}
+      <div class="tl-list">${rows}</div>
+      <div class="tl-tip">点某一段，日历上会亮出那几天</div>
+    </div>`, 'triplist');
+}
+/* 从汇总里点某一段：关窗并高亮那几天 */
+function tripLook(from){
+  ensureTripGroups();
+  const r=tripOf(from);
+  const days=r?tripDaysOfGid(r.g):[];
+  closeSheet();
+  clearTripRun();
+  days.forEach(function(x){
+    const el=document.querySelector('.ty-cell[data-k="'+x+'"]');
+    if(el) el.classList.add('run');
+  });
+  setTimeout(clearTripRun,2200);
+}
+/* 只读查看：整段日期 + 类型 + 备注（点哪天都显示这一段的起止） */
+function openTripView(k){
+  const run=tripRun(k);
+  if(!run) return;
+  const tt=TRIP_TYPES.find(function(x){ return x.k===run.t; })||TRIP_TYPES[0];
+  const d0=new Date(run.from+'T00:00:00');
+  const range=run.n>1
+    ? `${mdText(run.from)}–${mdText(run.to)}`
+    : `${mdText(run.from)} ${WEEK[d0.getDay()]}`;
+  clearTripRun();
+  run.days.forEach(function(x){
+    const el=document.querySelector('.ty-cell[data-k="'+x+'"]');
+    if(el) el.classList.add('run');
+  });
+  const projHtml=run.projs&&run.projs.length
+    ? run.projs.map(function(x){ return `<div class="tv-proj"><span class="tv-pl">项目信息</span><span class="tv-pv">${esc(x)}</span></div>`; }).join('')
+    : `<div class="tv-proj"><span class="tv-pl">项目信息</span><span class="tv-pv empty">没填</span></div>`;
+  const noteHtml=run.notes.length
+    ? run.notes.map(function(x){ return `<p class="note">${esc(x)}</p>`; }).join('')
+    : '<p class="note empty">没有写备注</p>';
+  openSheet(`<div class="sheet-title"><span>${range}</span><button class="x" data-act="closeSheet">✕</button></div>
+    <div class="trip-view">
+      <span class="pill ${tt.k}">${tt.n}</span>${run.n>1?`<span class="run-n">共 ${run.n} 天 · 同一行程</span>`:''}
+      ${projHtml}
+      ${noteHtml}
+    </div>
+    <div class="sheet-actions">
+      <button class="btn-solid" data-act="closeSheet" style="flex:1">知道了</button>
+    </div>`);
 }
 function tripStartSel(){
   tripSel=new Set();
-  setTripMode(true);
-  toast('点日期多选，选完点「下一步」');
+  setTripMode(true,true);
+  renderTrip();
+  toast('按住某天左右滑，扫过的日期一起选中');
 }
 function tripNext(){
   const days=tripSel?Array.from(tripSel).sort():[];
-  if(!days.length){ toast('先选几天'); return; }
+  if(!days.length){ toast('先滑选几天'); return; }
   openTripEdit(days);
+}
+/* 与某天相邻的那个行程（按 g 拿整段），dir=-1 往前、+1 往后；onlyT 限定同类型 */
+function tripSegOf(k,dir,onlyT){
+  ensureTripGroups();
+  const near=dkey(new Date(new Date(k+'T00:00:00').getTime()+dir*86400000));
+  const rec=tripOf(near);
+  if(!rec||!rec.t) return null;
+  if(onlyT&&rec.t!==onlyT) return null;
+  const run=tripRun(near);
+  if(!run) return null;
+  return {t:run.t, note:run.note, proj:run.proj, n:run.n, from:run.from, to:run.to, g:run.g};
+}
+function segText(g){
+  if(!g) return '';
+  return g.n===1 ? mdText(g.from) : mdText(g.from)+'–'+mdText(g.to)+'（'+g.n+'天）';
 }
 function openTripEdit(days){
   tripEditDays=days.slice().sort();
@@ -3378,20 +3989,31 @@ function openTripEdit(days){
   tripPickType=first.t;
   const d0=new Date(days[0]+'T00:00:00');
   const title=days.length>1
-    ? `${days.length} 天 · 设置`
-    : `${d0.getMonth()+1}月${d0.getDate()}日 ${WEEK[d0.getDay()]}`;
+    ? `${mdText(days[0])}–${mdText(days[days.length-1])} · ${days.length} 天`
+    : `${mdText(days[0])} ${WEEK[d0.getDay()]}`;
   const hasAny=days.some(function(k){ return !!tripOf(k); });
+  /* 整段并入：选中几天就几天一起接上去（只在同类型、紧挨着的行程才给这个按钮） */
+  const prev=tripSegOf(days[0],-1,tripPickType), next=tripSegOf(days[days.length-1],1,tripPickType);
+  let seg='';
+  if(prev||next){
+    seg=`<div class="seg-tt">这 ${days.length} 天也可以整段并进已有行程</div><div class="trip-seg">`
+      + (prev?`<button data-act="tripMerge" data-dir="-1">并入上一行程<span class="s">${tripTypeName(prev.t)} · ${segText(prev)}</span></button>`:'')
+      + (next?`<button data-act="tripMerge" data-dir="1">并入下一行程<span class="s">${tripTypeName(next.t)} · ${segText(next)}</span></button>`:'')
+      + '</div>';
+  }
   openSheet(`<div class="sheet-title"><span>${title}</span><button class="x" data-act="closeSheet">✕</button></div>
+    <input id="tripProj" class="sheet-input" placeholder="项目信息（可选），如 恒力项目 / 苏州二期" value="${esc(first.proj||'')}" />
+    <input id="tripNote" class="sheet-input" placeholder="备注（可选），如 上海→苏州 出差" value="${esc(first.note||'')}" />
+    ${seg}
     <div class="trip-type">
       ${TRIP_TYPES.map(function(t){ return `<button class="${first.t===t.k?'on ':''}${t.k}" data-act="tripType" data-k="${t.k}">${t.n}</button>`; }).join('')}
     </div>
-    <input id="tripNote" class="sheet-input" placeholder="备注（可选），如 上海→苏州 出差" value="${esc(first.note||'')}" />
     <div class="sheet-actions">
-      ${hasAny?'<button class="btn-ghost" data-act="tripClear" style="flex:1">删除</button>':''}
-      <button class="btn-ghost" data-act="closeSheet" style="flex:1">取消</button>
-      <button class="btn-solid" data-act="tripSave" style="flex:1.3">保存</button>
+      ${hasAny?'<button class="btn-ghost" data-act="tripClear" style="flex:1">删除标记</button>':''}
+      <button class="btn-solid" data-act="tripSave" style="flex:${hasAny?'1.6':'1'}">确定</button>
     </div>`);
 }
+/* 点类型只切高亮，按「确定」才落标记；点弹窗外其他地方即取消 */
 function tripTypePick(k){
   tripPickType=k;
   $$('.trip-type button').forEach(function(b){ b.classList.toggle('on',b.dataset.k===k); });
@@ -3399,13 +4021,31 @@ function tripTypePick(k){
 function tripSave(){
   if(!tripEditDays.length) return;
   const note=($('#tripNote')&&$('#tripNote').value||'').trim();
+  const proj=($('#tripProj')&&$('#tripProj').value||'').trim();
   S.trips=S.trips||{};
-  tripEditDays.forEach(function(k){ S.trips[k]={t:tripPickType,note:note}; });
+  /* 每一次「加号 + 确定」都算一条新行程，绝不跟相邻的自动并在一起 */
+  const g=newGid();
+  tripEditDays.forEach(function(d){ S.trips[d]={t:tripPickType,note:note,proj:proj,g:g}; });
   save();
   closeSheet();
   tripSel=null; setTripMode(false,true);
   renderTrip();
-  toast('已记下 '+tripEditDays.length+' 天');
+  toast('已记为「'+tripTypeName(tripPickType)+'」· '+tripEditDays.length+' 天');
+}
+function tripMerge(dir){
+  if(!tripEditDays.length) return;
+  const g=tripSegOf(dir<0?tripEditDays[0]:tripEditDays[tripEditDays.length-1],dir);
+  if(!g){ toast('这边没有相邻行程'); return; }
+  const note=($('#tripNote')&&$('#tripNote').value||'').trim();
+  const proj=($('#tripProj')&&$('#tripProj').value||'').trim();
+  S.trips=S.trips||{};
+  /* 只有手动点「并入」才并成一条：全部换成目标行程的 g */
+  tripEditDays.forEach(function(d){ S.trips[d]={t:g.t,note:note||g.note||'',proj:proj||g.proj||'',g:g.g}; });
+  save();
+  closeSheet();
+  tripSel=null; setTripMode(false,true);
+  renderTrip();
+  toast('已并入'+(dir<0?'上一':'下一')+'行程 · '+tripTypeName(g.t)+' · '+tripEditDays.length+' 天');
 }
 function tripClear(){
   if(!tripEditDays.length) return;
@@ -3417,6 +4057,118 @@ function tripClear(){
   renderTrip();
   toast('已删除');
 }
+
+/* 滑动选日期：按住某天 → 左右滑 → 扫过的连续日期一起选中 */
+(function(){
+  const box=$('#tripYear'); if(!box) return;
+  let active=false, anchor=null, raf=0, vy=0, lx=0, ly=0;
+
+  function keyAt(x,y){
+    const el=document.elementFromPoint(x,y);
+    const c=el&&el.closest?el.closest('.ty-cell[data-k]'):null;
+    return c?c.dataset.k:null;
+  }
+  function spanKeys(a,b){
+    const from=new Date((a<=b?a:b)+'T00:00:00');
+    const to=new Date((a<=b?b:a)+'T00:00:00');
+    const out=[]; let x=from;
+    while(x.getTime()<=to.getTime()){ out.push(dkey(x)); x=new Date(x.getTime()+86400000); }
+    return out;
+  }
+  function paint(){
+    $$('.ty-cell[data-k]').forEach(function(c){
+      c.classList.toggle('sel',!!(tripSel&&tripSel.has(c.dataset.k)));
+    });
+    updateTripBar();
+  }
+  function pick(k){
+    if(!k||!anchor) return;
+    tripSel=new Set(spanKeys(anchor,k));
+    paint();
+  }
+  function stepScroll(){
+    raf=0;
+    if(!active||!vy) return;
+    const sc=$('#main'); if(!sc) return;
+    sc.scrollTop+=vy;
+    pick(keyAt(lx,ly));
+    raf=requestAnimationFrame(stepScroll);
+  }
+  function stop(){
+    if(!active) return;
+    active=false;
+    if(raf){ cancelAnimationFrame(raf); raf=0; }
+    vy=0;
+    tripTouchAt=Date.now();
+  }
+
+  box.addEventListener('pointerdown',function(e){
+    if(!tripMode) return;
+    if(e.pointerType==='mouse'&&e.button>0) return;
+    const c=e.target.closest&&e.target.closest('.ty-cell[data-k]');
+    if(!c) return;
+    active=true; anchor=c.dataset.k; lx=e.clientX; ly=e.clientY;
+    tripTouchAt=Date.now();
+    try{ box.setPointerCapture(e.pointerId); }catch(err){}
+    tripSel=new Set([anchor]); paint();
+    if(navigator.vibrate){ try{ navigator.vibrate(8); }catch(err){} }
+    e.preventDefault();
+  },{passive:false});
+
+  box.addEventListener('pointermove',function(e){
+    if(!active) return;
+    lx=e.clientX; ly=e.clientY;
+    pick(keyAt(e.clientX,e.clientY));
+    const topEdge=150, botEdge=window.innerHeight-140;
+    if(e.clientY<topEdge) vy=-9;
+    else if(e.clientY>botEdge) vy=9;
+    else vy=0;
+    if(vy&&!raf) raf=requestAnimationFrame(stepScroll);
+    e.preventDefault();
+  },{passive:false});
+
+  box.addEventListener('pointerup',function(){ stop(); },{passive:true});
+  box.addEventListener('pointercancel',function(){ stop(); },{passive:true});
+  window.addEventListener('blur',function(){ stop(); });
+})();
+
+/* 长按加号 → 出差汇总弹窗 */
+(function(){
+  const add=$('#tripAdd'); if(!add) return;
+  let tm=0, lx=0, ly=0, fired=false, guard=false, gt=0;
+  const clear=function(){ clearTimeout(tm); tm=0; };
+  /* 长按抬手时的那一下 click 会落在遮罩上（遮罩是关闭动作），要吞掉 */
+  function armGuard(){
+    guard=true;
+    clearTimeout(gt);
+    gt=setTimeout(function(){ guard=false; },2500);
+  }
+  document.addEventListener('click',function(e){
+    if(!guard) return;
+    guard=false; clearTimeout(gt);
+    e.stopPropagation(); e.preventDefault();
+  },true);
+  document.addEventListener('pointerdown',function(){ guard=false; clearTimeout(gt); },true);
+  add.addEventListener('pointerdown',function(e){
+    if(e.button!=null && e.button!==0) return;
+    lx=e.clientX; ly=e.clientY; fired=false; clear();
+    tm=setTimeout(function(){
+      fired=true;
+      armGuard();
+      if(navigator.vibrate){ try{ navigator.vibrate(14); }catch(err){} }
+      openTripAll();
+    },420);
+  },{passive:true});
+  add.addEventListener('pointermove',function(e){
+    if(!tm) return;
+    if(Math.abs(e.clientX-lx)>10||Math.abs(e.clientY-ly)>10) clear();
+  },{passive:true});
+  add.addEventListener('pointerup',function(){ clear(); },{passive:true});
+  add.addEventListener('pointercancel',function(){ clear(); },{passive:true});
+  add.addEventListener('click',function(e){
+    if(fired){ fired=false; e.preventDefault(); e.stopPropagation(); }
+  },true);
+})();
 
 /* ================= 表格 ================= */
 function renderSheetList(){
@@ -3585,8 +4337,10 @@ function resetPhoneScroll(){
 function openSheet(html,kind){
   resetPhoneScroll();
   $('#sheetBody').innerHTML=html;
-  $('#sheet').classList.toggle('acct',kind==='acct');
-  $('#sheet').classList.add('on');
+  const sh=$('#sheet');
+  sh.classList.toggle('acct',kind==='acct');
+  sh.classList.toggle('triplist',kind==='triplist');
+  sh.classList.add('on');
   $('#mask').classList.add('on');
   setTimeout(placeFontTool,80);
 }
@@ -3594,6 +4348,7 @@ function doCloseSheet(){
   const sh=$('#sheet');
   sh.classList.remove('on');
   $('#mask').classList.remove('on');
+  clearTripRun();
   setTimeout(placeFontTool,120);
 }
 let acctClosing=false;
@@ -3750,6 +4505,8 @@ function visibleTextFields(){
 function placeFontTool(){
   const ft=$('#fontTool');
   if(document.querySelector('.sheet.on.acct')){ ft.classList.remove('on'); closeFan(); return; }
+  // 出差统计的设置弹窗里不需要字体工具，会压住「办公」按钮
+  if(document.querySelector('.sheet.on .trip-type')){ ft.classList.remove('on'); closeFan(); return; }
   const fields=visibleTextFields();
   if(!fields.length){ ft.classList.remove('on'); closeFan(); return; }
   if(!ftTarget||fields.indexOf(ftTarget)<0||document.activeElement===document.body){
@@ -3974,7 +4731,20 @@ document.addEventListener('click',function(e){
     case 'tripNext': tripNext(); break;
     case 'tripType': tripTypePick(k); break;
     case 'tripSave': tripSave(); break;
+    case 'tripMerge': tripMerge(+el.dataset.dir); break;
     case 'tripClear': tripClear(); break;
+    case 'tripLook': tripLook(el.dataset.k); break;
+    case 'tripYear': tripYearStep(+el.dataset.step); break;
+    case 'tripToday': tripToday(); break;
+    case 'tripBase': openTripBase(); break;
+    case 'tripBaseSave': tripBaseSave(); break;
+    case 'calStartSel': calStartSel(); break;
+    case 'calCancelSel': calCancelSel(); break;
+    case 'calNext': calNext(); break;
+    case 'calMarkPick': calMarkPick(el.dataset.m); break;
+    case 'calMarkSave': calMarkSave(); break;
+    case 'bdayAdd': bdayAdd(el.dataset.k); break;
+    case 'bdayDel': bdayDel(el.dataset.k); break;
     case 'acctEdit': startAcctEdit(); break;
     case 'acctCancel': cancelAcctEdit(); break;
     case 'acctDel': deleteAcctRow(el.dataset.id); break;
