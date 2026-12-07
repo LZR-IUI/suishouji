@@ -266,6 +266,37 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
+    /** 返回手势 / 返回键：先问页面还能不能退一层，页面退到底了才真的退出 */
+    private var backPending = false
+
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (backPending) return
+        if (!::web.isInitialized) {
+            finish()
+            return
+        }
+        backPending = true
+        var settled = false
+        val exit = {
+            if (!settled) {
+                settled = true
+                backPending = false
+                finish()
+            }
+        }
+        // 页面脚本没响应（异常/未就绪）时兜底，别让返回键卡死
+        web.postDelayed({ exit() }, 350)
+        web.evaluateJavascript("(window.__onBack&&window.__onBack())===true") { r ->
+            if (r == "true") {
+                settled = true
+                backPending = false
+            } else {
+                exit()
+            }
+        }
+    }
+
     /** 把系统栏高度写进页面，页面里 --safe-t / --safe-b 用它避让刘海与小白条 */
     private fun injectSafeArea() {
         if (!::web.isInitialized) return
@@ -424,7 +455,8 @@ class MainActivity : Activity() {
             val cases = listOf(
                 Triple("95588", "工商银行", "【工商银行】您尾号1234卡12月6日14:30消费人民币18.50元，余额5000.00元。"),
                 Triple("95555", "招商银行", "【招商银行】您账户8231于12月6日收款人民币25.00元，来自张三。"),
-                Triple("95533", "建设银行", "【建设银行】您尾号8888的账户12月6日15:20向李四转账100.00元。")
+                Triple("95533", "建设银行", "【建设银行】您尾号8888的账户12月6日15:20向李四转账100.00元。"),
+                Triple("95588", "", "尾号****卡12月8日07:20支出128.50元，余额12345.67元。"))
             )
             val arr = org.json.JSONArray()
             cases.forEachIndexed { i, c ->
@@ -434,6 +466,7 @@ class MainActivity : Activity() {
                     org.json.JSONObject().apply {
                         put("i", i + 1)
                         put("ok", it0 != null)
+                        put("bank", BankSmsParser.bankOfSender(c.first))
                         put("type", it0?.type ?: "")
                         put("amount", it0?.amount ?: 0.0)
                         put("note", it0?.note ?: "")
