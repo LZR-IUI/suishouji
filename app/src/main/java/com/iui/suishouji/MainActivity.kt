@@ -3,6 +3,7 @@ package com.iui.suishouji
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.graphics.Color
 import android.app.AlertDialog
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -27,6 +28,10 @@ import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 
 class MainActivity : Activity() {
 
@@ -34,9 +39,23 @@ class MainActivity : Activity() {
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var receiver: BroadcastReceiver? = null
 
+    /** 系统栏（状态栏 / 小白条）高度，单位 dp，注入给页面的 --safe-t / --safe-b */
+    private var barTopDp = 0f
+    private var barBottomDp = 0f
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // 边到边：让页面背景一直铺到状态栏和导航条底下，这两个区域不再是窗口底色块
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
+        applyBarIcons(false)
 
         val root = FrameLayout(this)
         web = WebView(this)
@@ -48,6 +67,19 @@ class MainActivity : Activity() {
             )
         )
         setContentView(root)
+
+        // 系统栏高度随时可能变（旋转、手势条切换），实时把值喂给页面
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+            val i = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val d = resources.displayMetrics.density
+            barTopDp = i.top / d
+            barBottomDp = i.bottom / d
+            injectSafeArea()
+            insets
+        }
+        ViewCompat.requestApplyInsets(root)
 
         web.settings.apply {
             javaScriptEnabled = true
@@ -107,6 +139,7 @@ class MainActivity : Activity() {
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
+                injectSafeArea()
                 view?.evaluateJavascript("window.__nativeOnPay&&window.__nativeOnPay()", null)
             }
         }
@@ -233,6 +266,31 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
+    /** 把系统栏高度写进页面，页面里 --safe-t / --safe-b 用它避让刘海与小白条 */
+    private fun injectSafeArea() {
+        if (!::web.isInitialized) return
+        val js = "try{" +
+            "document.documentElement.style.setProperty('--safe-t','${barTopDp}px');" +
+            "document.documentElement.style.setProperty('--safe-b','${barBottomDp}px');" +
+            "}catch(e){}"
+        web.post {
+            try {
+                web.evaluateJavascript(js, null)
+            } catch (e: Exception) {
+            }
+        }
+    }
+
+    /** 状态栏 / 导航条图标的明暗：深色主题下要浅色图标，浅色主题下要深色图标 */
+    private fun applyBarIcons(dark: Boolean) {
+        try {
+            val c = WindowInsetsControllerCompat(window, window.decorView)
+            c.isAppearanceLightStatusBars = !dark
+            c.isAppearanceLightNavigationBars = !dark
+        } catch (e: Exception) {
+        }
+    }
+
     inner class Bridge {
 
         @JavascriptInterface
@@ -278,6 +336,12 @@ class MainActivity : Activity() {
         /** 当前生效的页面版本（内置或热更新下来的） */
         @JavascriptInterface
         fun pageVer(): Int = WebPage.currentVer(this@MainActivity)
+
+        /** 页面切换深色/浅色时同步状态栏图标明暗 */
+        @JavascriptInterface
+        fun setDarkMode(dark: Boolean) {
+            runOnUiThread { applyBarIcons(dark) }
+        }
 
         /** 手动检查页面更新，只下页面不动 APK */
         @JavascriptInterface
