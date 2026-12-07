@@ -376,6 +376,34 @@ main{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;p
 .entry .amt{font-size:15px;font-variant-numeric:tabular-nums;font-weight:600;color:var(--green);}
 .entry.out .amt{color:var(--red);}
 
+/* ===== 渠道：微信 / 支付宝 / 银行卡 / 手动 ===== */
+.mh-more{font-size:10.5px;opacity:.72;margin-top:6px;letter-spacing:.3px;}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:0 2px 10px;-webkit-overflow-scrolling:touch;}
+.chips::-webkit-scrollbar{display:none;}
+.chip{flex:none;font-size:12px;padding:6px 13px;border-radius:15px;color:var(--ink2);
+  background-color:rgba(255,255,255,.62);border:1px solid rgba(255,255,255,.8);
+  box-shadow:0 6px 14px -14px rgba(26,40,34,.8);white-space:nowrap;}
+.chip .n{font-size:10px;opacity:.5;margin-left:4px;}
+.chip.on{background:var(--accent);color:#fff;border-color:transparent;}
+.chip.on .n{opacity:.75;}
+.ch-tag{display:inline-block;font-size:10px;line-height:1;padding:3px 5px;border-radius:6px;margin-right:5px;vertical-align:1px;}
+.ch-wechat{background:rgba(7,193,96,.13);color:#0e8a48;}
+.ch-alipay{background:rgba(22,119,255,.13);color:#1563c8;}
+.ch-bank{background:rgba(176,125,52,.15);color:#9a6a18;}
+.ch-manual{background:rgba(0,0,0,.055);color:#8a877e;}
+.acct-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px dashed rgba(0,0,0,.06);}
+.acct-row .al{flex:1;min-width:0;font-size:13.5px;color:var(--ink2);display:flex;align-items:center;gap:7px;}
+.acct-row .al .sub{font-size:10.5px;color:var(--sub);}
+.acct-row .ai{width:118px;text-align:right;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;
+  border:none;border-bottom:1px solid rgba(0,0,0,.12);background:transparent;color:var(--ink);padding:4px 0;outline:none;}
+.acct-row .ai:focus{border-bottom-color:var(--accent);}
+.acct-total{display:flex;justify-content:space-between;align-items:baseline;margin:12px 0 2px;font-size:13px;color:var(--sub);}
+.acct-total .v{font-size:19px;font-weight:600;color:var(--ink2);font-variant-numeric:tabular-nums;}
+.acct-hint{font-size:11.5px;color:var(--sub);line-height:1.6;margin:2px 0 12px;}
+.acct-add{display:flex;align-items:center;gap:8px;margin-top:8px;}
+.acct-add .an{flex:1;font-size:12.5px;padding:8px 10px;border-radius:10px;border:1px dashed rgba(0,0,0,.14);background:rgba(255,255,255,.6);}
+.acct-add .av{width:96px;text-align:right;font-size:13px;padding:8px 10px;border-radius:10px;border:1px dashed rgba(0,0,0,.14);background:rgba(255,255,255,.6);}
+
 /* ===== 日历 ===== */
 .cal-card{padding:14px 10px 12px;}
 .cal-head{display:flex;align-items:center;justify-content:space-between;padding:0 6px 12px;}
@@ -947,13 +975,14 @@ body.recording .rec-preview{display:block;}
       </button>
       <input type="file" id="billFile" accept="image/*" style="display:none">
 
-      <div class="card money-hero">
+      <div class="card money-hero" data-act="openAcct">
         <div class="mh-label">
           <span>当前余额</span>
           <span class="mh-tag" id="archTag">月末自动归档</span>
         </div>
         <div class="mh-value" id="balanceVal">¥0.00</div>
         <div class="mh-sub"><span id="sumIn">收入 ¥0</span><span id="sumOut">支出 ¥0</span></div>
+        <div class="mh-more">点开看 微信 / 支付宝 / 银行卡</div>
       </div>
 
       <div class="card chart-card">
@@ -969,6 +998,7 @@ body.recording .rec-preview{display:block;}
         <span class="t">流水</span>
         <button class="link" data-act="openAddEntry">+ 记一笔</button>
       </div>
+      <div class="chips" id="chChips"></div>
       <div id="entryList"></div>
     </section>
 
@@ -2092,6 +2122,8 @@ window.__onOcr=function(jsonStr){
     return;
   }
   const entries=(r.entries||[]).filter(x=>Number(x.amount)>0);
+  const chan=r.chan||'';
+  entries.forEach(function(x){ x.ch=chan; });
   if(!entries.length){
     if(st) st.textContent='这张图没认出流水，换张账单页再试';
     toast('没认出流水，换张账单页');
@@ -2178,7 +2210,8 @@ function billConfirm(){
     S.finance.push({
       id:uid(), type:(x.type==='in'?'in':'out'), amount:Math.round(Number(x.amount)*100)/100,
       note:(x.note||'').trim()||(x.type==='in'?'收入':'支出'),
-      date:x.date, createdAt:Date.now(), auto:true, src:'截图识别'+(x.time?' '+x.time:'')
+      date:x.date, createdAt:Date.now(), auto:true, src:'截图识别'+(x.time?' '+x.time:''),
+      ch:(x.ch||'manual')
     });
   });
   save(); autoArchive(); renderMoney(); drawChart();
@@ -2202,6 +2235,141 @@ function totalBalance(){
   let sum=0;
   S.finance.forEach(e=>{ sum += e.type==='out' ? -e.amount : e.amount; });
   return sum;
+}
+
+/* ================= 渠道：微信 / 支付宝 / 银行卡 / 手动 ================= */
+const CHS=[
+  {k:'all',   n:'全部',   c:''},
+  {k:'wechat',n:'微信',   c:'ch-wechat'},
+  {k:'alipay',n:'支付宝', c:'ch-alipay'},
+  {k:'bank',  n:'银行卡', c:'ch-bank'},
+  {k:'manual',n:'手动',   c:'ch-manual'}
+];
+let moneyCh='all';
+function chOf(e){
+  if(e&&e.ch) return e.ch;
+  const n=(e&&e.note)||'';
+  if(/微信|零钱|红包/.test(n)) return 'wechat';
+  if(/支付宝|余额宝|花呗/.test(n)) return 'alipay';
+  if(/银行卡|信用卡|储蓄卡|借记卡|银行|\([0-9]{4}\)/.test(n)) return 'bank';
+  return 'manual';
+}
+function chName(k){ const c=CHS.find(x=>x.k===k); return c?c.n:'手动'; }
+function chCls(k){ const c=CHS.find(x=>x.k===k); return (c&&c.c)?c.c:'ch-manual'; }
+/* 从备注里取银行名（银行短信的备注形如「工行(0924) 支出 ¥30」） */
+function bankCardOf(e){
+  const n=((e&&e.note)||'').trim();
+  const t=(n.split(/\s+/)[0]||'').replace(/[，,。:：]/g,'');
+  if(!t||t.length>14) return '银行卡';
+  return t;
+}
+
+/* ================= 账户余额（可手动改） ================= */
+function acctS(){
+  if(!S.acct||typeof S.acct!=='object') S.acct={wechat:0,alipay:0,banks:{},lendOut:0,lendIn:0};
+  const a=S.acct;
+  ['wechat','alipay','lendOut','lendIn'].forEach(function(k){ if(typeof a[k]!=='number') a[k]=0; });
+  if(!a.banks||typeof a.banks!=='object') a.banks={};
+  return a;
+}
+/* 银行卡清单 = 手动保存过的 + 短信/流水里认出来的 */
+function bankList(){
+  const a=acctS(), out={};
+  Object.keys(a.banks).forEach(function(k){ out[k]=Number(a.banks[k])||0; });
+  S.finance.forEach(function(e){
+    if(chOf(e)!=='bank') return;
+    const k=bankCardOf(e);
+    if(!(k in out)) out[k]=0;
+  });
+  return out;
+}
+function acctTotal(){
+  const a=acctS();
+  let s=(Number(a.wechat)||0)+(Number(a.alipay)||0);
+  Object.keys(a.banks).forEach(function(k){ s+=Number(a.banks[k])||0; });
+  return s;
+}
+function heroBalance(){
+  return S.acctOn ? acctTotal() : totalBalance();
+}
+function numOf(s){
+  const v=parseFloat(String(s==null?'':s).replace(/[^\d.\-]/g,''));
+  return isFinite(v)?v:0;
+}
+function money0(v){ return '¥'+(Number(v)||0).toFixed(2); }
+
+function openAcct(){
+  const a=acctS();
+  const banks=bankList();
+  const mkRow=function(tagCls,tagTxt,label,sub,key,val){
+    return `<div class="acct-row">
+      <span class="al"><span class="ch-tag ${tagCls}">${tagTxt}</span>${esc(label)}${sub?`<span class="sub">${sub}</span>`:''}</span>
+      <input class="ai" data-k="${esc(key)}" inputmode="decimal" value="${(Number(val)||0).toFixed(2)}">
+    </div>`;
+  };
+  let rows='';
+  rows+=mkRow('ch-wechat','微信','零钱','',  'wechat', a.wechat);
+  rows+=mkRow('ch-alipay','支付宝','余额','', 'alipay', a.alipay);
+  Object.keys(banks).forEach(function(k){
+    rows+=mkRow('ch-bank','银行卡',k,'','bank:'+k, banks[k]);
+  });
+  if(!Object.keys(banks).length){
+    rows+=`<div class="acct-hint" style="margin:6px 0 0">还没有认到银行卡。银行短信记进来之后，这里会自动多出一行，按卡分开。</div>`;
+  }
+  rows+=mkRow('ch-manual','借出','别人欠我的','借出去的钱','lendOut', a.lendOut);
+  rows+=mkRow('ch-manual','借入','我欠别人的','借进来的钱','lendIn', a.lendIn);
+
+  openSheet(`<div class="sheet-title"><span>余额明细</span><button class="x" data-act="closeSheet">✕</button></div>
+    <p class="acct-hint">这里记的是各账户实际剩多少（不是用流水加出来的）。每个数都能直接改，点保存就生效。</p>
+    ${rows}
+    <div class="acct-add">
+      <input class="an" id="acNewBank" placeholder="再加一张卡，如 工行(1234)">
+      <input class="av" id="acNewVal" inputmode="decimal" placeholder="金额">
+    </div>
+    <div class="acct-total"><span>合计（含借出、减借入）</span><span class="v" id="acTot">${money0(0)}</span></div>
+    <div class="sheet-actions">
+      <button class="btn-ghost" data-act="closeSheet">取消</button>
+      <button class="btn-solid" data-act="acctSave">保存</button>
+    </div>`);
+
+  setTimeout(function(){
+    $$('#sheetBody .acct-row .ai').forEach(function(inp){ inp.addEventListener('input',calcAcctSheet); });
+    $('#acNewBank')&&$('#acNewBank').addEventListener('input',calcAcctSheet);
+    $('#acNewVal')&&$('#acNewVal').addEventListener('input',calcAcctSheet);
+    calcAcctSheet();
+  },60);
+}
+function calcAcctSheet(){
+  const a={wechat:0,alipay:0,banks:0,lendOut:0,lendIn:0};
+  let banks=0;
+  $$('#sheetBody .acct-row .ai').forEach(function(inp){
+    const k=inp.dataset.k||'', v=numOf(inp.value);
+    if(k==='wechat') a.wechat=v;
+    else if(k==='alipay') a.alipay=v;
+    else if(k==='lendOut') a.lendOut=v;
+    else if(k==='lendIn') a.lendIn=v;
+    else if(k.indexOf('bank:')===0) banks+=v;
+  });
+  const nb=$('#acNewBank'), nv=$('#acNewVal');
+  if(nb&&nv&&nb.value.trim()) banks+=numOf(nv.value);
+  const tot=a.wechat+a.alipay+banks+a.lendOut-a.lendIn;
+  const el=$('#acTot'); if(el) el.textContent=money0(tot);
+}
+function saveAcct(){
+  const a={wechat:0,alipay:0,banks:{},lendOut:0,lendIn:0};
+  $$('#sheetBody .acct-row .ai').forEach(function(inp){
+    const k=inp.dataset.k||'', v=numOf(inp.value);
+    if(k==='wechat') a.wechat=v;
+    else if(k==='alipay') a.alipay=v;
+    else if(k==='lendOut') a.lendOut=v;
+    else if(k==='lendIn') a.lendIn=v;
+    else if(k.indexOf('bank:')===0) a.banks[k.slice(5)]=v;
+  });
+  const nb=$('#acNewBank'), nv=$('#acNewVal');
+  if(nb&&nv&&nb.value.trim()) a.banks[nb.value.trim()]=numOf(nv.value);
+  S.acct=a; S.acctOn=true;
+  save(); closeSheet(); renderMoney();
+  toast('余额已更新');
 }
 function lastMonths(n){
   const out=[]; const d=new Date(); d.setDate(1);
@@ -2246,7 +2414,7 @@ function renderMoney(){
     if(e.date.slice(0,7)!==mkNow) return;
     if(e.type==='out') outSum+=e.amount; else inSum+=e.amount;
   });
-  $('#balanceVal').textContent=money(bal);
+  $('#balanceVal').textContent=money(heroBalance());
   $('#sumIn').textContent='本月收入 '+money(inSum);
   $('#sumOut').textContent='本月支出 '+money(outSum);
 
@@ -2266,10 +2434,19 @@ function renderMoney(){
       }).join('')
     : `<div class="arch-row"><span>暂无归档记录</span><span>每月最后一天自动生成</span></div>`;
 
-  // 流水
-  const list=entriesSorted();
+  // 渠道筛选条
+  const chipHtml=CHS.map(function(c){
+    const cnt=c.k==='all'?S.finance.length:S.finance.filter(function(e){return chOf(e)===c.k;}).length;
+    return `<button class="chip ${moneyCh===c.k?'on':''}" data-act="chPick" data-k="${c.k}">${c.n}<span class="n">${cnt}</span></button>`;
+  }).join('');
+  $('#chChips').innerHTML=chipHtml;
+
+  // 流水：先按渠道筛，再按月分组
+  const list=entriesSorted().filter(function(e){ return moneyCh==='all'||chOf(e)===moneyCh; });
   if(!list.length){
-    $('#entryList').innerHTML=`<div class="empty"><div class="em-ic">¥</div><p>还没有流水</p><span>点上方「记一笔」开始记账</span></div>`;
+    $('#entryList').innerHTML = moneyCh==='all'
+      ? `<div class="empty"><div class="em-ic">¥</div><p>还没有流水</p><span>点上方「记一笔」开始记账</span></div>`
+      : `<div class="empty"><div class="em-ic">¥</div><p>这里还没有${chName(moneyCh)}的流水</p><span>点「全部」看其他渠道</span></div>`;
     return;
   }
   const groups={};
@@ -2278,12 +2455,18 @@ function renderMoney(){
     const arr=groups[k];
     const inc=arr.filter(x=>x.type!=='out').reduce((s,x)=>s+x.amount,0);
     const exp=arr.filter(x=>x.type==='out').reduce((s,x)=>s+x.amount,0);
-    const rows=arr.map(e=>`
+    const rows=arr.map(e=>{
+      const c=chOf(e);
+      const chTag = c==='bank'
+        ? `<span class="ch-tag ch-bank">${esc(bankCardOf(e))}</span>`
+        : `<span class="ch-tag ${chCls(c)}">${chName(c)}</span>`;
+      return `
       <div class="entry ${e.type==='out'?'out':''}" data-id="${e.id}">
         <span class="edot"></span>
-        <span class="etxt"><span class="n">${esc(e.note||(e.type==='out'?'支出':'收入'))}</span><span class="d">${+e.date.slice(5,7)}月${+e.date.slice(8,10)}日${e.auto?' · 自动':''}</span></span>
+        <span class="etxt"><span class="n">${esc(e.note||(e.type==='out'?'支出':'收入'))}</span><span class="d">${chTag}${+e.date.slice(5,7)}月${+e.date.slice(8,10)}日${e.auto?' · 自动':''}</span></span>
         <span class="amt">${e.type==='out'?'-':'+'}${e.amount.toFixed(2)}</span>
-      </div>`).join('');
+      </div>`;
+    }).join('');
     return `<div class="entry-group">
       <div class="eg-head"><span>${k.replace('-','年')}月</span><span>收入 ${moneyShort(inc)} · 支出 ${moneyShort(exp)}</span></div>
       ${rows}
@@ -2383,14 +2566,25 @@ function drawChart(){
 
 /* 记一笔弹层 */
 let entryTab='out';
+let entryCh='manual';
+function chPickRow(cur){
+  return `<div class="chips" style="padding:0 0 12px">`+CHS.filter(function(c){return c.k!=='all';}).map(function(c){
+    return `<button class="chip ${cur===c.k?'on':''}" data-act="entryCh" data-k="${c.k}">${c.n}</button>`;
+  }).join('')+`</div>`;
+}
+function setEntryCh(k){
+  entryCh=k;
+  $$('#sheetBody .chip').forEach(function(b){ b.classList.toggle('on',b.dataset.k===k); });
+}
 function openAddEntry(){
-  entryTab='out';
+  entryTab='out'; entryCh='manual';
   openSheet(`
     <div class="sheet-title"><span>记一笔</span><button class="x" data-act="closeSheet">✕</button></div>
     <div class="seg" style="margin-bottom:14px">
       <button id="segOut" class="on" data-act="entryType" data-k="out">支出</button>
       <button id="segIn" data-act="entryType" data-k="in">收入</button>
     </div>
+    ${chPickRow('manual')}
     <input id="enAmount" class="sheet-input" inputmode="decimal" placeholder="金额" style="font-size:22px;font-weight:600;margin-bottom:10px" />
     <input id="enNote" class="sheet-input" placeholder="备注（可选）" style="margin-bottom:10px" />
     <input id="enDate" class="sheet-input" type="date" style="margin-bottom:4px" />
@@ -2414,6 +2608,7 @@ function saveEntry(){
     id:uid(), type:entryTab, amount:Math.round(v*100)/100,
     note:($('#enNote').value||'').trim(),
     date:$('#enDate').value||dkey(new Date()),
+    ch:entryCh,
     createdAt:Date.now()
   });
   save(); autoArchive(); closeSheet(); renderMoney(); drawChart(); toast('已记账');
@@ -2436,12 +2631,14 @@ function openEditEntry(id){
   if(!e){ toast('这一笔找不到了'); return; }
   editEntryId=id;
   entryTab=(e.type==='out')?'out':'in';
+  entryCh=chOf(e);
   openSheet(`
     <div class="sheet-title"><span>改这一笔</span><button class="x" data-act="closeSheet">✕</button></div>
     <div class="seg" style="margin-bottom:14px">
       <button id="segOut" class="${entryTab==='out'?'on':''}" data-act="entryType" data-k="out">支出</button>
       <button id="segIn" class="${entryTab==='in'?'on':''}" data-act="entryType" data-k="in">收入</button>
     </div>
+    ${chPickRow(entryCh)}
     <input id="enAmount" class="sheet-input" inputmode="decimal" value="${e.amount.toFixed(2)}" style="font-size:22px;font-weight:600;margin-bottom:10px" />
     <input id="enNote" class="sheet-input" value="${esc(e.note||'')}" placeholder="备注（可选）" style="margin-bottom:10px" />
     <input id="enDate" class="sheet-input" type="date" value="${esc(e.date||'')}" style="margin-bottom:4px" />
@@ -2459,6 +2656,7 @@ function saveEditEntry(){
   e.type=entryTab;
   e.amount=Math.round(v*100)/100;
   e.note=($('#enNote').value||'').trim();
+  e.ch=entryCh;
   const d=$('#enDate').value;
   if(d) e.date=d;
   save(); closeSheet(); renderMoney(); drawChart(); toast('已更新');
@@ -3072,6 +3270,10 @@ document.addEventListener('click',function(e){
 
     case 'openAddEntry': openAddEntry(); break;
     case 'entryType': setEntryType(k); break;
+    case 'entryCh': setEntryCh(k); break;
+    case 'chPick': moneyCh=k; renderMoney(); break;
+    case 'openAcct': openAcct(); break;
+    case 'acctSave': saveAcct(); break;
     case 'saveEntry': saveEntry(); break;
     case 'saveEditEntry': saveEditEntry(); break;
     case 'delEntry': {
@@ -3500,7 +3702,7 @@ function nativePull(){
       id:uid(), type:(p.type==='in'?'in':'out'), amount:Math.round(amt*100)/100,
       note:(p.note||'')||(p.type==='in'?'收入':'支出'),
       date:p.date||dkey(new Date()), createdAt:p.ts||Date.now(),
-      auto:true, src:p.src||''
+      auto:true, src:p.src||'', ch:'bank'
     });
     added++;
   });
