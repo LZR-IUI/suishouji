@@ -22,12 +22,29 @@ import androidx.core.content.FileProvider
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * 从 GitHub Releases 检查新版本、下载并安装。
- * 仓库必须公开；下载支持前台进度条、转后台继续、跳过某一版本。
+ *
+ * v1.7.0 重写了下载链路，针对「国内下载慢 / 老是失败」做了四件事：
+ * 1) 检查更新：api.github.com 常被墙，改成「直连 + 多个镜像」并发抢答，
+ *    再加一份仓库根目录的 update.json 作为兜底（纯静态文件，镜像都认）。
+ * 2) 下载线路：先并发测速（各线路各拉一小段，比谁快），自动选最快的；
+ *    直连不行就直接走镜像，不用用户干预。
+ * 3) 分片并发：文件切成 4 段同时下载，而且每段尽量走不同线路，
+ *    单线路被限速时能把几家的带宽叠起来；文件小自动降成 2 段。
+ * 4) 断点/重试/校验：卡住 20 秒自动换线路重试（最多 3 轮）；
+ *    下完用 PackageManager 解析 APK，包名和 versionCode 都对得上才算成功，
+ *    缓存里已有同版本安装包就直接装，不再重复下载。
  */
 object UpdateManager {
 
@@ -37,6 +54,18 @@ object UpdateManager {
     private const val PREF = "app"
     private const val KEY_SKIP = "skip_code"
     private const val APK_NAME = "update.apk"
+
+    /** 下载线路：空串 = 直连 GitHub，其余是前缀式镜像 */
+    private val PROXIES = arrayOf(
+        "",
+        "https://gh-proxy.com/",
+        "https://ghfast.top/",
+        "https://github.moeyy.xyz/",
+        "https://hub.gitmirror.com/"
+    )
+
+    private const val API_PATH = "https://api.github.com/repos/$OWNER/$REPO/releases/latest"
+    private const val JSON_PATH = "https://raw.githubusercontent.com/$OWNER/$REPO/main/update.json"
 
     /** idle / checking / downloading / done / failed */
     @Volatile
@@ -60,7 +89,15 @@ object UpdateManager {
         val versionCode: Int,
         val versionName: String,
         val apkUrl: String,
-        val notes: String
+        val notes: String,
+        val size: Long
+    )
+
+    private data class Cand(
+        val url: String,
+        val rangeOk: Boolean,
+        val size: Long,
+        val speed: Double
     )
 
     fun currentCode(ctx: Context): Int = try {
@@ -90,16 +127,57 @@ object UpdateManager {
         ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putInt(KEY_SKIP, code).apply()
     }
 
-    private fun fetchLatest(): Release? {
-        val url = URL("https://api.github.com/repos/$OWNER/$REPO/releases/latest")
-        val conn = url.openConnection() as HttpURLConnection
-        conn.connectTimeout = 12000
-        conn.readTimeout = 12000
-        conn.setRequestProperty("Accept", "application/vnd.github+json")
-        conn.setRequestProperty("User-Agent", "W-IUI-Updater")
-        return try {
-            if (conn.responseCode != 200) return null
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
+    /* ===================== 检查更新 ===================== */
+
+    private fun conn(url: String, connectMs: Int, readMs: Int): HttpURLConnection {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.connectTimeout = connectMs
+        c.readTimeout = readMs
+        c.instanceFollowRedirects = true
+        c.setRequestProperty("User-Agent", "W-IUI-Updater/2")
+        c.setRequestProperty("Accept", "*/*")
+        // 让代理别偷偷 gzip，否则 contentLength 不可信、进度条会乱跳
+        c.setRequestProperty("Accept-Encoding", "identity")
+        c.setRequestProperty("Connection", "keep-alive")
+        return c
+    }
+
+    private fun withMirrors(u: String): List<String> =
+        PROXIES.map { if (it.isEmpty()) u else it + u }
+
+    /** 多线路并发抢答，谁先解析成功用谁 */
+    private fun race(parse: (String) -> Release?): Release? {
+        val got = AtomicReference<Release?>(null)
+        val done = CountDownLatch(1)
+        withMirrors(API_PATH).forEach { u ->
+            Thread {
+                if (got.get() != null) return@Thread
+                val r = try { parse(u) } catch (e: Exception) { null }
+                if (r != null && got.compareAndSet(null, r)) done.countDown()
+            }.apply { isDaemon = true }.start()
+        }
+        done.await(10, TimeUnit.SECONDS)
+        got.get()?.let { return it }
+
+        // API 全挂（常见：api.github.com 被墙）→ 退到仓库里的静态 update.json
+        val got2 = AtomicReference<Release?>(null)
+        val done2 = CountDownLatch(1)
+        withMirrors(JSON_PATH).forEach { u ->
+            Thread {
+                if (got2.get() != null) return@Thread
+                val r = try { parseJson(u) } catch (e: Exception) { null }
+                if (r != null && got2.compareAndSet(null, r)) done2.countDown()
+            }.apply { isDaemon = true }.start()
+        }
+        done2.await(10, TimeUnit.SECONDS)
+        return got2.get()
+    }
+
+    private fun parseApi(url: String): Release? {
+        val c = conn(url, 7000, 9000)
+        try {
+            if (c.responseCode != 200) return null
+            val body = c.inputStream.bufferedReader().use { it.readText() }
             val o = JSONObject(body)
             val tag = o.optString("tag_name", "").trim()
             val notes = o.optString("body", "")
@@ -107,11 +185,13 @@ object UpdateManager {
 
             var apkUrl = ""
             var code = 0
+            var size = 0L
             for (i in 0 until assets.length()) {
                 val a = assets.getJSONObject(i)
                 val name = a.optString("name", "")
                 if (!name.endsWith(".apk", true)) continue
                 apkUrl = a.optString("browser_download_url", "")
+                size = a.optLong("size", 0L)
                 code = Regex("""(\d+)""").findAll(name.removeSuffix(".apk").substringAfterLast('-'))
                     .lastOrNull()?.value?.toIntOrNull() ?: 0
                 break
@@ -120,11 +200,31 @@ object UpdateManager {
 
             val vName = tag.removePrefix("v").ifBlank { "1.0.0" }
             if (code == 0) code = versionToCode(vName)
-            Release(code, vName, apkUrl, notes)
+            return Release(code, vName, apkUrl, notes, size)
         } catch (e: Exception) {
-            null
+            return null
         } finally {
-            conn.disconnect()
+            try { c.disconnect() } catch (e: Exception) {}
+        }
+    }
+
+    /** 静态兜底：{"versionCode":10700,"versionName":"1.7.0","apk":"suishouji-10700.apk","size":0,"notes":"..."} */
+    private fun parseJson(url: String): Release? {
+        val c = conn(url, 6000, 8000)
+        try {
+            if (c.responseCode != 200) return null
+            val body = c.inputStream.bufferedReader().use { it.readText() }
+            val o = JSONObject(body)
+            val code = o.optInt("versionCode", 0)
+            if (code <= 0) return null
+            val vName = o.optString("versionName", "").ifBlank { "1.0.0" }
+            val apkName = o.optString("apk", "").ifBlank { "suishouji-$code.apk" }
+            val url2 = "https://github.com/$OWNER/$REPO/releases/download/v$vName/$apkName"
+            return Release(code, vName, url2, o.optString("notes", ""), o.optLong("size", 0L))
+        } catch (e: Exception) {
+            return null
+        } finally {
+            try { c.disconnect() } catch (e: Exception) {}
         }
     }
 
@@ -144,13 +244,13 @@ object UpdateManager {
         }
         state = "checking"
         Thread {
-            val latest = fetchLatest()
+            val latest = race { parseApi(it) }
             try {
                 activity.runOnUiThread {
                     state = "idle"
                     if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
                     if (latest == null) {
-                        if (manual) Toast.makeText(activity, "检查更新失败，检查下网络", Toast.LENGTH_SHORT).show()
+                        if (manual) Toast.makeText(activity, "检查更新失败，稍后再试", Toast.LENGTH_SHORT).show()
                         return@runOnUiThread
                     }
                     val cur = currentCode(activity)
@@ -166,6 +266,8 @@ object UpdateManager {
             }
         }.start()
     }
+
+    /* ===================== 界面 ===================== */
 
     private fun dp(ctx: Context, v: Int) = (v * ctx.resources.displayMetrics.density).toInt()
 
@@ -186,6 +288,13 @@ object UpdateManager {
         }
     }
 
+    private fun humanSize(b: Long): String = when {
+        b >= 1024L * 1024 * 1024 -> String.format("%.2f GB", b / 1024.0 / 1024 / 1024)
+        b >= 1024L * 1024 -> String.format("%.1f MB", b / 1024.0 / 1024)
+        b >= 1024 -> String.format("%.0f KB", b / 1024.0)
+        else -> "$b B"
+    }
+
     private fun showUpdateDialog(activity: Activity, rel: Release) {
         val box = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -198,8 +307,9 @@ object UpdateManager {
             setTextColor(Color.parseColor("#20241d"))
         }
         val body = TextView(activity).apply {
+            val extra = if (rel.size > 0) "\n\n安装包 ${humanSize(rel.size)}，自动选最快线路下载。" else ""
             text = rel.notes.replace(Regex("""[#*`>-]"""), "").trim()
-                .ifBlank { "修了点问题，建议更新到最新版。" }.take(360)
+                .ifBlank { "修了点问题，建议更新到最新版。" }.take(360) + extra
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             setTextColor(Color.parseColor("#6d6c64"))
             setPadding(0, dp(activity, 10), 0, dp(activity, 16))
@@ -241,7 +351,7 @@ object UpdateManager {
             setPadding(dp(activity, 20), dp(activity, 10), dp(activity, 20), 0)
         }
         val tv = TextView(activity).apply {
-            text = "0%"
+            text = "正在找最快线路…"
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             setTextColor(Color.parseColor("#4b6b59"))
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
@@ -273,12 +383,21 @@ object UpdateManager {
         dlg?.show()
     }
 
-    private fun updateProgress(activity: Activity, p: Int) {
+    private fun setPhase(activity: Activity, s: String) {
+        if (backgroundMode) return
+        try {
+            activity.runOnUiThread { pct?.text = s; bar?.isIndeterminate = true }
+        } catch (e: Exception) {
+        }
+    }
+
+    private fun updateProgress(activity: Activity, p: Int, detail: String) {
         if (backgroundMode) return
         try {
             activity.runOnUiThread {
+                bar?.isIndeterminate = false
                 bar?.progress = p
-                pct?.text = "$p%"
+                pct?.text = if (detail.isBlank()) "$p%" else "$p% · $detail"
             }
         } catch (e: Exception) {
         }
@@ -294,6 +413,8 @@ object UpdateManager {
         }
     }
 
+    /* ===================== 下载 ===================== */
+
     private fun startDownload(activity: Activity, rel: Release, background: Boolean) {
         state = "downloading"
         progress = 0
@@ -302,66 +423,312 @@ object UpdateManager {
         if (!background) showProgressDialog(activity, rel.versionName)
 
         Thread {
-            val tmp = File(activity.cacheDir, "$APK_NAME.part")
             val out = File(activity.cacheDir, APK_NAME)
-            try {
-                if (tmp.exists()) tmp.delete()
-                val conn = URL(rel.apkUrl).openConnection() as HttpURLConnection
-                conn.connectTimeout = 15000
-                conn.readTimeout = 60000
-                conn.instanceFollowRedirects = true
-                conn.setRequestProperty("User-Agent", "W-IUI-Updater")
-                conn.setRequestProperty("Accept", "application/octet-stream")
-                val total = try { conn.contentLengthLong } catch (e: Exception) { -1L }
-
-                var read = 0L
-                var lastPct = -1
-                conn.inputStream.use { input ->
-                    FileOutputStream(tmp).use { fos ->
-                        val buf = ByteArray(64 * 1024)
-                        while (true) {
-                            val n = input.read(buf)
-                            if (n <= 0) break
-                            fos.write(buf, 0, n)
-                            read += n
-                            if (total > 0) {
-                                val p = ((read * 100) / total).toInt().coerceIn(0, 100)
-                                if (p != lastPct) {
-                                    lastPct = p
-                                    progress = p
-                                    updateProgress(activity, p)
-                                }
-                            }
-                        }
-                    }
+            // 上次已经完整下好，且版本对得上 → 直接装
+            if (out.exists() && verifyApk(activity, out, rel.versionCode)) {
+                state = "done"
+                progress = 100
+                closeProgress(activity)
+                runInstall(activity)
+                return@Thread
+            }
+            val part = File(activity.cacheDir, "$APK_NAME.part")
+            var ok = false
+            var errMsg = "网络中断"
+            for (attempt in 1..3) {
+                if (attempt > 1) {
+                    setPhase(activity, "线路不稳，第 $attempt 次重试…")
+                    try { Thread.sleep(800) } catch (e: Exception) {}
                 }
+                try {
+                    if (part.exists()) part.delete()
+                    ok = fetchApk(activity, rel, part)
+                    if (ok) break
+                } catch (e: Exception) {
+                    errMsg = e.message ?: "网络中断"
+                    if (part.exists()) part.delete()
+                }
+            }
+
+            if (ok) {
                 if (out.exists()) out.delete()
-                if (!tmp.renameTo(out) || out.length() < 100_000) {
-                    throw IllegalStateException("文件不完整")
+                if (!part.renameTo(out) || !verifyApk(activity, out, rel.versionCode)) {
+                    if (out.exists()) out.delete()
+                    state = "failed"
+                    closeProgress(activity)
+                    try {
+                        activity.runOnUiThread {
+                            Toast.makeText(activity, "安装包校验没过，再试一次", Toast.LENGTH_LONG).show()
+                        }
+                    } catch (e: Exception) {}
+                    return@Thread
                 }
                 progress = 100
                 state = "done"
                 closeProgress(activity)
-                try {
-                    activity.runOnUiThread {
-                        if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
-                        Toast.makeText(activity, "下载完成，开始安装", Toast.LENGTH_SHORT).show()
-                        install(activity)
-                    }
-                } catch (e: Exception) {
-                }
-            } catch (e: Exception) {
+                runInstall(activity)
+            } else {
                 state = "failed"
-                if (tmp.exists()) tmp.delete()
+                if (part.exists()) part.delete()
                 closeProgress(activity)
                 try {
                     activity.runOnUiThread {
-                        Toast.makeText(activity, "下载失败：${e.message ?: "网络中断"}", Toast.LENGTH_LONG).show()
+                        Toast.makeText(activity, "下载失败：$errMsg", Toast.LENGTH_LONG).show()
                     }
-                } catch (x: Exception) {
-                }
+                } catch (e: Exception) {}
             }
         }.start()
+    }
+
+    private fun runInstall(activity: Activity) {
+        try {
+            activity.runOnUiThread {
+                if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                Toast.makeText(activity, "下载完成，开始安装", Toast.LENGTH_SHORT).show()
+                install(activity)
+            }
+        } catch (e: Exception) {
+        }
+    }
+
+    /** 一次完整下载：测速选线路 → 分片并发（或单流）→ 落盘 */
+    private fun fetchApk(activity: Activity, rel: Release, part: File): Boolean {
+        setPhase(activity, "正在测速，找最快线路…")
+        val cands = probe(rel)
+        if (cands.isEmpty()) throw IllegalStateException("所有线路都连不上")
+
+        val best = cands.first()
+        var total = rel.size
+        if (total <= 0) total = best.size
+        if (total <= 0) total = cands.map { it.size }.maxOrNull() ?: -1L
+
+        val ranged = cands.filter { it.rangeOk && it.size > 0 }
+        if (ranged.isNotEmpty() && total > 0) {
+            setPhase(activity, "走 ${hostOf(best.url)}，" + (if (ranged.size > 1) "多线路并发" else "4 线程") + "下载…")
+            if (getParallel(activity, ranged.ifEmpty { cands }, total, part, rel.size)) return true
+            // 分片失败 → 退回单流再兜一次
+            setPhase(activity, "分片不稳，改用单线程…")
+        }
+
+        for (c in cands) {
+            setPhase(activity, "从 ${hostOf(c.url)} 单线程下载…")
+            if (getSingle(activity, c, total, part)) return true
+        }
+        return false
+    }
+
+    private fun hostOf(u: String): String = try {
+        URL(u).host.removePrefix("www.")
+    } catch (e: Exception) {
+        "GitHub"
+    }
+
+    /** 各线路并发拉 256KB 试水，按速度排序 */
+    private fun probe(rel: Release): List<Cand> {
+        val res = Collections.synchronizedList(mutableListOf<Cand>())
+        val threads = withMirrors(rel.apkUrl).map { u ->
+            Thread {
+                var ref: HttpURLConnection? = null
+                try {
+                    val c = conn(u, 3500, 6000)
+                    ref = c
+                    c.setRequestProperty("Range", "bytes=0-262143")
+                    val code = c.responseCode
+                    if (code != 200 && code != 206) return@Thread
+                    val size = if (code == 206)
+                        c.getHeaderField("Content-Range")?.substringAfterLast('/')?.trim()?.toLongOrNull() ?: -1L
+                    else c.contentLengthLong
+                    val t0 = System.currentTimeMillis()
+                    var got = 0L
+                    val buf = ByteArray(16 * 1024)
+                    c.inputStream.use { ins ->
+                        while (got < 262144L && System.currentTimeMillis() - t0 < 2500) {
+                            val n = ins.read(buf)
+                            if (n <= 0) break
+                            got += n
+                        }
+                    }
+                    val ms = (System.currentTimeMillis() - t0).coerceAtLeast(1)
+                    if (got >= 8192) res.add(Cand(u, code == 206, size, got.toDouble() / ms))
+                } catch (e: Exception) {
+                } finally {
+                    try { ref?.disconnect() } catch (e: Exception) {}
+                }
+            }.apply { isDaemon = true; start() }
+        }
+        threads.forEach { it.join(9000) }
+        return res.sortedByDescending { it.speed }
+    }
+
+    /** 分片并发：每片优先走不同线路，把几家带宽叠起来 */
+    private fun getParallel(
+        activity: Activity,
+        cands: List<Cand>,
+        total: Long,
+        part: File,
+        expect: Long
+    ): Boolean {
+        val threads = if (total >= 6L * 1024 * 1024) 4 else 2
+        val chunk = ((total + threads - 1) / threads)
+        val raf = RandomAccessFile(part, "rw")
+        raf.setLength(total)
+        val abort = AtomicBoolean(false)
+        val bytes = AtomicLong(0)
+
+        val workers = (0 until threads).map { i ->
+            val start = i * chunk
+            val end = minOf(total, start + chunk) - 1
+            Thread {
+                val first = cands[i % cands.size]
+                val order = mutableListOf(first)
+                cands.filter { it.url != first.url }.forEach { order.add(it) }
+                for (cand in order) {
+                    if (abort.get()) return@Thread
+                    try {
+                        if (getRange(cand.url, start, end, raf, abort, bytes)) return@Thread
+                    } catch (e: Exception) {
+                    }
+                }
+            }.apply { isDaemon = true; start() }
+        }
+
+        var lastRead = 0L
+        var lastT = System.currentTimeMillis()
+        var lastSpeedT = lastT
+        var lastSpeedB = 0L
+        while (workers.any { it.isAlive }) {
+            try { Thread.sleep(400) } catch (e: Exception) {}
+            val now = bytes.get()
+            val t = System.currentTimeMillis()
+            if (now > lastRead) {
+                lastRead = now
+                lastT = t
+            } else if (t - lastT > 20000) {
+                abort.set(true)
+            }
+            val p = if (total > 0) ((now * 100) / total).toInt().coerceIn(0, 100) else 0
+            if (p != progress) {
+                progress = p
+                val sp = if (t - lastSpeedT > 800) {
+                    val v = (now - lastSpeedB) * 1000.0 / (t - lastSpeedT)
+                    lastSpeedB = now; lastSpeedT = t
+                    speedText(v, total - now)
+                } else ""
+                updateProgress(activity, p, sp)
+            }
+        }
+        workers.forEach { it.join(2000) }
+        try { raf.close() } catch (e: Exception) {}
+
+        val read = bytes.get()
+        if (read <= 0) return false
+        if (expect > 0 && read != expect) return false
+        if (total > 0 && read < total) return false
+        if (part.length() != read) return false
+        return true
+    }
+
+    private fun getRange(
+        url: String,
+        start: Long,
+        end: Long,
+        raf: RandomAccessFile,
+        abort: AtomicBoolean,
+        bytes: AtomicLong
+    ): Boolean {
+        val c = conn(url, 6000, 14000)
+        c.setRequestProperty("Range", "bytes=$start-$end")
+        try {
+            if (c.responseCode != 206) return false
+            var pos = start
+            c.inputStream.use { ins ->
+                val buf = ByteArray(32 * 1024)
+                while (pos <= end && !abort.get()) {
+                    val n = ins.read(buf)
+                    if (n <= 0) break
+                    val take = minOf(n.toLong(), end - pos + 1).toInt()
+                    synchronized(raf) {
+                        raf.seek(pos)
+                        raf.write(buf, 0, take)
+                    }
+                    pos += take
+                    bytes.addAndGet(take.toLong())
+                }
+            }
+            return pos > end
+        } finally {
+            try { c.disconnect() } catch (e: Exception) {}
+        }
+    }
+
+    private fun getSingle(activity: Activity, cand: Cand, total: Long, part: File): Boolean {
+        val c = conn(cand.url, 8000, 20000)
+        try {
+            val code = c.responseCode
+            if (code !in 200..299) return false
+            val len = if (total > 0) total else c.contentLengthLong
+            var read = 0L
+            var lastPct = -1
+            var lastT = System.currentTimeMillis()
+            var lastB = 0L
+            c.inputStream.use { ins ->
+                FileOutputStream(part).use { fos ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = ins.read(buf)
+                        if (n <= 0) break
+                        fos.write(buf, 0, n)
+                        read += n
+                        if (len > 0) {
+                            val p = ((read * 100) / len).toInt().coerceIn(0, 100)
+                            if (p != lastPct) {
+                                lastPct = p
+                                progress = p
+                                val t = System.currentTimeMillis()
+                                val sp = if (t - lastT > 800) {
+                                    val v = (read - lastB) * 1000.0 / (t - lastT)
+                                    lastB = read; lastT = t
+                                    speedText(v, len - read)
+                                } else ""
+                                updateProgress(activity, p, sp)
+                            }
+                        }
+                    }
+                }
+            }
+            if (len > 0 && read < len) return false
+            if (part.length() <= 0) return false
+            return true
+        } finally {
+            try { c.disconnect() } catch (e: Exception) {}
+        }
+    }
+
+    private fun speedText(bps: Double, remain: Long): String {
+        if (bps <= 0) return ""
+        val s = if (bps >= 1024 * 1024) String.format("%.1f MB/s", bps / 1024 / 1024)
+        else String.format("%.0f KB/s", bps / 1024)
+        if (remain <= 0) return s
+        val sec = (remain / bps).toLong()
+        val eta = when {
+            sec >= 60 -> "${sec / 60}分${sec % 60}秒"
+            sec > 0 -> "${sec}秒"
+            else -> "马上好"
+        }
+        return "$s · 剩 $eta"
+    }
+
+    /** 用系统解析 APK：包名 + versionCode 对得上才算下载成功（比只看大小靠谱） */
+    private fun verifyApk(ctx: Context, f: File, code: Int): Boolean {
+        if (!f.exists() || f.length() < 500_000) return false
+        return try {
+            val info = ctx.packageManager.getPackageArchiveInfo(f.absolutePath, 0) ?: return false
+            val vc = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode.toInt()
+            else @Suppress("DEPRECATION") info.versionCode
+            info.packageName == ctx.packageName && vc == code
+        } catch (e: Exception) {
+            false
+        }
     }
 
     fun install(activity: Activity) {
