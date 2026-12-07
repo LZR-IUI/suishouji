@@ -333,6 +333,7 @@ main{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;p
 .bill-row .bd{font-size:10.5px;color:var(--sub);margin-top:2px;}
 .bill-row .ba{font-size:13.5px;font-variant-numeric:tabular-nums;color:var(--red);flex:none;}
 .bill-row .ba.in{color:var(--green);}
+.bill-date{font-size:11px;font-weight:600;letter-spacing:.4px;color:var(--sub);padding:8px 12px 5px;}
 
 /* ===== 资金 ===== */
 .money-hero{
@@ -488,6 +489,38 @@ main{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;p
   opacity:0;transition:opacity .26s ease .08s;
 }
 .ji-pick.open .ji-tip{opacity:1;}
+
+/* ===== 长按流水：虚化 + 编辑/删除双球 ===== */
+.ep-pick{
+  position:fixed;inset:0;z-index:78;opacity:0;pointer-events:none;
+  transition:opacity .24s ease;
+  background:rgba(246,247,244,.30);
+  -webkit-backdrop-filter:blur(11px) saturate(1.08);
+  backdrop-filter:blur(11px) saturate(1.08);
+}
+.ep-pick.on{opacity:1;}
+.ep-ball{
+  position:absolute;width:70px;height:70px;border-radius:50%;
+  display:grid;place-items:center;text-align:center;line-height:1.15;
+  font-size:15px;font-weight:600;letter-spacing:1px;color:#fff;
+  opacity:0;pointer-events:none;
+  transform:translate(calc(-50% + var(--ox)),calc(-50% + var(--oy))) scale(.3);
+  transition:transform .38s cubic-bezier(.3,1.42,.5,1),opacity .2s ease,box-shadow .16s;
+  box-shadow:0 16px 30px -14px rgba(24,50,40,.85),inset 0 1px 0 rgba(255,255,255,.32);
+}
+.ep-b1{background:#43566b;}
+.ep-b2{background:#a8433c;transition-delay:.04s;}
+.ep-pick.open .ep-ball{opacity:1;transform:translate(-50%,-50%) scale(1);}
+.ep-pick.open .ep-ball.sel{transform:translate(-50%,-50%) scale(1.14);box-shadow:0 0 0 4px rgba(255,255,255,.62),0 18px 32px -12px rgba(24,50,40,.9);}
+.ep-tip{
+  position:absolute;left:0;right:0;bottom:calc(30px + var(--safe-b));
+  text-align:center;font-size:12.5px;letter-spacing:.5px;color:rgba(43,58,50,.6);
+  opacity:0;transition:opacity .24s ease .06s;
+}
+.ep-tip .ep-tt{display:block;font-size:13px;font-weight:600;color:rgba(30,42,36,.82);margin-bottom:4px;}
+.ep-tip .ep-th{display:block;font-size:12px;color:rgba(43,58,50,.55);}
+.ep-pick.open .ep-tip{opacity:1;}
+.entry{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}
 
 /* ===== 子页面 ===== */
 .page{
@@ -990,6 +1023,13 @@ body.recording .rec-preview{display:block;}
     <div class="ji-ball ji-b1" data-ji="quick">速记</div>
     <div class="ji-ball ji-b2" data-ji="notes">笔记</div>
     <div class="ji-tip">滑到哪个松手，就进哪个</div>
+  </div>
+
+  <!-- 长按流水：虚化后弹「编辑 / 删除」两个球 -->
+  <div class="ep-pick" id="epPick">
+    <div class="ep-ball ep-b1" data-ep="edit">编辑</div>
+    <div class="ep-ball ep-b2" data-ep="del">删除</div>
+    <div class="ep-tip">滑到哪个松手，就做哪个 · 松在空处取消</div>
   </div>
 
   <!-- ===== 子页：备忘编辑 ===== -->
@@ -1981,8 +2021,10 @@ function diagPay(){
     ${dg.lastRaw?`<div style="font-size:11.5px;color:var(--sub);line-height:1.6;padding:8px 2px;word-break:break-all">原文：${esc(dg.lastRaw)}</div>`:''}
     ${row('待同步队列', (d.queue||0)+' 条')}
     ${row('解析器自检', `${okCnt}/${st.length||3} 通过`)}
-    <div class="sheet-actions" style="display:flex;gap:8px">
+    ${row('上次扫收件箱', lastSmsSync?new Date(lastSmsSync).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}):'还没扫')}
+    <div class="sheet-actions" style="display:flex;gap:8px;flex-wrap:wrap">
       ${sms?'':'<button class="btn-solid" data-act="diagSms">给短信权限</button>'}
+      <button class="btn-solid" data-act="diagSmsSync" style="flex:1">补扫最近 7 天短信</button>
       ${note?'':'<button class="btn-solid" data-act="diagNotify" style="flex:1">开通知备用</button>'}
       <button class="btn-ghost" data-act="diagReset" style="flex:1">清空统计</button>
       <button class="btn-ghost" data-act="closeSheet" style="flex:1">关闭</button>
@@ -2081,20 +2123,31 @@ function renderBillSheet(lineCount){
   if(!billList) return;
   const list=billList;
   const newCnt=list.filter(x=>x.on).length;
-  const rows=list.map(function(x,i){
+  // 严格按日期分组，跨月也不会串
+  let lastDate='', rows='';
+  const dlabel=function(d){
+    const p=String(d||'').split('-');
+    if(p.length<3) return d||'日期未知';
+    return `${+p[1]}月${+p[2]}日`;
+  };
+  list.forEach(function(x,i){
+    if(x.date!==lastDate){
+      lastDate=x.date;
+      rows+='<div class="bill-date">'+esc(dlabel(x.date))+'</div>';
+    }
     const cls='bill-row'+(x.on?' on':'')+(x.dup?' dup':'');
-    return `<div class="${cls}" data-act="billToggle" data-i="${i}">
+    rows+=`<div class="${cls}" data-act="billToggle" data-i="${i}">
       <span class="bk">${x.on?'✓':''}</span>
       <span class="bt">
         <span class="bn">${esc(x.note||'未命名')}</span>
-        <span class="bd">${+x.date.slice(5,7)}月${+x.date.slice(8,10)}日${x.time?' '+x.time:''}${x.dup?' · 已记过':''}</span>
+        <span class="bd">${x.time?x.time:'—'}${x.dup?' · 已记过':''}</span>
       </span>
       <span class="ba${x.type==='in'?' in':''}">${x.type==='in'?'+':'-'}${Number(x.amount).toFixed(2)}</span>
     </div>`;
-  }).join('');
+  });
 
   openSheet(`<div class="sheet-title"><span>识别结果</span><button class="x" data-act="closeSheet">✕</button></div>
-    <p class="bk-desc" style="margin-bottom:10px">认出 ${list.length} 笔${lineCount?`（${lineCount} 行文字）`:''}，勾选的要补进账里；灰掉的是已经记过的，不会重复。</p>
+    <p class="bk-desc" style="margin-bottom:10px">按日期分组，认出 ${list.length} 笔${lineCount?`（${lineCount} 行文字）`:''}；勾选的要补进账里，灰掉的是已经记过的，不会重复。</p>
     <div style="max-height:46vh;overflow:auto;-webkit-overflow-scrolling:touch">${rows}</div>
     <div class="sheet-actions">
       <button class="btn-ghost" data-act="closeSheet" style="flex:1">取消</button>
@@ -2230,7 +2283,6 @@ function renderMoney(){
         <span class="edot"></span>
         <span class="etxt"><span class="n">${esc(e.note||(e.type==='out'?'支出':'收入'))}</span><span class="d">${+e.date.slice(5,7)}月${+e.date.slice(8,10)}日${e.auto?' · 自动':''}</span></span>
         <span class="amt">${e.type==='out'?'-':'+'}${e.amount.toFixed(2)}</span>
-        <button class="mini" data-act="delEntry" data-id="${e.id}">×</button>
       </div>`).join('');
     return `<div class="entry-group">
       <div class="eg-head"><span>${k.replace('-','年')}月</span><span>收入 ${moneyShort(inc)} · 支出 ${moneyShort(exp)}</span></div>
@@ -2365,6 +2417,51 @@ function saveEntry(){
     createdAt:Date.now()
   });
   save(); autoArchive(); closeSheet(); renderMoney(); drawChart(); toast('已记账');
+}
+
+/* 长按滑到「删除」：直接移掉这一笔 */
+function delEntry(id){
+  const i=S.finance.findIndex(x=>x.id===id);
+  if(i<0) return;
+  const e=S.finance[i];
+  S.finance.splice(i,1);
+  save(); renderMoney(); drawChart();
+  toast('已删除 '+e.amount.toFixed(2));
+}
+
+/* 长按滑到「编辑」：改金额 / 备注 / 日期 */
+let editEntryId=null;
+function openEditEntry(id){
+  const e=S.finance.find(x=>x.id===id);
+  if(!e){ toast('这一笔找不到了'); return; }
+  editEntryId=id;
+  entryTab=(e.type==='out')?'out':'in';
+  openSheet(`
+    <div class="sheet-title"><span>改这一笔</span><button class="x" data-act="closeSheet">✕</button></div>
+    <div class="seg" style="margin-bottom:14px">
+      <button id="segOut" class="${entryTab==='out'?'on':''}" data-act="entryType" data-k="out">支出</button>
+      <button id="segIn" class="${entryTab==='in'?'on':''}" data-act="entryType" data-k="in">收入</button>
+    </div>
+    <input id="enAmount" class="sheet-input" inputmode="decimal" value="${e.amount.toFixed(2)}" style="font-size:22px;font-weight:600;margin-bottom:10px" />
+    <input id="enNote" class="sheet-input" value="${esc(e.note||'')}" placeholder="备注（可选）" style="margin-bottom:10px" />
+    <input id="enDate" class="sheet-input" type="date" value="${esc(e.date||'')}" style="margin-bottom:4px" />
+    <div class="sheet-actions">
+      <button class="btn-ghost" data-act="closeSheet">取消</button>
+      <button class="btn-solid" data-act="saveEditEntry">保存</button>
+    </div>
+  `);
+}
+function saveEditEntry(){
+  const e=S.finance.find(x=>x.id===editEntryId);
+  if(!e){ closeSheet(); return; }
+  const v=parseFloat(($('#enAmount').value||'').replace(/[^\d.]/g,''));
+  if(!v||v<=0){ toast('请输入金额'); return; }
+  e.type=entryTab;
+  e.amount=Math.round(v*100)/100;
+  e.note=($('#enNote').value||'').trim();
+  const d=$('#enDate').value;
+  if(d) e.date=d;
+  save(); closeSheet(); renderMoney(); drawChart(); toast('已更新');
 }
 
 /* ================= 日历 ================= */
@@ -2976,6 +3073,7 @@ document.addEventListener('click',function(e){
     case 'openAddEntry': openAddEntry(); break;
     case 'entryType': setEntryType(k); break;
     case 'saveEntry': saveEntry(); break;
+    case 'saveEditEntry': saveEditEntry(); break;
     case 'delEntry': {
       if(!confirm('删除这条流水？')) break;
       S.finance=S.finance.filter(x=>x.id!==id); save(); renderMoney(); drawChart();
@@ -3027,6 +3125,11 @@ document.addEventListener('click',function(e){
     case 'diagSms': {
       const nat=window.AndroidNative;
       if(nat&&nat.askSmsPerm) nat.askSmsPerm();
+    } break;
+    case 'diagSmsSync': {
+      toast('正在补扫短信…');
+      syncSms(7,false);
+      setTimeout(function(){ try{ diagPay(); }catch(e){} },900);
     } break;
     case 'pickBill': pickBill(); break;
     case 'billToggle': billToggle(Number(el.dataset.i)); break;
@@ -3171,6 +3274,102 @@ function bindFanTab(btn,key){
   });
 }
 
+/* 长按流水：虚化全场 → 弹「编辑 / 删除」两个球 → 不松手滑到哪个松手就执行哪个 */
+let epTimer=null, epLong=false, epOpen=false, epSel=null, epLastVib=null, epId=null, epStart=null;
+
+function openEntryPick(row,id,x,y){
+  const pick=$('#epPick'); if(!pick) return;
+  const r=row.getBoundingClientRect();
+  const cy0=r.top+r.height/2;
+  const cy=Math.min(innerHeight-120,Math.max(120,cy0));
+  let ax=r.right-30;
+  if(ax+96>innerWidth) ax=innerWidth-104;
+  if(ax<110) ax=110;
+  const spots=[{dx:0,dy:-62},{dx:0,dy:62}];
+  ['edit','del'].forEach((k,i)=>{
+    const el=pick.querySelector('.ep-b'+(i+1));
+    el.dataset.ep=k;
+    el.style.left=ax+'px';
+    el.style.top=(cy+spots[i].dy)+'px';
+    el.style.setProperty('--ox',(-spots[i].dx)+'px');
+    el.style.setProperty('--oy',(-spots[i].dy)+'px');
+    el.classList.remove('sel');
+  });
+  epId=id; epSel=null; epLastVib=null; epOpen=true;
+  const tip=pick.querySelector('.ep-tip');
+  if(tip&&row){
+    const n=row.querySelector('.n'), a=row.querySelector('.amt'), d=row.querySelector('.d');
+    tip.innerHTML=`<span class="ep-tt">${esc(n?n.textContent:'')} ${esc(a?a.textContent:'')} ${esc(d?d.textContent:'')}</span><span class="ep-th">滑到「编辑」或「删除」松手 · 松在空处取消</span>`;
+  }
+  pick.classList.add('on');
+  requestAnimationFrame(()=>{ if(epOpen) pick.classList.add('open'); });
+  if(navigator.vibrate){ try{ navigator.vibrate(12); }catch(e){} }
+}
+function closeEntryPick(){
+  const pick=$('#epPick'); if(!pick) return;
+  epOpen=false; epSel=null;
+  pick.classList.remove('open');
+  setTimeout(()=>{ if(!epOpen){ pick.classList.remove('on'); epId=null; } },240);
+  setTimeout(()=>{ epLong=false; },320);
+}
+function epTrack(x,y){
+  if(!epOpen) return;
+  let best=null,bestD=1e9;
+  $$('#epPick .ep-ball').forEach(el=>{
+    const r=el.getBoundingClientRect();
+    const d=Math.hypot(x-(r.left+r.width/2),y-(r.top+r.height/2));
+    if(d<bestD){ bestD=d; best=el; }
+  });
+  const hit=best&&bestD<Math.min(118,best.getBoundingClientRect().width*1.85)?best:null;
+  epSel=hit?hit.dataset.ep:null;
+  $$('#epPick .ep-ball').forEach(el=>el.classList.toggle('sel',el===hit));
+  if(epSel&&epSel!==epLastVib){
+    epLastVib=epSel;
+    if(navigator.vibrate){ try{ navigator.vibrate(8); }catch(e){} }
+  }
+}
+
+document.addEventListener('pointerdown',e=>{
+  const row=e.target&&e.target.closest?e.target.closest('#entryList .entry'):null;
+  if(!row) return;
+  const id=row.dataset.id;
+  epLong=false; epStart={x:e.clientX,y:e.clientY};
+  clearTimeout(epTimer);
+  epTimer=setTimeout(()=>{ epLong=true; openEntryPick(row,id,e.clientX,e.clientY); },420);
+},{passive:true});
+
+document.addEventListener('touchmove',e=>{
+  if(epOpen){ e.preventDefault(); }
+},{passive:false});
+
+window.addEventListener('pointermove',e=>{
+  if(epOpen){ epTrack(e.clientX,e.clientY); return; }
+  if(epTimer&&epStart){
+    if(Math.hypot(e.clientX-epStart.x,e.clientY-epStart.y)>12){ clearTimeout(epTimer); epTimer=null; }
+  }
+},true);
+
+window.addEventListener('pointerup',e=>{
+  if(epOpen){
+    epTrack(e.clientX,e.clientY);
+    const go=epSel, id=epId;
+    closeEntryPick();
+    if(go==='del') delEntry(id);
+    else if(go==='edit') openEditEntry(id);
+    return;
+  }
+  clearTimeout(epTimer); epTimer=null;
+},true);
+
+window.addEventListener('pointercancel',()=>{
+  clearTimeout(epTimer); epTimer=null;
+  if(epOpen) closeEntryPick();
+},true);
+
+document.addEventListener('contextmenu',e=>{
+  if(e.target&&e.target.closest&&e.target.closest('#entryList .entry')) e.preventDefault();
+});
+
 // 底栏
 $$('.tabbar .tab').forEach(t=>{
   const key=t.dataset.tab;
@@ -3312,7 +3511,27 @@ function nativePull(){
   }
 }
 window.__nativeOnPay=nativePull;
-if(NATIVE) setTimeout(nativePull,900);
+
+/* 兜底：每次打开 App 顺手扫一遍最近 3 天的短信收件箱，
+   有些 ROM 根本不把短信广播发给第三方，扫一遍就不会漏。 */
+let lastSmsSync=0;
+function syncSms(days,silent){
+  if(!NATIVE||!NATIVE.syncSms) return;
+  let r={};
+  try{ r=JSON.parse(NATIVE.syncSms(days||3)||'{}'); }catch(e){ return; }
+  lastSmsSync=Date.now();
+  if(r.needPerm){
+    if(!silent) toast('先给短信权限，才能补扫');
+    return;
+  }
+  if(r.err){ if(!silent) toast('读短信失败：'+r.err); return; }
+  nativePull();
+  if(!silent&&r.added) toast('补扫到 '+r.added+' 笔已进账');
+  else if(!silent&&!r.matched) toast('最近 '+(days||3)+' 天没有银行短信');
+}
+
+if(NATIVE) setTimeout(function(){ syncSms(3,true); },900);
+if(NATIVE) setTimeout(nativePull,1500);
 
 })();
 </script>
