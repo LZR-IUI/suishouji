@@ -19,6 +19,7 @@ import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -86,6 +87,13 @@ class MainActivity : Activity() {
         }
 
         web.webViewClient = object : WebViewClient() {
+            /** 热更新：地址仍是 android_asset/index.html，内容换成 filesDir 里的新页面 */
+            override fun shouldInterceptRequest(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): WebResourceResponse? =
+                WebPage.intercept(this@MainActivity, request?.url?.toString())
+
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val u = request?.url?.toString() ?: return false
                 if (u.startsWith("file://")) return false
@@ -104,6 +112,7 @@ class MainActivity : Activity() {
         }
 
         web.addJavascriptInterface(Bridge(), "AndroidNative")
+        WebPage.beginSession(this)
         web.loadUrl("file:///android_asset/index.html?v=${UpdateManager.currentCode(this)}")
 
         receiver = object : BroadcastReceiver() {
@@ -148,6 +157,26 @@ class MainActivity : Activity() {
 
         // 启动即自动检查更新（跳过过的版本不会再打扰）
         web.postDelayed({ UpdateManager.check(this, false, true) }, 1200)
+        // 页面热更新单独一条链路：只下 ~70KB，APK 不动
+        web.postDelayed({ autoPageUpdate() }, 3400)
+    }
+
+    /** 静默检查页面更新：有就换上并刷新，没有就什么都不做 */
+    private fun autoPageUpdate() {
+        if (isFinishing || isDestroyed) return
+        WebPage.autoCheck(this, false) { r ->
+            if (r.optBoolean("updated", false)) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    Toast.makeText(
+                        this@MainActivity,
+                        "页面已更新到 v" + r.optInt("ver", 0),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    web.reload()
+                }
+            }
+        }
     }
 
     fun isNotifyAccessOn(): Boolean {
@@ -237,6 +266,36 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun checkUpdate() {
             runOnUiThread { UpdateManager.check(this@MainActivity, true) }
+            autoPageUpdate()
+        }
+
+        /** 页面脚本启动成功后回调，确认这一版页面可用（供热更新自检/回滚） */
+        @JavascriptInterface
+        fun pageReady(ver: Int) {
+            WebPage.markReady(this@MainActivity, ver)
+        }
+
+        /** 当前生效的页面版本（内置或热更新下来的） */
+        @JavascriptInterface
+        fun pageVer(): Int = WebPage.currentVer(this@MainActivity)
+
+        /** 手动检查页面更新，只下页面不动 APK */
+        @JavascriptInterface
+        fun checkPageUpdate() {
+            WebPage.autoCheck(this@MainActivity, true) { r ->
+                val ok = r.optBoolean("ok", false)
+                val up = r.optBoolean("updated", false)
+                val msg = when {
+                    up -> "页面已更新到 v" + r.optInt("ver", 0)
+                    !ok -> "页面检查失败：" + r.optString("err", "网络异常")
+                    else -> "页面已是最新 v" + r.optInt("ver", 0)
+                }
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
+                    if (up) web.reload()
+                }
+            }
         }
 
         @JavascriptInterface
