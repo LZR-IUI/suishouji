@@ -166,8 +166,24 @@ object BillOcr {
     private fun norm(s: String): String {
         var t = s.replace('\u00A0', ' ').replace('\u3000', ' ')
         listOf('\u2212', '\u2013', '\u2014', '\uFF0D', '\uFE63', '\u2015').forEach { t = t.replace(it, '-') }
-        return t.replace('\uFF0B', '+').replace('\uFF0E', '.').trim()
+        t = t.replace('\uFF0B', '+').replace('\uFF0E', '.').trim()
+        // 全角数字转半角；OCR 也常把小点认成间隔号／项目符号，统一成小数点
+        val sb = StringBuilder(t.length)
+        for (c in t) {
+            sb.append(
+                when {
+                    c in '\uFF10'..'\uFF19' -> '0' + (c - '\uFF10')
+                    c == '\u00B7' || c == '\u2022' || c == '\u30FB' -> '.'
+                    else -> c
+                }
+            )
+        }
+        return sb.toString()
     }
+
+    /** 「128,50」这种把小数点认成逗号的，按「逗号 + 1~2 位且后面不是数字」改成小数点；千分位不受影响 */
+    private val commaDot = Regex("""(\d),(\d{1,2})(?![\d])""")
+    private fun fixDot(s: String): String = commaDot.replace(s, "$1.$2")
 
     /** 余额 / 可用额度 那一列，连同标签和数字一起切掉。
         OCR 常把「余 额」拆开、或把「余」认成「佘」，所以允许字间空格并兼容常见误识。 */
@@ -195,7 +211,7 @@ object BillOcr {
 
     /** 整块就是一个光秃秃的数字（余额列、金额列都可能长这样） */
     private fun amountValue(t: String): Double? {
-        val s = norm(t).replace(Regex("""[\s¥￥元]"""), "")
+        val s = fixDot(norm(t)).replace(Regex("""[\s¥￥元]"""), "")
         if (!pureAmt.matches(s)) return null
         return s.replace(",", "").removePrefix("+").toDoubleOrNull()
     }
@@ -231,7 +247,7 @@ object BillOcr {
         .trim()
 
     /** 摘要行：切掉余额、去掉日期时间后的干净文本 */
-    private fun coreText(s: String): String = stripWhen(cutBalance(norm(s)))
+    private fun coreText(s: String): String = stripWhen(cutBalance(fixDot(norm(s))))
 
     /** 从一行里认出日期：完整日期 / 年月头 / 只带"日"的 */
     private fun dateHit(s: String, fallbackYear: Int): DHit? {
@@ -321,9 +337,15 @@ object BillOcr {
         if (row.isEmpty()) return RowSplit(emptyList(), emptyList(), emptyList())
         val x0 = row.minOf { it.x0 }
         val x1 = row.maxOf { it.x1 }
-        val cut = x0 + (x1 - x0) * 0.55f
-        val right = row.filter { (it.x0 + it.x1) / 2f > cut }
-        val left = row.filter { (it.x0 + it.x1) / 2f <= cut }
+        val cut = x0 + (x1 - x0) * 0.60f
+        var right = row.filter { (it.x0 + it.x1) / 2f > cut }
+        var left = row.filter { (it.x0 + it.x1) / 2f <= cut }
+        // 金额列靠左、或者整行只有两块挤在左侧时 right 会是空的，把最右那块划进金额列
+        if (right.isEmpty() && row.size > 1) {
+            val mr = row.maxByOrNull { it.x1 }!!
+            right = listOf(mr)
+            left = row.filter { it !== mr }
+        }
         return RowSplit(left, right, row)
     }
 
@@ -352,19 +374,27 @@ object BillOcr {
     private fun rowAmount(s: RowSplit): Amt? {
         val balLabel = s.right.filter { isBalLabel(it.text) }.minByOrNull { it.x0 }
         val limit = if (balLabel != null) balLabel.x0 + 3f else Float.MAX_VALUE
+        val balLabels = s.all.filter { isBalLabel(it.text) }
         for (i in s.right.indices.reversed()) {
             val l = s.right[i]
             if (l.x1 > limit) continue
             if (isBalLabel(l.text)) continue
+            // 和「余额 / 额度」标签同一水平线的数字块，是余额不是流水
+            if (isBalValueBlock(l, balLabels)) continue
             val core = coreText(l.text)
             if (core.isEmpty()) continue
             val st = amtStrict.find(core)
             if (st != null && st.range.first == 0 && st.range.last == core.length - 1) {
-                val intPart = st.groupValues[2].replace(",", "")
+                val sign = st.groupValues[1]
                 val dec = st.groupValues[3]
+                // 支付宝/微信的金额一定带两位小数或货币符号；光秃秃的整数多半是尾号、订单号
+                val qualified = dec.isNotBlank() || sign.isNotBlank() ||
+                    core.contains("¥") || core.contains("￥") || core.contains("元")
+                if (!qualified) continue
+                val intPart = st.groupValues[2].replace(",", "")
                 val v = (if (dec.isBlank()) intPart else "$intPart.$dec").toDoubleOrNull() ?: continue
                 if (v <= 0.0 || v > 10_000_000.0) continue
-                return Amt(v, st.groupValues[1], s.all.indexOfFirst { it === l }, "")
+                return Amt(v, sign, s.all.indexOfFirst { it === l }, "")
             }
             val tail = tailAmount(core)
             if (tail != null) return tail.copy(idx = s.all.indexOfFirst { it === l })
