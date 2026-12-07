@@ -7,6 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
+<script>/* PAGE_VER 189 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=189;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -954,6 +955,9 @@ main{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;p
 .tl-note.empty{color:var(--sub);}
 .tl-proj{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:5px;}
 .tl-proj-n{font-size:12px;font-weight:700;color:#33475c;word-break:break-word;}
+.tl-kind{flex:none;font-size:11.5px;font-weight:700;line-height:1.25;padding:3px 8px;border-radius:9px;letter-spacing:.3px;}
+.tl-kind.k-run{color:#7a5300;background:#ffe6a8;}
+.tl-kind.k-fix{color:#0f4c88;background:#cfe6ff;}
 .tl-n{flex:none;font-size:11.5px;color:#2f6a51;background:rgba(47,106,81,.11);padding:3px 8px;border-radius:9px;line-height:1.25;}
 .tl-week{font-size:12.5px;color:var(--ink2);margin:-4px 2px 12px;}
 .tl-week b{color:#b4813c;font-size:14px;font-variant-numeric:tabular-nums;margin:0 2px;}
@@ -4019,7 +4023,7 @@ function openTripAll(){
       ? `${mdText(r.from)}–${mdText(r.to)}`
       : `${mdText(r.from)} ${WEEK[new Date(r.from+'T00:00:00').getDay()]}`;
     const proj=r.projs&&r.projs.length
-      ? '<div class="tl-proj">'+r.projs.map(function(x){ return '<span class="tl-proj-n">'+esc(x)+'</span>'; }).join('')+'</div>'
+      ? '<div class="tl-proj">'+r.projs.map(function(x){ return projTlHtml(x); }).join('')+'</div>'
       : '';
     const note=r.notes.length
       ? '<div class="tl-notes">'+r.notes.map(function(x){ return '<span class="tl-note">'+esc(x)+'</span>'; }).join('')+'</div>'
@@ -4146,6 +4150,19 @@ function projBuild(o){
   if(o.spec) parts.push(o.spec);
   if(o.model) parts.push(o.model);
   return parts.join(' ');
+}
+/* 出差汇总行：开机/售后 提到最前做成色块（开机黄、售后蓝），原文其余部分保持原顺序 */
+function projTlHtml(v){
+  const raw=String(v||'').trim();
+  const p=projParse(raw);
+  let body=raw;
+  if(p.kind && raw){
+    body=raw.replace(new RegExp('(^|\\s)'+p.kind+'(?=\\s|$)'),' ').replace(/\s+/g,' ').trim();
+  }
+  let h='';
+  if(p.kind) h+='<span class="tl-kind '+(p.kind==='售后'?'k-fix':'k-run')+'">'+esc(p.kind)+'</span>';
+  if(body) h+='<span class="tl-proj-n">'+esc(body)+'</span>';
+  return h;
 }
 function projTplHtml(v){
   const p=projParse(v);
@@ -4601,7 +4618,9 @@ function upHint(){
   if(us.state==='downloading') return '下载中 '+us.progress+'%';
   if(us.state==='checking') return '检查中…';
   if(us.state==='failed') return '下载失败';
-  return 'v'+((nat.appVersion&&nat.appVersion())||'');
+  let pv=0;
+  try{ pv=(nat.pageVer&&nat.pageVer())||0; }catch(e){}
+  return 'v'+((nat.appVersion&&nat.appVersion())||'')+(pv?' · 页面 '+pv:'');
 }
 
 function openMore(){
@@ -5421,6 +5440,11 @@ function setSubtitle(){
 
 /* ================= 原生 App 桥接：通知自动记账 ================= */
 const NATIVE=(window.AndroidNative&&window.AndroidNative.drain)?window.AndroidNative:null;
+
+/* 告诉原生端「这一版页面确实跑起来了」，用于热更新后自检、失败自动回滚 */
+if(window.AndroidNative&&window.AndroidNative.pageReady){
+  try{ window.AndroidNative.pageReady(typeof PAGE_VER==='number'?PAGE_VER:0); }catch(e){}
+}
 
 function nativePull(){
   if(!NATIVE) return;
