@@ -391,18 +391,25 @@ main{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;p
 .ch-alipay{background:rgba(22,119,255,.13);color:#1563c8;}
 .ch-bank{background:rgba(176,125,52,.15);color:#9a6a18;}
 .ch-manual{background:rgba(0,0,0,.055);color:#8a877e;}
-.acct-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px dashed rgba(0,0,0,.06);}
+.acct-row{display:flex;align-items:center;gap:8px;padding:11px 0;border-bottom:1px dashed rgba(0,0,0,.06);}
 .acct-row .al{flex:1;min-width:0;font-size:13.5px;color:var(--ink2);display:flex;align-items:center;gap:7px;}
 .acct-row .al .sub{font-size:10.5px;color:var(--sub);}
-.acct-row .ai{width:118px;text-align:right;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;
+.acct-row .ai{width:106px;text-align:right;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;
   border:none;border-bottom:1px solid rgba(0,0,0,.12);background:transparent;color:var(--ink);padding:4px 0;outline:none;}
 .acct-row .ai:focus{border-bottom-color:var(--accent);}
+.acct-val{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink);}
+.acct-val.unset{font-size:12px;font-weight:400;color:var(--sub);}
+.acd{width:22px;height:22px;flex:none;border-radius:50%;border:none;background:rgba(0,0,0,.05);
+  color:#9a968c;font-size:11px;line-height:22px;text-align:center;padding:0;}
+.acct-row.gone{opacity:.34;}
+.bkq{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 2px;}
+.bkq-i{font-size:11.5px;padding:4px 9px;border-radius:9px;border:1px solid rgba(0,0,0,.07);
+  background:rgba(255,255,255,.5);color:var(--ink2);}
 .acct-total{display:flex;justify-content:space-between;align-items:baseline;margin:12px 0 2px;font-size:13px;color:var(--sub);}
 .acct-total .v{font-size:19px;font-weight:600;color:var(--ink2);font-variant-numeric:tabular-nums;}
-.acct-hint{font-size:11.5px;color:var(--sub);line-height:1.6;margin:2px 0 12px;}
-.acct-add{display:flex;align-items:center;gap:8px;margin-top:8px;}
-.acct-add .an{flex:1;font-size:12.5px;padding:8px 10px;border-radius:10px;border:1px dashed rgba(0,0,0,.14);background:rgba(255,255,255,.6);}
-.acct-add .av{width:96px;text-align:right;font-size:13px;padding:8px 10px;border-radius:10px;border:1px dashed rgba(0,0,0,.14);background:rgba(255,255,255,.6);}
+.acct-add{display:flex;align-items:center;gap:8px;margin-top:10px;}
+.acct-add .an{flex:1;min-width:0;font-size:12.5px;padding:8px 10px;border-radius:10px;border:1px dashed rgba(0,0,0,.14);background:rgba(255,255,255,.6);}
+.acct-add .av{width:88px;text-align:right;font-size:13px;padding:8px 10px;border-radius:10px;border:1px dashed rgba(0,0,0,.14);background:rgba(255,255,255,.6);}
 
 /* ===== 日历 ===== */
 .cal-card{padding:14px 10px 12px;}
@@ -2264,30 +2271,117 @@ function bankCardOf(e){
   return t;
 }
 
-/* ================= 账户余额（可手动改） ================= */
+/* ================= 账户余额 ================= */
+const BANK_NAMES=['工行','建行','农行','中行','交行','招行','邮储','中信','民生','兴业','光大','华夏','广发','平安','浦发','北京','上海'];
+function r2(x){ return Math.round((Number(x)||0)*100)/100; }
+function flowSum(ch){
+  let s=0;
+  (S.finance||[]).forEach(function(e){
+    if((e.ch||'')!==ch) return;
+    s+=(e.type==='in'?1:-1)*(Number(e.amount)||0);
+  });
+  return r2(s);
+}
+function cardsNow(){
+  return (S.acct&&Array.isArray(S.acct.cards))?S.acct.cards:[];
+}
+function matchCardName(n,card){
+  if(!n||!card) return false;
+  if(n===card.name) return true;
+  const b=bankOfCard(n);
+  if(!b||bankOfCard(card.name)!==b) return false;
+  const same=cardsNow().filter(function(c){return c.name===n;});
+  return same.length?same[0]===card:true;
+}
+function cardFlow(card){
+  let s=0;
+  (S.finance||[]).forEach(function(e){
+    if((e.ch||'')!=='bank') return;
+    const n=bankCardOf(e);
+    if(!n||n==='银行卡') return;
+    if(!matchCardName(n,card)) return;
+    s+=(e.type==='in'?1:-1)*(Number(e.amount)||0);
+  });
+  return r2(s);
+}
+function cardCur(c){ return r2((Number(c.base)||0)+cardFlow(c)); }
+function acctCur(key){
+  const a=acctS();
+  if(key==='wechat') return r2((Number(a.wechat)||0)+flowSum('wechat'));
+  if(key==='alipay') return r2((Number(a.alipay)||0)+flowSum('alipay'));
+  const c=a.cards.find(function(x){return x.id===key;});
+  return c?cardCur(c):0;
+}
 function acctS(){
-  if(!S.acct||typeof S.acct!=='object') S.acct={wechat:0,alipay:0,banks:{},lendOut:0,lendIn:0};
+  if(!S.acct||typeof S.acct!=='object') S.acct={wechat:0,alipay:0,cards:[]};
   const a=S.acct;
-  ['wechat','alipay','lendOut','lendIn'].forEach(function(k){ if(typeof a[k]!=='number') a[k]=0; });
-  if(!a.banks||typeof a.banks!=='object') a.banks={};
+  ['wechat','alipay'].forEach(function(k){ if(typeof a[k]!=='number') a[k]=0; });
+  if(!Array.isArray(a.cards)) a.cards=[];
+  // 老数据：banks:{名称:余额} → cards
+  if(a.banks&&typeof a.banks==='object'){
+    Object.keys(a.banks).forEach(function(k){
+      if(!a.cards.some(function(c){return c.name===k;})){
+        a.cards.push({id:'ac_'+uid(),name:k,bal:Number(a.banks[k])||0,set:true});
+      }
+    });
+  }
+  delete a.banks; delete a.lendOut; delete a.lendIn;
+  // 迁移：旧版存的是「当前余额」，新版存「基准」，当前余额=基准+该账户流水净额
+  if(a.v!==2){
+    a.wechat=r2((Number(a.wechat)||0)-flowSum('wechat'));
+    a.alipay=r2((Number(a.alipay)||0)-flowSum('alipay'));
+    a.cards.forEach(function(c){
+      c.base=c.set?r2((Number(c.bal)||0)-cardFlow(c)):0;
+      delete c.bal;
+    });
+    a.v=2;
+  }
+  a.cards.forEach(function(c){
+    if(typeof c.base!=='number') c.base=Number(c.bal)||0;
+    delete c.bal;
+    if(typeof c.set!=='boolean') c.set=!!c.base;
+  });
   return a;
 }
-/* 银行卡清单 = 手动保存过的 + 短信/流水里认出来的 */
-function bankList(){
-  const a=acctS(), out={};
-  Object.keys(a.banks).forEach(function(k){ out[k]=Number(a.banks[k])||0; });
-  S.finance.forEach(function(e){
-    if(chOf(e)!=='bank') return;
-    const k=bankCardOf(e);
-    if(!(k in out)) out[k]=0;
-  });
-  return out;
+
+function bankOfCard(name){
+  const m=String(name||'').match(new RegExp('^('+BANK_NAMES.join('|')+')'));
+  return m?m[1]:'';
 }
+function findCard(name){
+  const a=acctS();
+  const n=String(name||'').trim();
+  if(!n) return null;
+  const exact=a.cards.find(function(c){return c.name===n;});
+  if(exact) return exact;
+  const b=bankOfCard(n);
+  if(b) return a.cards.find(function(c){return bankOfCard(c.name)===b;})||null;
+  return null;
+}
+/* 短信进账：余额由该卡名下的流水自动算出来，这里只负责把卡建出来 */
+function acctApplySms(note,type,amt){
+  const name=bankCardOf({note:note});
+  if(!name||name==='银行卡') return 0;
+  const a=acctS();
+  let card=findCard(name);
+  if(!card){
+    a.cards.push({id:'ac_'+uid(),name:name,base:0,set:false});
+    return 0;
+  }
+  return card.set?1:0;
+}
+window.__acctSms=acctApplySms;
+window.__acctDbg=function(){ return {cards:acctS().cards,wechat:acctCur('wechat'),alipay:acctCur('alipay'),total:acctTotal(),on:S.acctOn}; };
+window.__addFlow=function(ch,type,amt,note){
+  S.finance.push({id:uid(),type:type==='in'?'in':'out',amount:r2(amt),note:note||'测试',date:dkey(new Date()),createdAt:Date.now(),ch:ch});
+  save(); renderMoney(); drawChart();
+  return acctTotal();
+};
 function acctTotal(){
   const a=acctS();
-  let s=(Number(a.wechat)||0)+(Number(a.alipay)||0);
-  Object.keys(a.banks).forEach(function(k){ s+=Number(a.banks[k])||0; });
-  return s;
+  let s=acctCur('wechat')+acctCur('alipay');
+  a.cards.forEach(function(c){ if(c.set) s+=cardCur(c); });
+  return r2(s);
 }
 function heroBalance(){
   return S.acctOn ? acctTotal() : totalBalance();
@@ -2298,79 +2392,168 @@ function numOf(s){
 }
 function money0(v){ return '¥'+(Number(v)||0).toFixed(2); }
 
+let acctEditMode=false;
 function openAcct(){
-  const a=acctS();
-  const banks=bankList();
-  const mkRow=function(tagCls,tagTxt,label,sub,key,val){
-    return `<div class="acct-row">
-      <span class="al"><span class="ch-tag ${tagCls}">${tagTxt}</span>${esc(label)}${sub?`<span class="sub">${sub}</span>`:''}</span>
-      <input class="ai" data-k="${esc(key)}" inputmode="decimal" value="${(Number(val)||0).toFixed(2)}">
-    </div>`;
-  };
-  let rows='';
-  rows+=mkRow('ch-wechat','微信','零钱','',  'wechat', a.wechat);
-  rows+=mkRow('ch-alipay','支付宝','余额','', 'alipay', a.alipay);
-  Object.keys(banks).forEach(function(k){
-    rows+=mkRow('ch-bank','银行卡',k,'','bank:'+k, banks[k]);
+  acctEditMode=false;
+  const sh=$('#sheet');
+  if(sh) sh.style.transition='none';   // 不要底部滑入，改成从余额数字长出来
+  renderAcctSheet();
+  requestAnimationFrame(function(){
+    playAcctGrow();
+    setTimeout(function(){ if(sh) sh.style.transition=''; }, 520);
   });
-  if(!Object.keys(banks).length){
-    rows+=`<div class="acct-hint" style="margin:6px 0 0">还没有认到银行卡。银行短信记进来之后，这里会自动多出一行，按卡分开。</div>`;
+}
+/* 从「当前余额」那个数字的位置长出来 */
+function playAcctGrow(){
+  const sh=$('#sheet'), src=$('#balanceVal')||$('.money-hero');
+  if(!sh||!src||!sh.animate) return;
+  const s=sh.getBoundingClientRect(), t=src.getBoundingClientRect();
+  if(!s.height) return;
+  const dx=(t.left+t.width/2)-(s.left+s.width/2);
+  const dy=(t.top+t.height/2)-(s.top+s.height/2);
+  try{
+    sh.animate([
+      {transform:'translate('+dx+'px,'+dy+'px) scale(.18)', opacity:.2, borderRadius:'26px'},
+      {transform:'translate('+dx*0.18+'px,'+dy*0.18+'px) scale(1.02)', opacity:1, offset:.72},
+      {transform:'translate(0,0) scale(1)', opacity:1}
+    ],{duration:460, easing:'cubic-bezier(.22,.92,.26,1)'});
+  }catch(e){}
+}
+function cardParts(name){
+  const b=bankOfCard(name);
+  if(b) return {tag:b,label:String(name).slice(b.length).trim(),cls:'ch-bank'};
+  return {tag:'自定',label:String(name||''),cls:'ch-manual'};
+}
+function acctRowView(cls,tag,label,val,unset){
+  return `<div class="acct-row"><span class="al"><span class="ch-tag ${cls}">${tag}</span>${esc(label)}</span>
+    <span class="acct-val${unset?' unset':''}">${unset?'未设置':money0(val)}</span></div>`;
+}
+function acctRowEdit(cls,tag,label,key,val,delId){
+  return `<div class="acct-row"><span class="al"><span class="ch-tag ${cls}">${tag}</span>${esc(label)}</span>
+    <input class="ai" data-k="${esc(key)}" inputmode="decimal" value="${(Number(val)||0).toFixed(2)}">
+    ${delId?`<button class="acd" data-act="acctDel" data-id="${esc(delId)}">✕</button>`:''}</div>`;
+}
+function renderAcctSheet(){
+  const a=acctS();
+  let rows='';
+  if(acctEditMode){
+    rows+=acctRowEdit('ch-wechat','微信','零钱','wechat',acctCur('wechat'),'');
+    rows+=acctRowEdit('ch-alipay','支付宝','余额','alipay',acctCur('alipay'),'');
+    a.cards.forEach(function(c){
+      const q=cardParts(c.name);
+      rows+=acctRowEdit(q.cls,q.tag,q.label,'card:'+c.id,cardCur(c),c.id);
+    });
+  }else{
+    rows+=acctRowView('ch-wechat','微信','零钱',acctCur('wechat'),false);
+    rows+=acctRowView('ch-alipay','支付宝','余额',acctCur('alipay'),false);
+    a.cards.forEach(function(c){
+      const q=cardParts(c.name);
+      rows+=acctRowView(q.cls,q.tag,q.label,cardCur(c),!c.set);
+    });
   }
-  rows+=mkRow('ch-manual','借出','别人欠我的','借出去的钱','lendOut', a.lendOut);
-  rows+=mkRow('ch-manual','借入','我欠别人的','借进来的钱','lendIn', a.lendIn);
-
-  openSheet(`<div class="sheet-title"><span>余额明细</span><button class="x" data-act="closeSheet">✕</button></div>
-    <p class="acct-hint">这里记的是各账户实际剩多少（不是用流水加出来的）。每个数都能直接改，点保存就生效。</p>
-    ${rows}
+  const addBlock=acctEditMode?`
     <div class="acct-add">
-      <input class="an" id="acNewBank" placeholder="再加一张卡，如 工行(1234)">
-      <input class="av" id="acNewVal" inputmode="decimal" placeholder="金额">
+      <input class="an" id="acNewName" placeholder="备注是什么账户，如 招行(6688)、现金">
+      <input class="av" id="acNewVal" inputmode="decimal" placeholder="余额">
     </div>
-    <div class="acct-total"><span>合计（含借出、减借入）</span><span class="v" id="acTot">${money0(0)}</span></div>
-    <div class="sheet-actions">
-      <button class="btn-ghost" data-act="closeSheet">取消</button>
-      <button class="btn-solid" data-act="acctSave">保存</button>
-    </div>`);
-
-  setTimeout(function(){
+    <div class="bkq">${BANK_NAMES.map(function(b){return `<button class="bkq-i" data-act="bankPick" data-k="${b}">${b}</button>`;}).join('')}</div>`:'';
+  const actions=acctEditMode
+    ? `<div class="sheet-actions">
+        <button class="btn-ghost" data-act="acctCancel">取消</button>
+        <button class="btn-solid" data-act="acctSave">保存</button>
+      </div>`
+    : `<div class="sheet-actions"><button class="btn-solid" data-act="acctEdit">更改</button></div>`;
+  openSheet(`<div class="sheet-title"><span>余额明细</span><button class="x" data-act="closeSheet">✕</button></div>
+    ${rows}
+    ${addBlock}
+    <div class="acct-total"><span>合计</span><span class="v" id="acTot">${money0(acctSheetTotal())}</span></div>
+    ${actions}`);
+  $('#sheet').classList.add('acct');
+  placeFontTool();
+  if(acctEditMode){
     $$('#sheetBody .acct-row .ai').forEach(function(inp){ inp.addEventListener('input',calcAcctSheet); });
-    $('#acNewBank')&&$('#acNewBank').addEventListener('input',calcAcctSheet);
+    $('#acNewName')&&$('#acNewName').addEventListener('input',calcAcctSheet);
     $('#acNewVal')&&$('#acNewVal').addEventListener('input',calcAcctSheet);
-    calcAcctSheet();
-  },60);
+  }
+}
+function acctSheetTotal(){
+  if(!acctEditMode) return acctTotal();
+  const ins=$$('#sheetBody .acct-row .ai');
+  if(!ins.length) return acctTotal();
+  let s=0;
+  $$('#sheetBody .acct-row .ai').forEach(function(inp){
+    if(inp.closest('.acct-row').classList.contains('gone')) return;
+    s+=numOf(inp.value);
+  });
+  const nn=$('#acNewName'), nv=$('#acNewVal');
+  if(nn&&nv&&nn.value.trim()) s+=numOf(nv.value);
+  return s;
 }
 function calcAcctSheet(){
-  const a={wechat:0,alipay:0,banks:0,lendOut:0,lendIn:0};
-  let banks=0;
-  $$('#sheetBody .acct-row .ai').forEach(function(inp){
-    const k=inp.dataset.k||'', v=numOf(inp.value);
-    if(k==='wechat') a.wechat=v;
-    else if(k==='alipay') a.alipay=v;
-    else if(k==='lendOut') a.lendOut=v;
-    else if(k==='lendIn') a.lendIn=v;
-    else if(k.indexOf('bank:')===0) banks+=v;
-  });
-  const nb=$('#acNewBank'), nv=$('#acNewVal');
-  if(nb&&nv&&nb.value.trim()) banks+=numOf(nv.value);
-  const tot=a.wechat+a.alipay+banks+a.lendOut-a.lendIn;
-  const el=$('#acTot'); if(el) el.textContent=money0(tot);
+  const el=$('#acTot');
+  if(el) el.textContent=money0(acctSheetTotal());
+}
+function startAcctEdit(){
+  acctEditMode=true;
+  renderAcctSheet();
+}
+function cancelAcctEdit(){
+  acctEditMode=false;
+  renderAcctSheet();
+}
+function deleteAcctRow(id){
+  const row=document.querySelector('#sheetBody .acct-row .acd[data-id="'+id+'"]');
+  if(!row) return;
+  const r=row.closest('.acct-row');
+  r.classList.add('gone');
+  const inp=r.querySelector('.ai'); if(inp) inp.disabled=true;
+  calcAcctSheet();
+}
+function pickBankName(b){
+  const el=$('#acNewName');
+  if(!el) return;
+  el.value=b;
+  const v=$('#acNewVal'); if(v) v.focus();
+  calcAcctSheet();
 }
 function saveAcct(){
-  const a={wechat:0,alipay:0,banks:{},lendOut:0,lendIn:0};
-  $$('#sheetBody .acct-row .ai').forEach(function(inp){
-    const k=inp.dataset.k||'', v=numOf(inp.value);
-    if(k==='wechat') a.wechat=v;
-    else if(k==='alipay') a.alipay=v;
-    else if(k==='lendOut') a.lendOut=v;
-    else if(k==='lendIn') a.lendIn=v;
-    else if(k.indexOf('bank:')===0) a.banks[k.slice(5)]=v;
+  const a=acctS();
+  const del=[];
+  $$('#sheetBody .acct-row').forEach(function(r){
+    if(r.classList.contains('gone')){
+      const b=r.querySelector('.acd');
+      if(b) del.push(b.dataset.id);
+    }
   });
-  const nb=$('#acNewBank'), nv=$('#acNewVal');
-  if(nb&&nv&&nb.value.trim()) a.banks[nb.value.trim()]=numOf(nv.value);
+  if(del.length) a.cards=a.cards.filter(function(c){ return del.indexOf(c.id)<0; });
+  $$('#sheetBody .acct-row .ai').forEach(function(inp){
+    if(inp.closest('.acct-row').classList.contains('gone')) return;
+    const k=inp.dataset.k||'', v=numOf(inp.value);
+    if(k==='wechat') a.wechat=r2(v-flowSum('wechat'));
+    else if(k==='alipay') a.alipay=r2(v-flowSum('alipay'));
+    else if(k.indexOf('card:')===0){
+      const c=a.cards.find(function(x){return x.id===k.slice(5);});
+      if(c){ c.set=true; c.base=r2(v-cardFlow(c)); }
+    }
+  });
+  const nn=$('#acNewName'), nv=$('#acNewVal');
+  const name=nn?nn.value.trim():'';
+  if(name){
+    const exist=findCard(name);
+    const nv0=numOf(nv.value);
+    if(exist){ exist.set=true; exist.base=r2(nv0-cardFlow(exist)); }
+    else{
+      const nc={id:'ac_'+uid(),name:name,base:0,set:true};
+      a.cards.push(nc);
+      nc.base=r2(nv0-cardFlow(nc));
+    }
+  }
   S.acct=a; S.acctOn=true;
+  acctEditMode=false;
   save(); closeSheet(); renderMoney();
   toast('余额已更新');
 }
+
 function lastMonths(n){
   const out=[]; const d=new Date(); d.setDate(1);
   for(let i=n-1;i>=0;i--){
@@ -2577,14 +2760,14 @@ function setEntryCh(k){
   $$('#sheetBody .chip').forEach(function(b){ b.classList.toggle('on',b.dataset.k===k); });
 }
 function openAddEntry(){
-  entryTab='out'; entryCh='manual';
+  entryTab='out'; entryCh=S.lastCh||'manual';
   openSheet(`
     <div class="sheet-title"><span>记一笔</span><button class="x" data-act="closeSheet">✕</button></div>
     <div class="seg" style="margin-bottom:14px">
       <button id="segOut" class="on" data-act="entryType" data-k="out">支出</button>
       <button id="segIn" data-act="entryType" data-k="in">收入</button>
     </div>
-    ${chPickRow('manual')}
+    ${chPickRow(entryCh)}
     <input id="enAmount" class="sheet-input" inputmode="decimal" placeholder="金额" style="font-size:22px;font-weight:600;margin-bottom:10px" />
     <input id="enNote" class="sheet-input" placeholder="备注（可选）" style="margin-bottom:10px" />
     <input id="enDate" class="sheet-input" type="date" style="margin-bottom:4px" />
@@ -2611,6 +2794,7 @@ function saveEntry(){
     ch:entryCh,
     createdAt:Date.now()
   });
+  S.lastCh=entryCh;
   save(); autoArchive(); closeSheet(); renderMoney(); drawChart(); toast('已记账');
 }
 
@@ -2926,6 +3110,7 @@ function wipeAll(){
 /* ================= 弹层 ================= */
 function openSheet(html){
   $('#sheetBody').innerHTML=html;
+  $('#sheet').classList.remove('acct');
   $('#sheet').classList.add('on');
   $('#mask').classList.add('on');
   setTimeout(placeFontTool,80);
@@ -3058,6 +3243,7 @@ function visibleTextFields(){
 }
 function placeFontTool(){
   const ft=$('#fontTool');
+  if(document.querySelector('.sheet.on.acct')){ ft.classList.remove('on'); closeFan(); return; }
   const fields=visibleTextFields();
   if(!fields.length){ ft.classList.remove('on'); closeFan(); return; }
   if(!ftTarget||fields.indexOf(ftTarget)<0||document.activeElement===document.body){
@@ -3273,6 +3459,10 @@ document.addEventListener('click',function(e){
     case 'entryCh': setEntryCh(k); break;
     case 'chPick': moneyCh=k; renderMoney(); break;
     case 'openAcct': openAcct(); break;
+    case 'acctEdit': startAcctEdit(); break;
+    case 'acctCancel': cancelAcctEdit(); break;
+    case 'acctDel': deleteAcctRow(el.dataset.id); break;
+    case 'bankPick': pickBankName(k); break;
     case 'acctSave': saveAcct(); break;
     case 'saveEntry': saveEntry(); break;
     case 'saveEditEntry': saveEditEntry(); break;
@@ -3689,7 +3879,7 @@ function nativePull(){
   let arr=[];
   try{ arr=JSON.parse(NATIVE.drain()||'[]'); }catch(e){ return; }
   if(!arr||!arr.length) return;
-  const ids=[]; let added=0;
+  const ids=[]; let added=0, linked=0;
   arr.forEach(function(p){
     const amt=Number(p.amount);
     if(!(amt>0)) return;
@@ -3698,18 +3888,20 @@ function nativePull(){
       return f.date===p.date && Math.abs((f.amount||0)-amt)<0.005 && (f.type||'out')===(p.type||'out') && (f.note||'')===(p.note||'');
     });
     if(dup) return;
+    const note=(p.note||'')||(p.type==='in'?'收入':'支出');
     S.finance.push({
       id:uid(), type:(p.type==='in'?'in':'out'), amount:Math.round(amt*100)/100,
-      note:(p.note||'')||(p.type==='in'?'收入':'支出'),
+      note:note,
       date:p.date||dkey(new Date()), createdAt:p.ts||Date.now(),
       auto:true, src:p.src||'', ch:'bank'
     });
+    linked+=acctApplySms(note,(p.type==='in'?'in':'out'),amt);
     added++;
   });
   if(ids.length) NATIVE.consume(ids.join(','));
   if(added){
     save(); autoArchive(); renderMoney(); drawChart();
-    toast('已自动记 '+added+' 笔');
+    toast('已自动记 '+added+' 笔'+(linked?' · '+linked+' 张卡余额已同步':''));
   }
 }
 window.__nativeOnPay=nativePull;
