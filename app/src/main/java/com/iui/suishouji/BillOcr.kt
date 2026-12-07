@@ -69,6 +69,11 @@ object BillOcr {
                 o.put("entries", entries)
                 o.put("lines", lines.size)
                 o.put("chan", chanOf(lines))
+                // 页面里出现过的余额数值，交给前端再兜一次
+                val bals = JSONArray()
+                val seen = HashSet<Double>()
+                lines.forEach { l -> balanceVals(l.text).forEach { v -> if (seen.add(v)) bals.put(v) } }
+                o.put("bals", bals)
                 cb(o.toString())
             }
             .addOnFailureListener { e ->
@@ -174,6 +179,40 @@ object BillOcr {
     private fun balanceVals(s: String): List<Double> =
         balNum.findAll(s).mapNotNull { it.groupValues[1].replace(",", "").toDoubleOrNull() }.toList()
 
+    /** 「零钱余额 / 余额 / 可用额度」这类列头或列值标签（不含余额宝，那是正常流水） */
+    private val balWords = listOf(
+        "零钱余额", "账户余额", "帐户余额", "可用余额", "当前余额", "历史余额",
+        "结余", "余款", "余额", "佘额", "可用额度", "总额度", "额度"
+    )
+    private fun isBalLabel(t: String): Boolean {
+        val s = norm(t).replace(Regex("""\s+"""), "")
+        if (s.isEmpty() || s.contains("余额宝")) return false
+        if (!balWords.any { s.contains(it) }) return false
+        return !s.contains("+") && !s.contains("¥") && !s.contains("￥")
+    }
+
+    private val pureAmt = Regex("""^[+\-]?\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?$""")
+
+    /** 整块就是一个光秃秃的数字（余额列、金额列都可能长这样） */
+    private fun amountValue(t: String): Double? {
+        val s = norm(t).replace(Regex("""[\s¥￥元]"""), "")
+        if (!pureAmt.matches(s)) return null
+        return s.replace(",", "").removePrefix("+").toDoubleOrNull()
+    }
+
+    /** 两块文字在同一条水平线上 */
+    private fun vNear(a: Ln, b: Ln): Boolean {
+        if (a.h <= 0f || b.h <= 0f) return false
+        val ov = minOf(a.y1, b.y1) - maxOf(a.y0, b.y0)
+        return ov > minOf(a.h, b.h) * 0.35f
+    }
+
+    /** 这一块是余额列的数字：同一条水平线上标着「余额 / 额度」 */
+    private fun isBalValueBlock(l: Ln, labels: List<Ln>): Boolean {
+        if (amountValue(l.text) == null) return false
+        return labels.any { vNear(l, it) }
+    }
+
     private fun cutBalance(s: String): String {
         val m = balRe.find(s) ?: return s.trim()
         return s.substring(0, m.range.first).trim()
@@ -278,6 +317,25 @@ object BillOcr {
         var curD = cal.get(Calendar.DAY_OF_MONTH)
         var curDate = dateStr(cy, cm, curD)
 
+        // 余额列的锚点：凡是写着「余额 / 零钱余额 / 额度」的那几行
+        val labels = lines.filter { isBalLabel(it.text) }
+        val labRowIdx = HashSet<Int>()
+        rows.forEachIndexed { i, row -> if (row.any { isBalLabel(it.text) }) labRowIdx.add(i) }
+
+        // 余额列上的数字，收进一个集合，最后统一兜底
+        val balNums = HashSet<Double>()
+        rows.forEachIndexed { i, row ->
+            if (i !in labRowIdx) return@forEachIndexed
+            row.forEach { l -> amountValue(l.text)?.let { balNums.add(it) } }
+            // 标签单独一行、数字被 OCR 挤到相邻行的情况
+            for (j in intArrayOf(i - 1, i + 1)) {
+                if (j < 0 || j >= rows.size || rows[j].size != 1) continue
+                val l = rows[j][0]
+                val v = amountValue(l.text) ?: continue
+                if (row.any { vNear(l, it) }) balNums.add(v)
+            }
+        }
+
         // 预扫描：每行的日期 & 这一行是不是"纯日期行（不带金额）"
         val texts = rows.map { cutBalance(it.joinToString(" ") { l -> norm(l.text) }) }
         val hits = texts.map { dateHit(it, cy) }
@@ -317,6 +375,8 @@ object BillOcr {
             //    每块先切掉余额列、再抠掉日期时间，手机号和订单号就不会冒充金额。
             var amtTry: Amt? = null
             for (i in row.indices.reversed()) {
+                // 同一条水平线上写着「余额 / 额度」的纯数字块 → 余额列，永不当流水
+                if (isBalValueBlock(row[i], labels)) continue
                 val core = coreText(row[i].text)
                 if (core.isEmpty()) continue
                 val strict = amtStrict.find(core)
@@ -345,6 +405,11 @@ object BillOcr {
             // 最后一道闸：挑中的金额正好等于本行余额/额度，一律当余额行丢掉
             val rowRaw = row.joinToString(" ") { it.text }
             if (balanceVals(rowRaw).any { kotlin.math.abs(it - amt.v) < 0.005 }) return@forEachIndexed
+            // 光秃秃一个数字、又没有半个文字，且这个数值属于余额列 → 丢掉
+            val hasWords = row.any { l ->
+                coreText(l.text).any { c -> c.isLetter() && c != '元' }
+            }
+            if (!hasWords && balNums.any { kotlin.math.abs(it - amt.v) < 0.005 }) return@forEachIndexed
 
             var time = ""
             row.forEach { l ->
