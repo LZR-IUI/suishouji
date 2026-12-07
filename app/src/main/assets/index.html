@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 191 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=191;</script>
+<script>/* PAGE_VER 192 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=192;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -2431,7 +2431,109 @@ body.dark .money-hero .mh-label,
 body.dark .money-hero .mh-note,
 body.dark .money-hero .mh-sub,
 body.dark .entry .etxt .d,
-body.dark .eg-head{color:#c2cdc7;}/* ===================== 外观设置面板 ===================== */
+body.dark .eg-head{color:#c2cdc7;}
+/* ===================================================================== */
+/* —— 18. 顶底改成「雾状柔光」：整屏浅色玻璃铺满，不再有深色过渡 —— */
+/* ===================================================================== */
+
+/* 顶底那层玻璃不再压暗，改成微微提亮；观感上跟中间是一整块，只多一层雾 */
+body.glass:not(.dark) .gband{
+  -webkit-backdrop-filter:blur(16px) saturate(1.22) brightness(1.05);
+  backdrop-filter:blur(16px) saturate(1.22) brightness(1.05);
+}
+body.glass:not(.dark) .gband-t{
+  top:0;height:calc(196px + var(--safe-t));
+  background-image:linear-gradient(180deg,
+    rgba(255,255,255,.70) 0%,
+    rgba(255,255,255,.62) 12%,
+    rgba(255,255,255,.50) 26%,
+    rgba(255,255,255,.36) 40%,
+    rgba(255,255,255,.24) 55%,
+    rgba(255,255,255,.13) 70%,
+    rgba(255,255,255,.05) 85%,
+    rgba(255,255,255,0) 100%);
+  -webkit-mask-image:linear-gradient(180deg, rgba(0,0,0,1) 0%, rgba(0,0,0,.74) 44%, rgba(0,0,0,.34) 70%, rgba(0,0,0,.1) 88%, rgba(0,0,0,0) 100%);
+  mask-image:linear-gradient(180deg, rgba(0,0,0,1) 0%, rgba(0,0,0,.74) 44%, rgba(0,0,0,.34) 70%, rgba(0,0,0,.1) 88%, rgba(0,0,0,0) 100%);
+}
+body.glass:not(.dark) .gband-b{
+  bottom:0;height:calc(196px + var(--safe-b));
+  background-image:linear-gradient(0deg,
+    rgba(255,255,255,.70) 0%,
+    rgba(255,255,255,.62) 12%,
+    rgba(255,255,255,.50) 26%,
+    rgba(255,255,255,.36) 40%,
+    rgba(255,255,255,.24) 55%,
+    rgba(255,255,255,.13) 70%,
+    rgba(255,255,255,.05) 85%,
+    rgba(255,255,255,0) 100%);
+  -webkit-mask-image:linear-gradient(0deg, rgba(0,0,0,1) 0%, rgba(0,0,0,.74) 44%, rgba(0,0,0,.34) 70%, rgba(0,0,0,.1) 88%, rgba(0,0,0,0) 100%);
+  mask-image:linear-gradient(0deg, rgba(0,0,0,1) 0%, rgba(0,0,0,.74) 44%, rgba(0,0,0,.34) 70%, rgba(0,0,0,.1) 88%, rgba(0,0,0,0) 100%);
+}
+
+/* 底变浅了，顶底栏的字就得翻回深色，否则白字压白雾看不见 */
+body.glass:not(.dark) .tb-title h1{color:var(--ink);}
+body.glass:not(.dark) .tb-title{color:var(--ink);}
+body.glass:not(.dark) .tb-title .sub{color:var(--ink2);}
+body.glass:not(.dark) .tb-btn{
+  color:var(--ink);
+  background-color:rgba(255,255,255,.52);
+  border-color:rgba(255,255,255,.74);
+}
+body.glass:not(.dark) .tb-btn:active{background-color:rgba(255,255,255,.72);}
+body.glass:not(.dark) .tb-btn svg,
+body.glass:not(.dark) .tb-btn .caret{stroke:var(--ink);fill:none;}
+body.glass:not(.dark) .tb-btn.solid{
+  background-color:rgba(255,255,255,.66);
+  border-color:rgba(255,255,255,.84);
+  color:var(--ink);
+}
+body.glass:not(.dark) .sub-btn.pickable{
+  color:var(--ink2);
+  background-color:rgba(255,255,255,.56);
+  border-color:rgba(255,255,255,.76);
+}
+body.glass:not(.dark) .tab{color:#6d7669;}
+body.glass:not(.dark) .tab.on{color:var(--ink);}
+/* ===================================================================== */
+/* —— 19. 整屏一片均匀浅雾：去掉上白/中黄/下白的三段色差 —— */
+/* ===================================================================== */
+
+/* 雾层从「左上大团光 + 右下补光 + 四团彩色雾」改成一片均匀的白雾，
+   上下只留极小的一点亮度差，整块屏幕才是同一块玻璃 */
+body.glass:not(.dark) .fog::before{
+  background:linear-gradient(180deg,
+    rgba(255,255,255,.50) 0%,
+    rgba(255,255,255,.45) 30%,
+    rgba(255,255,255,.44) 58%,
+    rgba(255,255,255,.46) 80%,
+    rgba(255,255,255,.49) 100%);
+  animation:none;
+}
+/* 彩色雾球压到只做底纹，不再让画面中间偏米、偏紫 */
+body.glass:not(.dark) .fog i{opacity:.30;}
+body.glass:not(.dark) .fog::after{opacity:.10;}
+
+/* 顶底柔光再收一档：只比中间亮一点点，肉眼看不出分带 */
+body.glass:not(.dark) .gband-t{
+  background-image:linear-gradient(180deg,
+    rgba(255,255,255,.34) 0%,
+    rgba(255,255,255,.29) 14%,
+    rgba(255,255,255,.22) 30%,
+    rgba(255,255,255,.15) 46%,
+    rgba(255,255,255,.09) 62%,
+    rgba(255,255,255,.04) 78%,
+    rgba(255,255,255,0) 100%);
+}
+body.glass:not(.dark) .gband-b{
+  background-image:linear-gradient(0deg,
+    rgba(255,255,255,.34) 0%,
+    rgba(255,255,255,.29) 14%,
+    rgba(255,255,255,.22) 30%,
+    rgba(255,255,255,.15) 46%,
+    rgba(255,255,255,.09) 62%,
+    rgba(255,255,255,.04) 78%,
+    rgba(255,255,255,0) 100%);
+}/* ===================== 外观设置面板 ===================== */
 .lk-l{font-size:12px;color:var(--sub);letter-spacing:.6px;margin:16px 2px 8px;}
 .lk-seg{display:flex;gap:8px;}
 .lk-seg button{
