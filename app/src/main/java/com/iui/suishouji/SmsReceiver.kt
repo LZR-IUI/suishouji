@@ -33,7 +33,7 @@ class SmsReceiver : BroadcastReceiver() {
             if (BankSmsParser.hasMoney(body)) {
                 PayDiag.seen(c, "SMS:$sender", body, false, "有金额但没判成银行短信")
             } else {
-                PayDiag.silent(c)
+                PayDiag.noise(c, "SMS:$sender", body)
             }
             return
         }
@@ -43,7 +43,7 @@ class SmsReceiver : BroadcastReceiver() {
             PayDiag.seen(c, "SMS:$sender", body, false, "银行短信没认出金额或方向")
             return
         }
-        if (PayQueue.hasFingerprint(c, item.fingerprint)) {
+        if (PayQueue.hasFingerprint(c, item.fingerprint) || PayQueue.similarExists(c, item)) {
             PayDiag.seen(c, "SMS:$sender", body, false, "重复短信，已跳过")
             return
         }
