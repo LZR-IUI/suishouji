@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 198 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=198;</script>
+<script>/* PAGE_VER 199 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=199;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -662,6 +662,10 @@ body.glassdark .mh-eye,body.dark .mh-eye{color:rgba(255,255,255,.66);}
 .acct-row .ai{width:106px;text-align:right;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;
   border:none;border-bottom:1px solid rgba(0,0,0,.12);background:transparent;color:var(--ink);padding:4px 0;outline:none;}
 .acct-row .ai:focus{border-bottom-color:var(--accent);}
+/* 账户备注（微信/支付宝固定，其余可改） */
+.acct-row .an2{flex:1;min-width:0;font:inherit;font-size:13.5px;color:var(--ink2);
+  padding:2px 0;border:0;border-bottom:1px dashed rgba(0,0,0,.14);background:transparent;outline:none;}
+.acct-row .an2:focus{border-bottom-color:var(--accent);}
 .acct-val{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink);}
 .acct-val.unset{font-size:12px;font-weight:400;color:var(--sub);}
 .acd{width:22px;height:22px;flex:none;border-radius:50%;border:none;background:rgba(0,0,0,.05);
@@ -944,6 +948,20 @@ body .ji-ball{-webkit-text-stroke:0;}
 .ep-tip .ep-th{display:block;font-size:12px;color:rgba(43,58,50,.55);}
 .ep-pick.open .ep-tip{opacity:1;}
 .entry{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}
+
+/* ===== 截图识别前先选来源：微信 / 支付宝 ===== */
+.bill-src{display:flex;flex-direction:column;gap:10px;margin-bottom:6px;}
+.bsrc{display:flex;align-items:center;gap:12px;width:100%;text-align:left;
+  padding:13px 15px;border-radius:16px;border:1px solid var(--glass-line,rgba(0,0,0,.08));
+  background:rgba(255,255,255,.66);box-shadow:inset 0 1px 0 rgba(255,255,255,.6);}
+.bsrc:active{transform:scale(.985);}
+.bs-ic{flex:none;width:34px;height:34px;border-radius:11px;display:grid;place-items:center;
+  color:#fff;font-size:14px;font-weight:700;letter-spacing:0;}
+.bs-ic.bs-wechat{background:#07c160;}
+.bs-ic.bs-alipay{background:#1677ff;}
+.bs-t{display:flex;flex-direction:column;gap:1px;min-width:0;}
+.bs-n{font-size:14.5px;font-weight:600;color:var(--ink2);}
+.bs-s{font-size:11.5px;color:var(--sub);}
 
 /* ===== 子页面 ===== */
 .page{
@@ -3911,10 +3929,30 @@ window.__diagPay=diagPay;
 
 /* ================= 账单截图识别 ================= */
 let billList=null;
+let billChan='';          // 这张截图属于谁：wechat / alipay
 
-function pickBill(){
+/* 点圆加号先问一句：这张截图是微信还是支付宝的账单 */
+function pickBillSource(){
   const nat=window.AndroidNative;
-  if(!nat||!nat.ocrBill){ toast('网页版识别不了，装 App 才有这个功能'); return; }
+  if(!nat||(!nat.ocrBill&&!nat.ocrBillChan)){ toast('网页版识别不了，装 App 才有这个功能'); return; }
+  openSheet(`<div class="sheet-title"><span>识别哪家的账单</span><button class="x" data-act="closeSheet">✕</button></div>
+    <p class="bk-desc" style="margin-bottom:12px">先选来源，再挑截图。认出来的流水按来源分别进微信、支付宝，余额跟着变。</p>
+    <div class="bill-src">
+      <button class="bsrc" data-act="billSrc" data-ch="wechat">
+        <span class="bs-ic bs-wechat">微</span>
+        <span class="bs-t"><span class="bs-n">微信</span><span class="bs-s">零钱明细 / 账单</span></span>
+      </button>
+      <button class="bsrc" data-act="billSrc" data-ch="alipay">
+        <span class="bs-ic bs-alipay">支</span>
+        <span class="bs-t"><span class="bs-n">支付宝</span><span class="bs-s">余额 / 花呗 / 账单</span></span>
+      </button>
+    </div>
+    <div class="sheet-actions"><button class="btn-ghost" data-act="closeSheet" style="flex:1">取消</button></div>`);
+}
+function pickBill(ch){
+  const nat=window.AndroidNative;
+  if(!nat||(!nat.ocrBill&&!nat.ocrBillChan)){ toast('网页版识别不了，装 App 才有这个功能'); return; }
+  billChan=ch||'';
   const inp=$('#billFile'); if(!inp) return;
   inp.value='';
   inp.click();
@@ -3946,8 +3984,10 @@ function readBillImage(f){
       try{ data=cv.toDataURL('image/jpeg',0.86); }catch(err){}
       URL.revokeObjectURL(url);
       if(!data){ const st=$('#billChkSt'); if(st) st.textContent='图片处理失败'; return; }
-      try{ window.AndroidNative.ocrBill(data); }
-      catch(err){ const st=$('#billChkSt'); if(st) st.textContent='识别失败，再试一次'; }
+      const nat=window.AndroidNative;
+      if(nat.ocrBillChan) nat.ocrBillChan(data, billChan||'');
+      else if(nat.ocrBill) nat.ocrBill(data);
+      else { const st=$('#billChkSt'); if(st) st.textContent='识别失败，再试一次'; }
     }catch(err){
       URL.revokeObjectURL(url);
       const st=$('#billChkSt'); if(st) st.textContent='图片处理失败';
@@ -3982,8 +4022,21 @@ window.__onOcr=function(jsonStr){
     }
     return !hit;
   });
-  const chan=r.chan||'';
-  entries.forEach(function(x){ x.ch=chan; });
+  /* 来源：手选的优先。选了微信就把明显是支付宝的条目丢掉，反之一样 */
+  let chan=billChan||r.chan||'';
+  if(billChan&&entries.length){
+    const tagOf=function(txt){
+      if(/支付宝|余额宝|花呗|借呗|芝麻信用/.test(txt)) return 'alipay';
+      if(/微信|零钱|红包|财付通/.test(txt)) return 'wechat';
+      return '';
+    };
+    entries=entries.filter(function(x){
+      const t=((x.src||'')+' '+(x.raw||'')+' '+(x.note||''));
+      const tag=tagOf(t);
+      return !tag||tag===billChan;
+    });
+  }
+  entries.forEach(function(x){ if(chan) x.ch=chan; });
   /* 第三道闸：原图里出现过的余额数值 + 这一笔没有商户名（只有默认的「支出/收入」）→ 就是余额列，丢掉 */
   const bals=(r.bals||[]).map(Number).filter(function(v){ return isFinite(v); });
   const isBareNote=function(n){
@@ -4107,7 +4160,8 @@ function billConfirm(){
     S.finance.push({
       id:uid(), type:(x.type==='in'?'in':'out'), amount:Math.round(Number(x.amount)*100)/100,
       note:(x.note||'').trim()||(x.type==='in'?'收入':'支出'),
-      date:x.date, createdAt:Date.now(), auto:true, src:'截图识别'+(x.time?' '+x.time:''),
+      date:x.date, createdAt:Date.now(), auto:true,
+      src:'截图识别'+(x.ch==='wechat'?'·微信':(x.ch==='alipay'?'·支付宝':''))+(x.time?' '+x.time:''),
       ch:(x.ch||'manual')
     });
   });
@@ -4333,6 +4387,16 @@ function acctRowEdit(cls,tag,label,key,val,delId){
     <input class="ai" data-k="${esc(key)}" inputmode="decimal" value="${(Number(val)||0).toFixed(2)}">
     ${delId?`<button class="acd" data-act="acctDel" data-id="${esc(delId)}">✕</button>`:''}</div>`;
 }
+/* 卡/自定账户在「更改」里：名字也能改（备注），金额照旧 */
+function acctCardEdit(c,val){
+  const q=cardParts(c.name);
+  return `<div class="acct-row"><span class="al"><span class="ch-tag ${q.cls}">${q.tag}</span>
+      <input class="an2" data-id="${esc(c.id)}" value="${esc(c.name)}" placeholder="账户备注，如 招行(6688)、现金"></span>
+    <input class="ai" data-k="card:${esc(c.id)}" inputmode="decimal" value="${(Number(val)||0).toFixed(2)}">
+    <button class="acd" data-act="acctDel" data-id="${esc(c.id)}">✕</button></div>`;
+}
+/* 往来款快捷账户：借出（别人欠我）/ 借入（我欠别人）/ 报销（待报） */
+const EXTRA_ACCTS=['借出','借入','报销'];
 function renderAcctSheet(){
   const a=acctS();
   let rows='';
@@ -4340,8 +4404,7 @@ function renderAcctSheet(){
     rows+=acctBrandEdit('wechat',acctCur('wechat'));
     rows+=acctBrandEdit('alipay',acctCur('alipay'));
     a.cards.forEach(function(c){
-      const q=cardParts(c.name);
-      rows+=acctRowEdit(q.cls,q.tag,q.label,'card:'+c.id,cardCur(c),c.id);
+      rows+=acctCardEdit(c,cardCur(c));
     });
   }else{
     rows+=acctBrandRow('wechat',acctCur('wechat'),false);
@@ -4356,7 +4419,8 @@ function renderAcctSheet(){
       <input class="an" id="acNewName" placeholder="备注是什么账户，如 招行(6688)、现金">
       <input class="av" id="acNewVal" inputmode="decimal" placeholder="余额">
     </div>
-    <div class="bkq">${BANK_NAMES.map(function(b){return `<button class="bkq-i" data-act="bankPick" data-k="${b}">${b}</button>`;}).join('')}</div>`:'';
+    <div class="bkq">${BANK_NAMES.map(function(b){return `<button class="bkq-i" data-act="bankPick" data-k="${b}">${b}</button>`;}).join('')}</div>
+    <div class="bkq" style="margin-top:2px">${EXTRA_ACCTS.map(function(b){return `<button class="bkq-i" data-act="acctExtra" data-k="${b}">${b}</button>`;}).join('')}</div>`:'';
   const actions=acctEditMode
     ? `<div class="sheet-actions">
         <button class="btn-ghost" data-act="acctCancel">取消</button>
@@ -4415,6 +4479,14 @@ function pickBankName(b){
   const v=$('#acNewVal'); if(v) v.focus();
   calcAcctSheet();
 }
+/* 借出 / 借入 / 报销：当往来账户一键填名，接着填金额 */
+function pickExtraName(k){
+  const el=$('#acNewName');
+  if(!el) return;
+  el.value=k;
+  const v=$('#acNewVal'); if(v) v.focus();
+  calcAcctSheet();
+}
 function saveAcct(){
   const a=acctS();
   const del=[];
@@ -4434,6 +4506,13 @@ function saveAcct(){
       const c=a.cards.find(function(x){return x.id===k.slice(5);});
       if(c){ c.set=true; c.base=r2(v-cardFlow(c)); }
     }
+  });
+  /* 卡/自定账户改过的备注写回去 */
+  $$('#sheetBody .acct-row .an2').forEach(function(inp){
+    if(inp.closest('.acct-row').classList.contains('gone')) return;
+    const id=inp.dataset.id||'', nm=inp.value.trim();
+    const c=a.cards.find(function(x){return x.id===id;});
+    if(c&&nm) c.name=nm;
   });
   const nn=$('#acNewName'), nv=$('#acNewVal');
   const name=nn?nn.value.trim():'';
@@ -5072,6 +5151,7 @@ function calJumpGo(){
     const card=cell.closest('.cal-card');
     if(card) card.scrollIntoView({block:'start',behavior:'smooth'});
   }
+  if(inp) inp.blur();                 // 跳完收键盘，别让它和「字」球一起糊在页面上
   if(navigator.vibrate){ try{ navigator.vibrate(10); }catch(e){} }
 }
 function calJumpOpen(){
@@ -6413,6 +6493,9 @@ function visibleTextFields(){
 }
 function placeFontTool(){
   const ft=$('#fontTool');
+  // 光标在数字/日期这类非文本输入框里（如日历「跳到某天」、金额），「字」球不要冒出来
+  const ae=document.activeElement;
+  if(ae&&ae.tagName==='INPUT'&&!isTextField(ae)){ ft.classList.remove('on'); closeFan(); return; }
   if(document.querySelector('.sheet.on.acct')){ ft.classList.remove('on'); closeFan(); return; }
   // 出差统计的设置弹窗里不需要字体工具，会压住「办公」按钮
   if(document.querySelector('.sheet.on .trip-type')){ ft.classList.remove('on'); closeFan(); return; }
@@ -6661,6 +6744,7 @@ document.addEventListener('click',function(e){
     case 'acctCancel': cancelAcctEdit(); break;
     case 'acctDel': deleteAcctRow(el.dataset.id); break;
     case 'bankPick': pickBankName(k); break;
+    case 'acctExtra': pickExtraName(k); break;
     case 'acctSave': saveAcct(); break;
     case 'saveEntry': saveEntry(); break;
     case 'saveEditEntry': saveEditEntry(); break;
@@ -6726,7 +6810,8 @@ document.addEventListener('click',function(e){
       syncSms(7,false);
       setTimeout(function(){ try{ diagPay(); }catch(e){} },900);
     } break;
-    case 'pickBill': pickBill(); break;
+    case 'pickBill': pickBillSource(); break;
+    case 'billSrc': closeSheet(); pickBill(el.dataset.ch); break;
     case 'billToggle': billToggle(Number(el.dataset.i)); break;
     case 'billAmt': break;   // 点金额只是聚焦输入框，不切换勾选
     case 'toggleBal': toggleBal(); break;
@@ -6954,7 +7039,7 @@ let billFabTimer=null, billFabLongAt=0;
   });
   bf.addEventListener('click',function(){
     if(Date.now()-billFabLongAt<800) return;
-    pickBill();
+    pickBillSource();
   });
   bf.addEventListener('contextmenu',function(e){ e.preventDefault(); });
 })();
@@ -6984,11 +7069,9 @@ function openEntryPick(row,id,x,y){
   const pick=$('#epPick'); if(!pick) return;
   const r=row.getBoundingClientRect();
   const cy0=r.top+r.height/2;
-  const cy=Math.min(innerHeight-120,Math.max(120,cy0));
-  let ax=r.right-30;
-  if(ax+96>innerWidth) ax=innerWidth-104;
-  if(ax<110) ax=110;
-  const spots=[{dx:0,dy:-62},{dx:0,dy:62}];
+  const cy=Math.min(innerHeight-150,Math.max(150,cy0));
+  const ax=innerWidth/2;                       // 两个球都落在中线
+  const spots=[{dx:0,dy:-104},{dx:0,dy:104}];   // 上下拉开，手指不会一划就误选
   ['edit','del'].forEach((k,i)=>{
     const el=pick.querySelector('.ep-b'+(i+1));
     el.dataset.ep=k;
