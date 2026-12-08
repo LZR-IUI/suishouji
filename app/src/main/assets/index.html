@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 197 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=197;</script>
+<script>/* PAGE_VER 198 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=198;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -3862,8 +3862,9 @@ function diagPay(){
     body='银行短信是主通道，没有这个权限，大部分银行短信都收不到。点下面「给短信权限」，弹窗里选允许。';
   } else if((dg.posted||0)===0){
     tone='ok';
+    const nSeen=(Array.isArray(dg.nlog)?dg.nlog.length:0), nSkip=(Array.isArray(dg.noise)?dg.noise.length:0);
     title='② 权限正常，还没收到银行短信';
-    body='短信通道已经通了，只是还没来银行短信。随便用银行卡付一笔，或让朋友转 0.01 元，一分钟内就能看到记录。';
+    body=(nSeen+nSkip)>0 ? ('短信和通知两个通道都在工作，最近看进来 '+(nSeen+nSkip)+' 条消息，但都不像银行收支，所以一条没记。往下翻流水，能对上是哪一条。') : '短信通道已经通了，只是还没来银行短信。随便用银行卡付一笔，或让朋友转 0.01 元，一分钟内就能看到记录。';
   } else if(dg.lastOk){
     tone='ok';
     title='③ 正常工作，最近一条已记上';
@@ -3887,21 +3888,26 @@ function diagPay(){
     </div>
     ${row('短信权限（主通道）', sms?'已允许':'未允许')}
     ${row('通知使用权（备用通道）', note?'已开启':'未开启')}
+    ${row('通知服务连接', dg.connected?dg.connected:'没连上，重启一次 App')}
     ${row('银行短信识别', `${dg.parsed||0} 笔已记 / ${dg.dup||0} 重复 / ${dg.failed||0} 未识别`)}
     ${row('跳过的不相关短信', (dg.other||0)+' 条')}
     ${row('最近一条', last)}
     ${dg.lastRaw?`<div style="font-size:11.5px;color:var(--sub);line-height:1.6;padding:8px 2px;word-break:break-all">原文：${esc(dg.lastRaw)}</div>`:''}
+    ${Array.isArray(dg.nlog)&&dg.nlog.length?`<div style="padding:9px 2px 2px"><div style="font-size:11.5px;color:var(--sub);margin-bottom:4px">最近认到的通知（新的在下）</div>${dg.nlog.map(x=>`<div style="font-size:11px;line-height:1.55;color:var(--ink2);word-break:break-all">${x.t} ${x.ok?'✓ ':'· '}${esc(x.pkg)}｜${esc(x.why)}<br><span style="color:var(--sub)">${esc(x.raw)}</span></div>`).join('')}</div>`:''}
+    ${Array.isArray(dg.noise)&&dg.noise.length?`<div style="padding:7px 2px 2px"><div style="font-size:11.5px;color:var(--sub);margin-bottom:4px">最近跳过的消息（新的在下）</div>${dg.noise.map(x=>`<div style="font-size:11px;line-height:1.55;color:var(--sub);word-break:break-all">${esc(x.pkg)}｜${esc(x.raw)}</div>`).join('')}</div>`:''}
     ${row('待同步队列', (d.queue||0)+' 条')}
     ${row('解析器自检', `${okCnt}/${st.length||3} 通过`)}
     ${row('上次扫收件箱', lastSmsSync?new Date(lastSmsSync).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}):'还没扫')}
     <div class="sheet-actions" style="display:flex;gap:8px;flex-wrap:wrap">
       ${sms?'':'<button class="btn-solid" data-act="diagSms">给短信权限</button>'}
-      <button class="btn-solid" data-act="diagSmsSync" style="flex:1">补扫最近 7 天短信</button>
+      <button class="btn-solid" data-act="diagSmsSync" style="flex:1.3;white-space:nowrap;font-size:12.5px">补扫最近 7 天短信</button>
       ${note?'':'<button class="btn-solid" data-act="diagNotify" style="flex:1">开通知备用</button>'}
       <button class="btn-ghost" data-act="diagReset" style="flex:1">清空统计</button>
       <button class="btn-ghost" data-act="closeSheet" style="flex:1">关闭</button>
     </div>`);
 }
+
+window.__diagPay=diagPay;
 
 /* ================= 账单截图识别 ================= */
 let billList=null;
