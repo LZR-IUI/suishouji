@@ -23,6 +23,7 @@ object SmsInbox {
         var scanned = 0
         var matched = 0
         var failed = 0
+        val skipped = ArrayList<String>()
         val now = System.currentTimeMillis()
         val since = now - days.toLong() * 24 * 3600 * 1000
         val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA)
@@ -46,14 +47,14 @@ object SmsInbox {
                     val body = if (iBody >= 0) c.getString(iBody) ?: "" else ""
                     val ts = if (iDate >= 0) c.getLong(iDate) else now
                     if (body.isBlank()) continue
-                    if (!BankSmsParser.looksLikeBank(body, addr)) continue
+                    if (!BankSmsParser.looksLikeBank(body, addr)) { skipped.add(addr.take(24) + "｜" + body.take(46)); continue }
                     matched++
                     val item = BankSmsParser.parse(addr, body, ts)
                     if (item == null) {
                         failed++
                         continue
                     }
-                    if (PayQueue.hasFingerprint(ctx, item.fingerprint)) continue
+                    if (PayQueue.hasFingerprint(ctx, item.fingerprint) || PayQueue.similarExists(ctx, item)) continue
                     // 同一天同金额同方向的，已经在账里的也不再重复写
                     PayQueue.add(ctx, item)
                     added.add("${item.date}|${item.amount}|${item.note}")
@@ -68,6 +69,7 @@ object SmsInbox {
         out.put("matched", matched)
         out.put("failed", failed)
         out.put("added", added.size)
+        out.put("skipped", JSONArray(skipped.take(8)))
         out.put("titles", JSONArray(added))
         out.put("today", fmt.format(Date(now)))
         return out.toString()
