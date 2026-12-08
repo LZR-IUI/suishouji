@@ -1,6 +1,7 @@
 package com.iui.suishouji
 
 import android.content.Context
+import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -32,6 +33,40 @@ object PayDiag {
             .putInt("other", sp.getInt("other", 0) + 1)
             .putLong("lastAny", System.currentTimeMillis())
             .apply()
+    }
+
+    /** 没认出银行短信的通知：记个数，再留最近几条原文，面板上能看出到底收到了什么 */
+    fun noise(c: Context, pkg: String, raw: String) {
+        val sp = p(c)
+        sp.edit()
+            .putInt("other", sp.getInt("other", 0) + 1)
+            .putLong("lastAny", System.currentTimeMillis())
+            .apply()
+        val arr = JSONArray(sp.getString("noise", "[]") ?: "[]")
+        arr.put(JSONObject().apply {
+            put("pkg", pkg)
+            put("raw", raw.take(52))
+        })
+        val keep = JSONArray()
+        for (i in maxOf(0, arr.length() - 4) until arr.length()) keep.put(arr.getJSONObject(i))
+        sp.edit().putString("noise", keep.toString()).apply()
+    }
+
+    /** 认出来了（或认出但没记上）：既进统计，也进「最近通知」流水 */
+    fun note(c: Context, pkg: String, raw: String, ok: Boolean, reason: String) {
+        seen(c, pkg, raw, ok, reason)
+        val sp = p(c)
+        val arr = JSONArray(sp.getString("nlog", "[]") ?: "[]")
+        arr.put(JSONObject().apply {
+            put("t", SimpleDateFormat("HH:mm", Locale.CHINA).format(Date()))
+            put("pkg", pkg)
+            put("raw", raw.take(60))
+            put("ok", ok)
+            put("why", reason)
+        })
+        val keep = JSONArray()
+        for (i in maxOf(0, arr.length() - 5) until arr.length()) keep.put(arr.getJSONObject(i))
+        sp.edit().putString("nlog", keep.toString()).apply()
     }
 
     fun hasAmountHint(raw: String): Boolean = amountHint.containsMatchIn(raw)
@@ -80,6 +115,8 @@ object PayDiag {
             put("dup", sp.getInt("dup", 0))
             put("failed", sp.getInt("failed", 0))
             put("other", sp.getInt("other", 0))
+            put("nlog", JSONArray(sp.getString("nlog", "[]") ?: "[]"))
+            put("noise", JSONArray(sp.getString("noise", "[]") ?: "[]"))
         }.toString()
     }
 }
