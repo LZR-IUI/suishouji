@@ -424,7 +424,6 @@ object BillOcr {
     }
 
     private fun buildEntries(lines: List<Ln>): JSONArray {
-        val out = JSONArray()
         val rows = toRows(lines)
         val cal = Calendar.getInstance()
         var cy = cal.get(Calendar.YEAR)
