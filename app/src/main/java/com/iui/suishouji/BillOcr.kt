@@ -538,10 +538,17 @@ object BillOcr {
             if (abs(abs(d) - got) < 0.005) {
                 if (d > 0 && cards[k].type == "out") cards[k].type = "in"
                 if (d < 0 && cards[k].type == "in") cards[k].type = "out"
-            } else if (abs(d) < got && abs(d) <= 1_000_000.0) {
-                // 明摆着对不上、余额差比读到的数还小：读到的那个数多半是余额列，改用差额
-                cards[k].amount = abs(d)
-                cards[k].type = if (d > 0) "in" else "out"
+            } else {
+                // ① 读到的数比余额差大：多半把右侧余额（1.08 / 3600.99）当成了这笔金额
+                // ② 读到的数是余额差的 10 的整数倍（0.99 被认成 99，小数点丢了）
+                val ratio = if (abs(d) > 0.0) got / abs(d) else 0.0
+                val lg = if (ratio > 0.0) Math.log10(ratio) else -1.0
+                val round10 = Math.round(lg)
+                val powMiss = lg > 0.6 && abs(lg - round10) < 0.06 && round10 in 1L..4L
+                if (powMiss || (abs(d) < got && abs(d) <= 1_000_000.0)) {
+                    cards[k].amount = abs(d)
+                    cards[k].type = if (d > 0) "in" else "out"
+                }
             }
         }
         val out = JSONArray()
