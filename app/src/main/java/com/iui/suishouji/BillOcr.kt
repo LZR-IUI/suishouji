@@ -40,7 +40,8 @@ object BillOcr {
     private val inWords = listOf("收款", "收入", "转入", "退款", "红包", "转账给你", "入账", "工资", "利息")
     private val outWords = listOf("支出", "付款", "消费", "转出", "还款", "缴费", "提现", "转账给")
 
-    fun recognize(ctx: Context, dataUrl: String, cb: (String) -> Unit) {
+    /** brand 是用户在页面上手选的来源（wechat / alipay），选了就以它为准，自动判断只做兜底 */
+    fun recognize(ctx: Context, dataUrl: String, brand: String? = null, cb: (String) -> Unit) {
         val bmp = decode(dataUrl)
         if (bmp == null) {
             cb(errJson("图片读不出来，换一张试试"))
@@ -68,7 +69,7 @@ object BillOcr {
                 o.put("count", entries.length())
                 o.put("entries", entries)
                 o.put("lines", lines.size)
-                o.put("chan", chanOf(lines))
+                o.put("chan", if (!brand.isNullOrEmpty()) brand else chanOf(lines))
                 // 页面里出现过的余额数值，交给前端再兜一次
                 val bals = JSONArray()
                 val seen = HashSet<Double>()
@@ -331,6 +332,12 @@ object BillOcr {
      */
     private class RowSplit(val left: List<Ln>, val right: List<Ln>, val all: List<Ln>)
 
+    /** 一笔流水：两行一组里「头行 = 摘要 + 金额」「尾行 = 日期时间 + 余额」 */
+    private class Card(
+        val date: String, val time: String, val note: String,
+        var type: String, var amount: Double, val bal: Double?
+    )
+
     private val timeAny = Regex("""(\d{1,2})[:：](\d{2})""")
 
     private fun splitRow(row: List<Ln>): RowSplit {
@@ -404,6 +411,18 @@ object BillOcr {
         return tailAmount(core)
     }
 
+    /** 卡片尾行右侧的「零钱余额 / 账户余额 / 可用额度」数值；取不到返回 null */
+    private fun rowBalance(s: RowSplit): Double? {
+        val labels = s.all.filter { isBalLabel(it.text) }
+        // ① 标签和数字粘在同一块：「零钱余额 1.08」
+        labels.forEach { l -> balanceVals(l.text).lastOrNull()?.let { return it } }
+        // ② 标签、数字分成两块：取和标签同一水平线、最靠右的那个纯数字
+        val cand = s.all.filter { x ->
+            !isBalLabel(x.text) && amountValue(x.text) != null && isBalValueBlock(x, labels)
+        }
+        return cand.maxByOrNull { it.x1 }?.let { amountValue(it.text) }
+    }
+
     private fun buildEntries(lines: List<Ln>): JSONArray {
         val out = JSONArray()
         val rows = toRows(lines)
@@ -421,6 +440,7 @@ object BillOcr {
             else s.left.isEmpty() && isDateOnlyText(cutBalance(norm(s.all.joinToString(" ") { it.text })))
         }
 
+        val cards = ArrayList<Card>()
         var i = 0
         while (i < rows.size) {
             val lt = cutBalance(leftText[i]).trim()
@@ -498,16 +518,44 @@ object BillOcr {
                 else -> "out"
             }
 
-            out.put(
-                JSONObject().apply {
-                    put("date", useDate)
-                    put("time", time)
-                    put("note", note.ifBlank { if (type == "in") "转入" else "支出" })
-                    put("amount", Math.round(amt.v * 100) / 100.0)
-                    put("type", type)
-                }
+            val bal = if (usedNext) rowBalance(splits[i + 1]) else null
+            cards.add(
+                Card(
+                    useDate, time,
+                    note.ifBlank { if (type == "in") "转入" else "支出" },
+                    type, Math.round(amt.v * 100) / 100.0, bal
+                )
             )
             i += if (usedNext) 2 else 1
+        }
+        // 用「余额」对账：明细是从新到旧排的，第 i 笔之后的余额 - 下一笔之后的余额 = 这一笔的变动额。
+        // OCR 偶尔会把右侧余额数字当成本笔金额（金额就错成 1.08 这种），对不上就以余额差为准。
+        for (k in 0 until cards.size - 1) {
+            val b1 = cards[k].bal ?: continue
+            val b2 = cards[k + 1].bal ?: continue
+            val d = Math.round((b1 - b2) * 100) / 100.0
+            if (d == 0.0) continue
+            val got = cards[k].amount
+            if (abs(abs(d) - got) < 0.005) {
+                if (d > 0 && cards[k].type == "out") cards[k].type = "in"
+                if (d < 0 && cards[k].type == "in") cards[k].type = "out"
+            } else if (abs(d) < got && abs(d) <= 1_000_000.0) {
+                // 明摆着对不上、余额差比读到的数还小：读到的那个数多半是余额列，改用差额
+                cards[k].amount = abs(d)
+                cards[k].type = if (d > 0) "in" else "out"
+            }
+        }
+        val out = JSONArray()
+        cards.forEach { c ->
+            out.put(
+                JSONObject().apply {
+                    put("date", c.date)
+                    put("time", c.time)
+                    put("note", c.note)
+                    put("amount", c.amount)
+                    put("type", c.type)
+                }
+            )
         }
         return sortEntries(out)
     }
