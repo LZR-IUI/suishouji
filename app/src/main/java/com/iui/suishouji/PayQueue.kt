@@ -81,6 +81,15 @@ object PayQueue {
         return fset.contains(fp)
     }
 
+    /**
+     * 同一笔钱常被报两次：短信广播一次、通知栏又一次，两者的原文不同、
+     * 指纹自然也不同。所以再按「同天 + 同方向 + 同金额 + 5 分钟内」兜一层。
+     */
+    fun similarExists(c: Context, item: PayItem): Boolean {
+        val win = 5L * 60 * 1000
+        return all(c).any { it.type == item.type && it.date == item.date && Math.abs(it.amount - item.amount) < 0.005 && Math.abs(it.ts - item.ts) <= win }
+    }
+
     fun all(c: Context): List<PayItem> {
         val arr = JSONArray(prefs(c).getString(KEY_LIST, "[]"))
         val out = ArrayList<PayItem>(arr.length())
