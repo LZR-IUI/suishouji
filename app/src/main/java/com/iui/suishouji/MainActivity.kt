@@ -439,12 +439,20 @@ class MainActivity : Activity() {
         /** 识别账单截图：结果异步回给页面 window.__onOcr */
         @JavascriptInterface
         fun ocrBill(dataUrl: String) {
-            BillOcr.recognize(this@MainActivity, dataUrl) { json ->
-                runOnUiThread {
-                    try {
-                        web.evaluateJavascript("window.__onOcr&&window.__onOcr(${org.json.JSONObject.quote(json)})", null)
-                    } catch (e: Exception) {
-                    }
+            BillOcr.recognize(this@MainActivity, dataUrl) { json -> pushOcr(json) }
+        }
+
+        /** 同上，但带用户手选的来源（wechat / alipay），按这两个来源分别识别 */
+        @JavascriptInterface
+        fun ocrBillChan(dataUrl: String, chan: String) {
+            BillOcr.recognize(this@MainActivity, dataUrl, chan) { json -> pushOcr(json) }
+        }
+
+        private fun pushOcr(json: String) {
+            runOnUiThread {
+                try {
+                    web.evaluateJavascript("window.__onOcr&&window.__onOcr(${org.json.JSONObject.quote(json)})", null)
+                } catch (e: Exception) {
                 }
             }
         }
