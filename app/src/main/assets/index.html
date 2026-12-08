@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 210 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=210;</script>
+<script>/* PAGE_VER 211 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=211;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -251,7 +251,7 @@ main{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;p
 .todo.done .check{background:var(--accent);border-color:var(--accent);}
 .todo.done .check svg{opacity:1;}
 .todo.done .txt{color:#b3aea3;text-decoration:line-through;}
-.todo .del{color:#c9c3b6;font-size:16px;padding:0 2px;line-height:1;}
+.todo .del{color:#c9c3b6;font-size:16px;padding:0 5px;line-height:1;}
 .todo .mistake{
   flex:none;font-size:11px;letter-spacing:.3px;color:#8d8578;
   padding:3px 9px;border-radius:11px;margin-top:1px;
@@ -459,6 +459,15 @@ body.dark .sr-t b,body.dark .sr-s b{color:#e2a473;}
   background:rgba(255,255,255,.5);border:1px solid rgba(255,255,255,.72);}
 .nt-b.on{background:rgba(47,106,81,.9);color:#fff;border-color:transparent;}
 .nt-b:active{transform:scale(.94);}
+.nt-sz{display:flex;align-items:center;gap:2px;padding:2px;border-radius:10px;flex:none;
+  background:rgba(255,255,255,.42);border:1px solid rgba(255,255,255,.72);}
+.nt-sz-b{width:24px;height:23px;border-radius:8px;font-size:11px;font-weight:700;color:var(--ink2);
+  display:grid;place-items:center;letter-spacing:.2px;}
+.nt-sz-b.on{background:rgba(47,106,81,.9);color:#fff;}
+.nt-sz-b:active{transform:scale(.92);}
+body.glassdark .nt-sz,body.dark .nt-sz{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.22);}
+body.glassdark .nt-sz-b,body.dark .nt-sz-b{color:#e7efe9;}
+body.glassdark .nt-sz-b.on,body.dark .nt-sz-b.on{background:rgba(255,255,255,.28);color:#f6fbf8;}
 .nt-sep{width:1px;height:18px;background:rgba(0,0,0,.09);margin:0 2px;}
 .nt-c{width:22px;height:22px;border-radius:50%;border:1px solid rgba(255,255,255,.85);
   box-shadow:0 2px 6px -3px rgba(0,0,0,.45);}
@@ -3089,7 +3098,11 @@ body.glass:not(.dark) .gband-b{
         <button class="nt-b" data-act="rtCmd" data-c="bold">B</button>
         <button class="nt-b" data-act="rtCmd" data-c="italic" style="font-style:italic">I</button>
         <button class="nt-b" data-act="rtCmd" data-c="underline" style="text-decoration:underline">U</button>
-        <button class="nt-b" data-act="rtBig">大</button>
+        <span class="nt-sz" id="ntSize">
+          <button class="nt-sz-b" data-act="rtSize" data-k="s">小</button>
+          <button class="nt-sz-b on" data-act="rtSize" data-k="m">中</button>
+          <button class="nt-sz-b" data-act="rtSize" data-k="l">大</button>
+        </span>
         <span class="nt-sep"></span>
         <button class="nt-c" data-act="rtColor" data-v="#1e2a24" style="background:#1e2a24" aria-label="黑色"></button>
         <button class="nt-c" data-act="rtColor" data-v="#2f6a51" style="background:#2f6a51" aria-label="绿色"></button>
@@ -4152,6 +4165,7 @@ function todoRow(t,mode){
       </span>
       <span class="txt"${ts?` style="${ts}"`:''}>${esc(t.text)}${mk}</span>
       <button class="mistake ${t.mistake?'on':''}" data-act="markMistake" data-id="${t.id}">${t.mistake?'撤销':'手误'}</button>
+      <button class="del" data-act="delDoneAsk" data-id="${t.id}" aria-label="删除">×</button>
     </div>`;
   }
   if(mode==='today'){
@@ -4413,6 +4427,7 @@ function openNoteEditor(id){
   $('#noteBody').innerHTML=noteHtmlOf(n);
   $('#noteDelBtn').style.display=id?'grid':'none';
   $$('.nt-b').forEach(b=>b.classList.remove('on'));
+  rtSizeMark('m');
   noteSel=null;
   openPage('page-note');
   if(!id) setTimeout(()=>$('#noteTitle').focus(),320);
@@ -4450,7 +4465,7 @@ let noteSel=null;
   body.addEventListener('touchend',keep,{passive:true});
   body.addEventListener('mouseup',keep);
   const tools=document.querySelector('#page-note .nt-tools');
-  if(tools) tools.addEventListener('pointerdown',function(e){ if(e.target.closest('.nt-b,.nt-c')) e.preventDefault(); });
+  if(tools) tools.addEventListener('pointerdown',function(e){ if(e.target.closest('.nt-b,.nt-c,.nt-sz-b')) e.preventDefault(); });
 })();
 function rtRestore(){
   const body=$('#noteBody');
@@ -4470,18 +4485,28 @@ function rtColor(v){
   rtRestore();
   try{ document.execCommand('styleWithCSS',false,true); document.execCommand('foreColor',false,v); }catch(e){}
 }
-function rtBig(){
+const NT_SIZE={'s':'13px','m':'15px','l':'20px'};
+function rtSizeMark(k){
+  $$('#ntSize .nt-sz-b').forEach(function(b){ b.classList.toggle('on', b.dataset.k===k); });
+}
+function rtSize(k){
+  const px=NT_SIZE[k]; if(!px) return;
   rtRestore();
-  try{
-    document.execCommand('styleWithCSS',false,true);
-    document.execCommand('fontSize',false,'5');
-    // fontSize 出来的是旧式字号/关键字，统一折算成 19px
-    const body=$('#noteBody');
-    body.querySelectorAll('font[size]').forEach(function(f){ f.removeAttribute('size'); f.style.fontSize='19px'; });
-    body.querySelectorAll('span').forEach(function(s){
-      if(s.style.fontSize==='x-large'||s.style.fontSize==='large') s.style.fontSize='19px';
-    });
-  }catch(e){}
+  try{ document.execCommand('styleWithCSS',false,false); }catch(e){}
+  // DOM 只认旧式字号，先统一塞成 size=7，再折算成整数像素，档位才稳定
+  try{ document.execCommand('fontSize',false,'7'); }catch(e){}
+  const body=$('#noteBody');
+  body.querySelectorAll('font[size]').forEach(function(f){
+    const sp=document.createElement('span');
+    sp.style.fontSize=px;
+    while(f.firstChild) sp.appendChild(f.firstChild);
+    f.replaceWith(sp);
+  });
+  body.querySelectorAll('span').forEach(function(s){
+    if(s.style.fontSize==='x-large'||s.style.fontSize==='large'||s.style.fontSize==='xx-large')
+      s.style.fontSize=px;
+  });
+  rtSizeMark(k);
 }
 
 /* ---- 文件夹长按：重命名 / 调整顺序 / 删除（删除要二次确认） ---- */
@@ -4632,6 +4657,23 @@ function doDeleteNote(){
   const id=window.__noteDel;
   if(id) S.notes=S.notes.filter(x=>x.id!==id);
   save(); editingNote=null; closeSheet(); closePage('page-note'); renderNotes(); toast('已删除');
+}
+/** 已办里的条目可以删，但删之前必须再问一次 */
+function askDeleteTodo(id){
+  const t=S.todos.find(x=>x.id===id); if(!t) return;
+  window.__todoDel=id;
+  openSheet(`<div class="sheet-title"><span>删除这条已办</span><button class="x" data-act="closeSheet">✕</button></div>
+    <div class="sheet-note">「${esc(t.text)}」会从已办里彻底删掉，删完找不回来。</div>
+    <div class="sheet-actions">
+      <button class="btn-ghost" data-act="closeSheet" style="flex:1">取消</button>
+      <button class="btn-solid" data-act="delDoneYes" style="flex:1;background:#a8433c">确认删除</button>
+    </div>`);
+}
+function doDeleteTodo(){
+  const id=window.__todoDel;
+  if(id) S.todos=S.todos.filter(x=>x.id!==id);
+  window.__todoDel=null;
+  save(); closeSheet(); renderDonePage(); renderTodo(); toast('已删除');
 }
 
 /* ---- 笔记卡片长按：换文件夹 / 删除 ---- */
@@ -7666,7 +7708,10 @@ document.addEventListener('click',function(e){
     case 'folderDel': askDeleteFolder(window.__fMenu); break;
     case 'folderDelYes': doDeleteFolder(window.__fDel); break;
     case 'rtCmd': rtCmd(el.dataset.c, el); break;
-    case 'rtBig': rtBig(); break;
+    case 'rtBig': rtSizeMark('m'); break;
+    case 'rtSize': rtSize(el.dataset.k); break;
+    case 'delDoneAsk': askDeleteTodo(el.dataset.id); break;
+    case 'delDoneYes': doDeleteTodo(); break;
     case 'rtColor': rtColor(el.dataset.v); break;
     case 'padClose': padClosePad(); break;
   case 'padSaveMemo': padSaveMemo(); break;
