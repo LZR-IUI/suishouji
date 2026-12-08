@@ -9,33 +9,31 @@ import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
 import org.json.JSONArray
 import org.json.JSONObject
-import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
-import java.util.Locale
-import kotlin.math.abs
 
 /**
  * 识别「账单 / 收支明细」截图，还原成一笔一笔的流水。
  * 全离线：ML Kit 中文识别 + 本地版式还原，图片不出手机。
+ *
+ * 版式规矩（微信零钱明细 / 支付宝余额变动明细 通用）：
+ *   ① 先按卡片之间那条浅灰横向分隔线把整页切成一块块，一块＝一笔流水；
+ *   ② 每块里左边的摘要、日期时间按文字正常识别；
+ *   ③ 右侧金额的方向不看正负号，直接看颜色：
+ *        暖色（微信的黄、支付宝的橙）＝收入；
+ *        黑色加粗（深色像素）      ＝支出；
+ *   ④ 余额列整列切掉，永远不当流水。
  */
 object BillOcr {
 
     private data class Ln(val text: String, val x0: Float, val y0: Float, val x1: Float, val y1: Float) {
         val h: Float get() = y1 - y0
+        val cy: Float get() = (y0 + y1) / 2f
     }
 
     private val amtStrict = Regex("""^([+\-])?\s*[¥￥]?\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?$""")
     /** 行尾金额：名称很长被 OCR 粘成一整块时，金额在块的末尾 */
     private val amtTail = Regex("""([+\-])?\s*(?:[¥￥]\s*)?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?\s*(?:元)?\s*$""")
-    private val amtLoose = Regex("""([+\-])\s*[¥￥]\s*(\d[\d,]*(?:\.\d{1,2})?)""")
-    private val timeRe = Regex("""^(\d{1,2})[:：](\d{2})$""")
-
-    /** 汇总行开头词。"余额"不能放这儿：余额宝收益是正常流水，余额列由 cutBalance 单独切掉 */
-    private val skipWords = listOf(
-        "合计", "总计", "小计", "本月", "上月", "筛选", "更多", "加载",
-        "没有更多", "查看全部", "收支分析", "统计", "全部账单", "查看账单"
-    )
+    private val timeAny = Regex("""(\d{1,2})[:：](\d{2})""")
 
     private val inWords = listOf("收款", "收入", "转入", "退款", "红包", "转账给你", "入账", "工资", "利息")
     private val outWords = listOf("支出", "付款", "消费", "转出", "还款", "缴费", "提现", "转账给")
@@ -63,7 +61,7 @@ object BillOcr {
                         }
                     }
                 }
-                val entries = buildEntries(lines)
+                val entries = buildEntries(lines, scaled)
                 val o = JSONObject()
                 o.put("ok", true)
                 o.put("count", entries.length())
@@ -120,48 +118,165 @@ object BillOcr {
         return Bitmap.createScaledBitmap(src, (w * k).toInt(), (h * k).toInt(), true)
     }
 
-    /** 把散字按纵坐标聚成行 */
-    private fun toRows(lines: List<Ln>): List<List<Ln>> {
-        if (lines.isEmpty()) return emptyList()
-        val sorted = lines.sortedBy { it.y0 }
-        val avgH = sorted.map { it.h }.filter { it > 0 }.let { if (it.isEmpty()) 24f else it.average().toFloat() }
-        val gap = maxOf(10f, avgH * 0.62f)
-
-        val rows = ArrayList<MutableList<Ln>>()
-        var curY = -1f
-        var cur: MutableList<Ln>? = null
-        sorted.forEach { l ->
-            if (cur == null || abs(l.y0 - curY) > gap) {
-                cur = ArrayList()
-                rows.add(cur!!)
-                curY = l.y0
-            }
-            cur!!.add(l)
-        }
-        return rows.map { it.sortedBy { l -> l.x0 } }
-    }
-
-    private data class DHit(val y: Int, val m: Int, val d: Int) // d==0 表示只有年月，没有日
-
-    private data class Amt(val v: Double, val sign: String, val idx: Int, val prefix: String)
-
-    private fun pad2(v: Int) = if (v < 10) "0$v" else "$v"
-
     private fun dateStr(y: Int, m: Int, d: Int) = "%04d-%02d-%02d".format(y, m, d)
 
-    /* ---------- 版式模板 ----------
-     * 微信「零钱明细」：
-     *   分组头 2026年12月
-     *   卡片第一行：图标 + 摘要（微信红包-发给A-EREMA） + 金额（右，-0.01 / +0.10）
-     *   卡片第二行：12月6日 22:55 + 零钱余额 1.08
-     * 支付宝「余额变动明细」：
-     *   分组头 12月
-     *   卡片第一行：图标 + 摘要（美团-美团订单-…） + 金额（右，+0.01 / -0.99）
-     *   卡片第二行：2026-12-06 22:41:56 + 余额 97.09元
-     * 两家都是"摘要行带金额、下一行带余额"，所以规矩只有两条：
-     *   ① 余额/额度这一列整段切掉，永远不当流水；
-     *   ② 先把日期时间抠掉，再在剩下的文字里找带 + / - 或 ¥ 的金额。
+    /* ---------------- 一、按横线切块 ---------------- */
+
+    /** 一行是不是「夹在两片白底中间的浅灰细线」——卡片之间的那条分隔线 */
+    private fun isDividerRow(bmp: Bitmap, y: Int, w: Int): Boolean {
+        var gray = 0
+        var other = 0
+        var n = 0
+        var x = 0
+        while (x < w) {
+            val c = bmp.getPixel(x, y)
+            val r = (c shr 16) and 0xFF
+            val g = (c shr 8) and 0xFF
+            val b = c and 0xFF
+            val avg = (r + g + b) / 3
+            val d = maxOf(r, maxOf(g, b)) - minOf(r, minOf(g, b))
+            when {
+                avg in 205..247 && d <= 16 -> gray++
+                avg >= 250 && d <= 10 -> { }
+                else -> other++
+            }
+            n++
+            x += 6
+        }
+        if (n == 0) return false
+        return gray >= maxOf(8, (n * 0.36).toInt()) && other <= (n * 0.10).toInt()
+    }
+
+    /** 这一行是不是大片白（用来确认分隔线上下都是白底，避开顶部灰底导航条） */
+    private fun isWhiteRow(bmp: Bitmap, y: Int, w: Int): Boolean {
+        var white = 0
+        var n = 0
+        var x = 0
+        while (x < w) {
+            val c = bmp.getPixel(x, y)
+            val r = (c shr 16) and 0xFF
+            val g = (c shr 8) and 0xFF
+            val b = c and 0xFF
+            if ((r + g + b) / 3 >= 248) white++
+            n++
+            x += 20
+        }
+        return n > 0 && white >= n * 0.8
+    }
+
+    /** 找出整页所有横向分隔线的 y（以缩放后的图为准，和 OCR 坐标同一套） */
+    private fun findDividers(bmp: Bitmap): List<Float> {
+        val w = bmp.width
+        val h = bmp.height
+        val res = ArrayList<Float>()
+        var y = 2
+        while (y < h - 2) {
+            if (isDividerRow(bmp, y, w) &&
+                isWhiteRow(bmp, maxOf(0, y - 3), w) &&
+                isWhiteRow(bmp, minOf(h - 1, y + 3), w)
+            ) {
+                res.add(y.toFloat())
+                y += 5
+            } else {
+                y += 1
+            }
+        }
+        return res
+    }
+
+    /** 整页出现最多的那个亮度——就是页面/卡片的底色（浅色模式接近 255，深色模式很暗） */
+    private fun pageBg(bmp: Bitmap): Int {
+        val hist = IntArray(256)
+        var y = 0
+        var x = 0
+        while (y < bmp.height) {
+            x = 0
+            while (x < bmp.width) {
+                val c = bmp.getPixel(x, y)
+                val r = (c shr 16) and 0xFF
+                val g = (c shr 8) and 0xFF
+                val b = c and 0xFF
+                hist[(r + g + b) / 3]++
+                x += 24
+            }
+            y += 12
+        }
+        var best = 0
+        for (i in 1..255) if (hist[i] > hist[best]) best = i
+        return best
+    }
+
+    /** 兜底：分隔线在深色主题下不再是「灰线夹白底」，改成「整行颜色均匀、又和底色明显不同」 */
+    private fun findDividersGeneric(bmp: Bitmap): List<Float> {
+        val w = bmp.width
+        val h = bmp.height
+        val bg = pageBg(bmp)
+        val res = ArrayList<Float>()
+        var y = 2
+        while (y < h - 2) {
+            var minL = 255
+            var maxL = 0
+            var x = 0
+            while (x < w) {
+                val c = bmp.getPixel(x, y)
+                val r = (c shr 16) and 0xFF
+                val g = (c shr 8) and 0xFF
+                val b = c and 0xFF
+                val l = (r + g + b) / 3
+                if (l < minL) minL = l
+                if (l > maxL) maxL = l
+                x += 8
+            }
+            val mid = (minL + maxL) / 2
+            if (maxL - minL <= 8 && kotlin.math.abs(mid - bg) >= 6) {
+                res.add(y.toFloat())
+                y += 4
+            } else {
+                y += 1
+            }
+        }
+        return res
+    }
+
+    /* ---------------- 二、颜色判方向 ---------------- */
+    /**
+     * 一小块文字里暖色像素多还是黑色像素多。
+     * 只看右侧（x > 55% 宽），避免把左边黑色摘要算进来。
+     * 返回 "in"（暖色＝收入）/ "out"（黑色加粗＝支出）/ null（认不出，交给符号）
      */
+    private fun colorKind(bmp: Bitmap, box: Ln): String? {
+        val w = bmp.width
+        val h = bmp.height
+        // 只取「最右边那截」：金额宽约 4~5 倍行高。这样即使摘要和金额被 OCR 粘成一块，
+        // 采到的也只有数字本身，不会被左边一大片黑字压成「支出」。
+        val right = maxOf(w * 0.55f, box.x1 - box.h * 5.5f)
+        val x0 = maxOf(box.x0, right).toInt().coerceIn(0, w - 1)
+        val x1 = box.x1.toInt().coerceIn(0, w - 1)
+        val y0 = box.y0.toInt().coerceIn(0, h - 1)
+        val y1 = box.y1.toInt().coerceIn(0, h - 1)
+        if (x1 <= x0 || y1 <= y0) return null
+        var warm = 0
+        var dark = 0
+        var y = y0
+        while (y <= y1) {
+            var x = x0
+            while (x <= x1) {
+                val c = bmp.getPixel(x, y)
+                val r = (c shr 16) and 0xFF
+                val g = (c shr 8) and 0xFF
+                val b = c and 0xFF
+                if (r >= 150 && r - b >= 70 && g in 70..215) warm++
+                else if (r <= 120 && g <= 120 && b <= 120) dark++
+                x += 2
+            }
+            y += 2
+        }
+        if (warm >= 8 && warm * 2 >= dark) return "in"
+        if (dark >= 10 && warm <= 2) return "out"
+        return null
+    }
+
+    /* ---------------- 三、文字清洗 ---------------- */
 
     /** 减号经常被 OCR 成各种符号，先统一 */
     private fun norm(s: String): String {
@@ -182,53 +297,17 @@ object BillOcr {
         return sb.toString()
     }
 
-    /** 「128,50」这种把小数点认成逗号的，按「逗号 + 1~2 位且后面不是数字」改成小数点；千分位不受影响 */
+    /** 「128,50」这种把小数点认成逗号的，按「逗号 + 1~2 位且后面不是数字」改成小数点 */
     private val commaDot = Regex("""(\d),(\d{1,2})(?![\d])""")
     private fun fixDot(s: String): String = commaDot.replace(s, "$1.$2")
 
-    /** 余额 / 可用额度 那一列，连同标签和数字一起切掉。
-        OCR 常把「余 额」拆开、或把「余」认成「佘」，所以允许字间空格并兼容常见误识。 */
+    /** 余额 / 可用额度 那一列，连同标签和数字一起切掉 */
     private val balRe = Regex("""(?:零\s*钱\s*余\s*额|账\s*户\s*余\s*额|帐\s*户\s*余\s*额|可\s*用\s*余\s*额|当\s*前\s*余\s*额|历\s*史\s*余\s*额|结\s*余|余\s*款|[余佘]\s*额|可\s*用\s*额\s*度|总\s*额\s*度|额\s*度)\s*[:：]?\s*[¥￥]?\s*[\d]""")
 
-    /** 行里出现的余额数值：用来把「余额数字」从候选金额里剔掉 */
     private val balNum = Regex("""(?:零钱余额|账户余额|帐户余额|可用余额|当前余额|历史余额|结余|余款|余\s*额)\s*[:：]?\s*[¥￥]?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)""")
 
     private fun balanceVals(s: String): List<Double> =
         balNum.findAll(s).mapNotNull { it.groupValues[1].replace(",", "").toDoubleOrNull() }.toList()
-
-    /** 「零钱余额 / 余额 / 可用额度」这类列头或列值标签（不含余额宝，那是正常流水） */
-    private val balWords = listOf(
-        "零钱余额", "账户余额", "帐户余额", "可用余额", "当前余额", "历史余额",
-        "结余", "余款", "余额", "佘额", "可用额度", "总额度", "额度"
-    )
-    private fun isBalLabel(t: String): Boolean {
-        val s = norm(t).replace(Regex("""\s+"""), "")
-        if (s.isEmpty() || s.contains("余额宝")) return false
-        if (!balWords.any { s.contains(it) }) return false
-        return !s.contains("+") && !s.contains("¥") && !s.contains("￥")
-    }
-
-    private val pureAmt = Regex("""^[+\-]?\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?$""")
-
-    /** 整块就是一个光秃秃的数字（余额列、金额列都可能长这样） */
-    private fun amountValue(t: String): Double? {
-        val s = fixDot(norm(t)).replace(Regex("""[\s¥￥元]"""), "")
-        if (!pureAmt.matches(s)) return null
-        return s.replace(",", "").removePrefix("+").toDoubleOrNull()
-    }
-
-    /** 两块文字在同一条水平线上 */
-    private fun vNear(a: Ln, b: Ln): Boolean {
-        if (a.h <= 0f || b.h <= 0f) return false
-        val ov = minOf(a.y1, b.y1) - maxOf(a.y0, b.y0)
-        return ov > minOf(a.h, b.h) * 0.35f
-    }
-
-    /** 这一块是余额列的数字：同一条水平线上标着「余额 / 额度」 */
-    private fun isBalValueBlock(l: Ln, labels: List<Ln>): Boolean {
-        if (amountValue(l.text) == null) return false
-        return labels.any { vNear(l, it) }
-    }
 
     private fun cutBalance(s: String): String {
         val m = balRe.find(s) ?: return s.trim()
@@ -250,16 +329,18 @@ object BillOcr {
     /** 摘要行：切掉余额、去掉日期时间后的干净文本 */
     private fun coreText(s: String): String = stripWhen(cutBalance(fixDot(norm(s))))
 
+    private data class DHit(val y: Int, val m: Int, val d: Int) // d==0 表示只有年月，没有日
+
     /** 从一行里认出日期：完整日期 / 年月头 / 只带"日"的 */
     private fun dateHit(s: String, fallbackYear: Int): DHit? {
         if (s.contains("今天")) {
-            val c = java.util.Calendar.getInstance()
-            return DHit(c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH) + 1, c.get(java.util.Calendar.DAY_OF_MONTH))
+            val c = Calendar.getInstance()
+            return DHit(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))
         }
         if (s.contains("昨天")) {
-            val c = java.util.Calendar.getInstance()
-            c.add(java.util.Calendar.DAY_OF_YEAR, -1)
-            return DHit(c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH) + 1, c.get(java.util.Calendar.DAY_OF_MONTH))
+            val c = Calendar.getInstance()
+            c.add(Calendar.DAY_OF_YEAR, -1)
+            return DHit(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))
         }
         Regex("""(\d{4})[年\-/\.](\d{1,2})[月\-/\.](\d{1,2})""").find(s)?.let { m ->
             val y = m.groupValues[1].toIntOrNull() ?: return@let
@@ -272,11 +353,10 @@ object BillOcr {
             val d = m.groupValues[2].toIntOrNull() ?: return@let
             if (mo in 1..12 && d in 1..31) {
                 var y = fallbackYear
-                if (mo > java.util.Calendar.getInstance().get(java.util.Calendar.MONTH) + 3) y -= 1
+                if (mo > Calendar.getInstance().get(Calendar.MONTH) + 3) y -= 1
                 return DHit(y, mo, d)
             }
         }
-        // 微信/支付宝的月份分组头：2026年12月 或 单写 12月
         Regex("""(\d{4})\s*[年\-/]\s*(\d{1,2})\s*月?""").find(s)?.let { m ->
             val y = m.groupValues[1].toIntOrNull() ?: return@let
             val mo = m.groupValues[2].toIntOrNull() ?: return@let
@@ -286,13 +366,16 @@ object BillOcr {
             val mo = m.groupValues[1].toIntOrNull() ?: return@let
             if (mo in 1..12) return DHit(fallbackYear, mo, 0)
         }
-        // 行里只写了"5日"（前面的月份在分组头里）
         Regex("""^(\d{1,2})\s*日$""").find(s.trim())?.let { m ->
             val d = m.groupValues[1].toIntOrNull() ?: return@let
             if (d in 1..31) return DHit(fallbackYear, 0, d)
         }
         return null
     }
+
+    /* ---------------- 四、块内取金额 ---------------- */
+
+    private data class Amt(val v: Double, val sign: String, val idx: Int, val prefix: String)
 
     /** 从一块文字里取行尾金额；不是金额则返回 null */
     private fun tailAmount(t: String): Amt? {
@@ -308,249 +391,140 @@ object BillOcr {
         if (v <= 0.0 || v > 10_000_000.0) return null
         val prefix = t.substring(0, m.range.first).trim()
         if (prefix.isBlank() && sign.isBlank() && dec.isBlank()) return null
-        // 块尾跟着的是"余额 / 可用额度"这种数字，不是这笔的钱（OCR 可能在字间多插空格）
+        // 块尾跟着的是"余额 / 可用额度"这种数字，不是这笔的钱
         val pf = prefix.replace(Regex("""\s+"""), "")
         if (pf.contains("余额") || pf.contains("额度") || pf.contains("积分") || pf.contains("结余")) return null
-        // 这个数字和本行写明的余额一模一样，也是余额列
         if (balanceVals(t).any { kotlin.math.abs(it - v) < 0.005 }) return null
         return Amt(v, sign, -1, prefix)
     }
 
-    /** 这一行里有没有真正的金额（余额行会被 cutBalance 切空，所以不会误判） */
-    private fun rowHasMoney(t: String): Boolean {
-        val c = coreText(t)
-        if (c.isEmpty()) return false
-        val st = amtStrict.find(c)
-        if (st != null && st.range.first == 0 && st.range.last == c.length - 1) return true
-        return tailAmount(c) != null
-    }
+    private class Hit(val v: Double, val sign: String, val box: Ln?, val prefix: String)
 
-    /* ---------- 版式：两行一组 ----------
-     * 第一行（卡片头）：左边是类型/摘要，右边是金额  → 这笔流水
-     * 第二行（卡片尾）：左边是日期时间，右边是余额   → 只取左边日期时间，右边整段丢掉
-     * 所以金额只从第一行的右侧取，第二行右侧的余额永远不会被当成流水。
-     */
-    private class RowSplit(val left: List<Ln>, val right: List<Ln>, val all: List<Ln>)
-
-    /** 一笔流水：两行一组里「头行 = 摘要 + 金额」「尾行 = 日期时间 + 余额」 */
-    private class Card(
-        val date: String, val time: String, val note: String,
-        var type: String, var amount: Double, val bal: Double?
-    )
-
-    private val timeAny = Regex("""(\d{1,2})[:：](\d{2})""")
-
-    private fun splitRow(row: List<Ln>): RowSplit {
-        if (row.isEmpty()) return RowSplit(emptyList(), emptyList(), emptyList())
-        val x0 = row.minOf { it.x0 }
-        val x1 = row.maxOf { it.x1 }
-        val cut = x0 + (x1 - x0) * 0.60f
-        var right = row.filter { (it.x0 + it.x1) / 2f > cut }
-        var left = row.filter { (it.x0 + it.x1) / 2f <= cut }
-        // 金额列靠左、或者整行只有两块挤在左侧时 right 会是空的，把最右那块划进金额列
-        if (right.isEmpty() && row.size > 1) {
-            val mr = row.maxByOrNull { it.x1 }!!
-            right = listOf(mr)
-            left = row.filter { it !== mr }
-        }
-        return RowSplit(left, right, row)
-    }
-
-    /** 左边只剩日期/时间（「12月1日 12:16」「15:59」「2026-12-01」），说明这一行是卡片的第二行 */
-    private val dateOnlyRes = listOf(
-        Regex("""\d{4}[年\-/.]\d{1,2}[月\-/.]\d{1,2}日?"""),
-        Regex("""\d{1,2}\s*月\s*\d{1,2}\s*日""" ),
-        Regex("""\d{4}\s*年\s*\d{1,2}\s*月""" ),
-        Regex("""\d{1,2}\s*月""" ),
-        Regex("""(\d{1,2})[:：](\d{2})(?:[:：]\d{2})?"""),
-        Regex("""(今天|昨天|前天)""" )
-    )
-    private fun isDateOnlyText(t: String): Boolean {
-        var s = norm(t).replace(Regex("""\s+"""), "")
-        if (s.isEmpty()) return false
-        var hit = false
-        dateOnlyRes.forEach { r ->
-            if (r.containsMatchIn(s)) { hit = true; s = r.replace(s, "") }
-        }
-        if (!hit) return false
-        s = s.replace(Regex("""(星期|周)[一二三四五六日天]?"""), "").replace(Regex("""[|·:]"""), "")
-        return s.isEmpty()
-    }
-
-    /** 只从这一行的金额列取钱：余额标签右边的数字一律不看 */
-    private fun rowAmount(s: RowSplit): Amt? {
-        val balLabel = s.right.filter { isBalLabel(it.text) }.minByOrNull { it.x0 }
-        val limit = if (balLabel != null) balLabel.x0 + 3f else Float.MAX_VALUE
-        val balLabels = s.all.filter { isBalLabel(it.text) }
-        for (i in s.right.indices.reversed()) {
-            val l = s.right[i]
-            if (l.x1 > limit) continue
-            if (isBalLabel(l.text)) continue
-            // 和「余额 / 额度」标签同一水平线的数字块，是余额不是流水
-            if (isBalValueBlock(l, balLabels)) continue
+    /** 在这一块里找金额：优先「整块就是金额」，其次行尾金额；有多块时取最靠右的那块 */
+    private fun cellAmount(cellLines: List<Ln>): Hit? {
+        var best: Hit? = null
+        cellLines.forEach { l ->
             val core = coreText(l.text)
-            if (core.isEmpty()) continue
+            if (core.isEmpty()) return@forEach
             val st = amtStrict.find(core)
             if (st != null && st.range.first == 0 && st.range.last == core.length - 1) {
                 val sign = st.groupValues[1]
                 val dec = st.groupValues[3]
-                // 支付宝/微信的金额一定带两位小数或货币符号；光秃秃的整数多半是尾号、订单号
                 val qualified = dec.isNotBlank() || sign.isNotBlank() ||
                     core.contains("¥") || core.contains("￥") || core.contains("元")
-                if (!qualified) continue
-                val intPart = st.groupValues[2].replace(",", "")
-                val v = (if (dec.isBlank()) intPart else "$intPart.$dec").toDoubleOrNull() ?: continue
-                if (v <= 0.0 || v > 10_000_000.0) continue
-                return Amt(v, sign, s.all.indexOfFirst { it === l }, "")
+                if (qualified) {
+                    val intPart = st.groupValues[2].replace(",", "")
+                    val v = (if (dec.isBlank()) intPart else "$intPart.$dec").toDoubleOrNull()
+                    if (v != null && v > 0.0 && v <= 10_000_000.0) {
+                        val prev = best
+                        if (prev == null || l.x1 > (prev.box?.x1 ?: -1f)) best = Hit(v, sign, l, "")
+                    }
+                }
+                return@forEach
             }
-            val tail = tailAmount(core)
-            if (tail != null) return tail.copy(idx = s.all.indexOfFirst { it === l })
+            val t = tailAmount(core)
+            if (t != null) {
+                val prev = best
+                if (prev == null || l.x1 > (prev.box?.x1 ?: -1f)) best = Hit(t.v, t.sign, l, t.prefix)
+            }
         }
-        // 整行被 OCR 粘成一块时：先切余额、再抠日期时间，尾部再找一次
-        val core = coreText(s.all.joinToString(" ") { it.text })
-        return tailAmount(core)
+        return best
     }
 
-    /** 卡片尾行右侧的「零钱余额 / 账户余额 / 可用额度」数值；取不到返回 null */
-    private fun rowBalance(s: RowSplit): Double? {
-        val labels = s.all.filter { isBalLabel(it.text) }
-        // ① 标签和数字粘在同一块：「零钱余额 1.08」
-        labels.forEach { l -> balanceVals(l.text).lastOrNull()?.let { return it } }
-        // ② 标签、数字分成两块：取和标签同一水平线、最靠右的那个纯数字
-        val cand = s.all.filter { x ->
-            !isBalLabel(x.text) && amountValue(x.text) != null && isBalValueBlock(x, labels)
-        }
-        return cand.maxByOrNull { it.x1 }?.let { amountValue(it.text) }
+    /* ---------------- 五、组装 ---------------- */
+
+    private class Card(val date: String, val time: String, val note: String, val type: String, val amount: Double)
+
+    private fun round2(v: Double): Double = Math.round(v * 100) / 100.0
+
+    private fun noteOf(joined: String): String {
+        var s = coreText(joined)
+        s = s.replace(amtTail, " ")
+        s = s.replace(Regex("""(已全额退款|全额退款|退款成功|已退款|交易关闭|已收款|待收款|对方已收款|过期已退还)"""), " ")
+        s = s.replace(Regex("""(零钱余额|账户余额|帐户余额|可用余额|当前余额|历史余额|结余|余款|余额|额度|佘额)\s*[:：]?"""), " ")
+        s = s.replace(Regex("""\s{2,}"""), " ")
+        return s.trim(' ', '-', '|', '，', ',', '+', '¥', '￥')
     }
 
-    private fun buildEntries(lines: List<Ln>): JSONArray {
-        val rows = toRows(lines)
+    private fun buildEntries(lines: List<Ln>, bmp: Bitmap): JSONArray {
+        // 浅色主题用「灰线夹白底」那套；深色主题线条颜色变了，改用「整行均匀且和底色不同」兜底
+        var cuts = findDividers(bmp)
+        if (cuts.size < 2) cuts = findDividersGeneric(bmp)
+        val h = bmp.height.toFloat()
+        val spans = ArrayList<FloatArray>()
+        var top = 0f
+        cuts.forEach { c ->
+            if (c > top) spans.add(floatArrayOf(top, c))
+            top = c
+        }
+        if (h > top) spans.add(floatArrayOf(top, h))
+
         val cal = Calendar.getInstance()
         var cy = cal.get(Calendar.YEAR)
         var cm = cal.get(Calendar.MONTH) + 1
-        var curD = cal.get(Calendar.DAY_OF_MONTH)
-        var curDate = dateStr(cy, cm, curD)
-
-        val splits = rows.map { splitRow(it) }
-        val leftText = splits.map { s -> norm(s.left.joinToString(" ") { it.text }) }
-        // 判断每一行是不是「卡片第二行」（日期行）
-        val isDateRow = splits.mapIndexed { i, s ->
-            if (isDateOnlyText(cutBalance(leftText[i]))) true
-            else s.left.isEmpty() && isDateOnlyText(cutBalance(norm(s.all.joinToString(" ") { it.text })))
-        }
+        var curDate = dateStr(cy, cm, cal.get(Calendar.DAY_OF_MONTH))
 
         val cards = ArrayList<Card>()
-        var i = 0
-        while (i < rows.size) {
-            val lt = cutBalance(leftText[i]).trim()
-            // 日期行：只吃左边的日期，右侧余额整段不看，也不出流水
-            if (isDateRow[i]) {
-                val hit = dateHit(lt, cy)
-                if (hit != null) {
-                    if (hit.m > 0) { cy = hit.y; cm = hit.m }
-                    curD = if (hit.d > 0) hit.d else 1
-                    curDate = dateStr(cy, cm, curD)
+        spans.forEach { sp ->
+            val cellLines = lines.filter { l -> l.cy > sp[0] + 1f && l.cy < sp[1] - 1f }
+            if (cellLines.isEmpty()) return@forEach
+            val joined = cellLines.sortedBy { it.cy }.joinToString(" ") { it.text }
+
+            // 月份头（2026年12月）只更新年月，不出流水
+            Regex("""(\d{4})\s*年\s*(\d{1,2})\s*月""").find(joined)?.let { m ->
+                val yy = m.groupValues[1].toIntOrNull()
+                val mm = m.groupValues[2].toIntOrNull()
+                if (yy != null && mm != null && mm in 1..12) { cy = yy; cm = mm }
+            }
+
+            val hit = cellAmount(cellLines) ?: return@forEach
+
+            // 这一笔自己的那几行：以金额所在行为中心，上下各 2.6 个行高。
+            // 万一分隔线没切准（顶栏和第一笔粘成一块），也不会把页面标题算进摘要。
+            val box = hit.box
+            val ownLines = if (box != null) {
+                val hh = maxOf(box.h, 12f)
+                cellLines.filter { it.cy >= box.y0 - hh * 2.6f && it.cy <= box.y1 + hh * 2.6f }
+            } else cellLines
+            val own = ownLines.sortedBy { it.cy }.joinToString(" ") { it.text }
+
+            // 日期：块里写全了就按块里的，否则沿用上一块的（分组头给的月份）
+            val dh = dateHit(own, cy)
+            var d = curDate
+            if (dh != null) {
+                if (dh.m > 0) { cy = dh.y; cm = dh.m }
+                if (dh.d > 0) {
+                    d = dateStr(if (dh.m > 0) dh.y else cy, if (dh.m > 0) dh.m else cm, dh.d)
+                    curDate = d
                 }
-                i++
-                continue
             }
-            // 汇总行、月份统计行跳过
-            if (skipWords.any { lt.startsWith(it) }) { i++; continue }
-            if (lt.contains("支出") && lt.contains("收入")) { i++; continue }
-
-            val amt = rowAmount(splits[i])
-            if (amt == null) { i++; continue }
-
-            var useDate = curDate
             var time = ""
-            var usedNext = false
-
-            // ① 本行自带日期时间（支付宝单行版式）
-            val inline = dateHit(lt, cy)
-            if (inline != null && inline.d > 0) {
-                useDate = dateStr(if (inline.m > 0) inline.y else cy, if (inline.m > 0) inline.m else cm, inline.d)
-            }
-            timeAny.find(lt)?.let { m ->
+            timeAny.find(own)?.let { m ->
                 time = "%02d:%02d".format(m.groupValues[1].toIntOrNull() ?: 0, m.groupValues[2].toIntOrNull() ?: 0)
             }
 
-            // ② 下一行是卡片第二行：左边日期时间补上，右边余额丢掉
-            if (i + 1 < rows.size && isDateRow[i + 1]) {
-                val nt = cutBalance(leftText[i + 1]).trim()
-                val h2 = dateHit(nt, cy)
-                if (h2 != null) {
-                    val yy = if (h2.m > 0) h2.y else cy
-                    val mm = if (h2.m > 0) h2.m else cm
-                    val dd = if (h2.d > 0) h2.d else 1
-                    if (h2.m > 0) { cy = yy; cm = mm }
-                    curD = dd
-                    curDate = dateStr(yy, mm, dd)
-                    if (h2.d > 0) useDate = curDate
-                }
-                if (time.isEmpty()) {
-                    timeAny.find(nt)?.let { m ->
-                        time = "%02d:%02d".format(m.groupValues[1].toIntOrNull() ?: 0, m.groupValues[2].toIntOrNull() ?: 0)
-                    }
-                }
-                usedNext = true
-            }
-
-            // 摘要：只用本行，金额那块剔掉，日期时间与余额字样一起清掉
-            val rawRow = if (amt.idx >= 0) {
-                splits[i].all.filterIndexed { k, _ -> k != amt.idx }.joinToString(" ") { it.text }
-            } else {
-                amt.prefix.ifBlank { splits[i].all.joinToString(" ") { it.text } }
-            }
-            var note = coreText(rawRow)
-            note = note.replace(amtTail, " ")
-            note = note.replace(Regex("""(零钱余额|账户余额|帐户余额|可用余额|当前余额|历史余额|结余|余款|余额|额度|佘额)\s*[:：]?"""), " ")
-            note = note.replace(Regex("""\s{2,}"""), " ").trim(' ', '-', '|', '，', ',', '+', '¥', '￥')
-            // 整行只有一个光秃秃的数字、又没有文字 → 不是流水
-            if (note.isEmpty() && splits[i].all.size <= 1) { i++; continue }
-
-            val rt = norm(splits[i].all.joinToString(" ") { it.text })
+            // 方向：颜色优先，其次正负号，最后按词
+            val kind = box?.let { colorKind(bmp, it) }
             val type = when {
-                amt.sign == "-" -> "out"
-                amt.sign == "+" -> "in"
-                inWords.any { rt.contains(it) } && !outWords.any { rt.contains(it) } -> "in"
-                outWords.any { rt.contains(it) } && !inWords.any { rt.contains(it) } -> "out"
+                kind == "in" -> "in"
+                kind == "out" -> "out"
+                hit.sign == "+" -> "in"
+                hit.sign == "-" -> "out"
+                inWords.any { own.contains(it) } && !outWords.any { own.contains(it) } -> "in"
+                outWords.any { own.contains(it) } && !inWords.any { own.contains(it) } -> "out"
                 else -> "out"
             }
 
-            val bal = if (usedNext) rowBalance(splits[i + 1]) else null
+            val note = noteOf(own)
             cards.add(
                 Card(
-                    useDate, time,
+                    d, time,
                     note.ifBlank { if (type == "in") "转入" else "支出" },
-                    type, Math.round(amt.v * 100) / 100.0, bal
+                    type, round2(hit.v)
                 )
             )
-            i += if (usedNext) 2 else 1
         }
-        // 用「余额」对账：明细是从新到旧排的，第 i 笔之后的余额 - 下一笔之后的余额 = 这一笔的变动额。
-        // OCR 偶尔会把右侧余额数字当成本笔金额（金额就错成 1.08 这种），对不上就以余额差为准。
-        for (k in 0 until cards.size - 1) {
-            val b1 = cards[k].bal ?: continue
-            val b2 = cards[k + 1].bal ?: continue
-            val d = Math.round((b1 - b2) * 100) / 100.0
-            if (d == 0.0) continue
-            val got = cards[k].amount
-            if (abs(abs(d) - got) < 0.005) {
-                if (d > 0 && cards[k].type == "out") cards[k].type = "in"
-                if (d < 0 && cards[k].type == "in") cards[k].type = "out"
-            } else {
-                // ① 读到的数比余额差大：多半把右侧余额（1.08 / 3600.99）当成了这笔金额
-                // ② 读到的数是余额差的 10 的整数倍（0.99 被认成 99，小数点丢了）
-                val ratio = if (abs(d) > 0.0) got / abs(d) else 0.0
-                val lg = if (ratio > 0.0) Math.log10(ratio) else -1.0
-                val round10 = Math.round(lg)
-                val powMiss = lg > 0.6 && abs(lg - round10) < 0.06 && round10 in 1L..4L
-                if (powMiss || (abs(d) < got && abs(d) <= 1_000_000.0)) {
-                    cards[k].amount = abs(d)
-                    cards[k].type = if (d > 0) "in" else "out"
-                }
-            }
-        }
+
         val out = JSONArray()
         cards.forEach { c ->
             out.put(
@@ -573,8 +547,4 @@ object BillOcr {
         list.sortWith(compareBy({ it.optString("date") }, { it.optString("time") }))
         return JSONArray().also { a -> list.forEach { a.put(it) } }
     }
-
-    private fun fmt(d: Date): String = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA).format(d)
 }
-
-
