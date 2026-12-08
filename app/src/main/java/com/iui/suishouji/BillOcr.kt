@@ -244,11 +244,11 @@ object BillOcr {
      * 只看右侧（x > 55% 宽），避免把左边黑色摘要算进来。
      * 返回 "in"（暖色＝收入）/ "out"（黑色加粗＝支出）/ null（认不出，交给符号）
      */
-    private fun colorKind(bmp: Bitmap, box: Ln): String? {
+        private fun colorKind(bmp: Bitmap, box: Ln, darkPage: Boolean): String? {
         val w = bmp.width
         val h = bmp.height
-        // 只取「最右边那截」：金额宽约 4~5 倍行高。这样即使摘要和金额被 OCR 粘成一块，
-        // 采到的也只有数字本身，不会被左边一大片黑字压成「支出」。
+        // 只取「最右边那截」（金额宽约 4~5 倍行高）：摘要和金额被 OCR 粘成一块时，
+        // 采到的也只有数字本身，不会被左边一大片黑字带偏。
         val right = maxOf(w * 0.55f, box.x1 - box.h * 5.5f)
         val x0 = maxOf(box.x0, right).toInt().coerceIn(0, w - 1)
         val x1 = box.x1.toInt().coerceIn(0, w - 1)
@@ -256,7 +256,8 @@ object BillOcr {
         val y1 = box.y1.toInt().coerceIn(0, h - 1)
         if (x1 <= x0 || y1 <= y0) return null
         var warm = 0
-        var dark = 0
+        var ink = 0
+        var light = 0
         var y = y0
         while (y <= y1) {
             var x = x0
@@ -266,17 +267,25 @@ object BillOcr {
                 val g = (c shr 8) and 0xFF
                 val b = c and 0xFF
                 if (r >= 150 && r - b >= 70 && g in 70..215) warm++
-                else if (r <= 120 && g <= 120 && b <= 120) dark++
+                else if (r <= 120 && g <= 120 && b <= 120) ink++
+                else if (r >= 200 && g >= 200 && b >= 200) light++
                 x += 2
             }
             y += 2
         }
-        if (warm >= 8 && warm * 2 >= dark) return "in"
-        if (dark >= 10 && warm <= 2) return "out"
+        // 暖色（微信黄 / 支付宝橙）＝收入
+        if (warm >= 6 && warm * 2 >= ink) return "in"
+        if (darkPage) {
+            // 深色主题：余额与时间是灰的，只有近白的数字算数
+            if (light >= 8 && light * 2 >= warm) return "dark"
+        } else {
+            // 浅色主题：余额与时间是灰的（140 上下），只有加粗的近黑数字算支出
+            if (ink >= 8 && warm <= 2) return "out"
+        }
         return null
     }
 
-    /* ---------------- 三、文字清洗 ---------------- */
+/* ---------------- 三、文字清洗 ---------------- */
 
     /** 减号经常被 OCR 成各种符号，先统一 */
     private fun norm(s: String): String {
@@ -398,47 +407,69 @@ object BillOcr {
         return Amt(v, sign, -1, prefix)
     }
 
-    private class Hit(val v: Double, val sign: String, val box: Ln?, val prefix: String)
+        private class Hit(val v: Double, val sign: String, val kind: String, val box: Ln?, val prefix: String)
 
-    /** 在这一块里找金额：优先「整块就是金额」，其次行尾金额；有多块时取最靠右的那块 */
-    private fun cellAmount(cellLines: List<Ln>): Hit? {
+    /**
+     * 在这一块里找金额。规矩按你说的来：
+     *   ① 只有「暖色（收入）」或「近黑/近白（支出）」的数字才算数，灰色数字（时间、余额）整块跳过；
+     *   ② 块里带「余额 / 额度 / 结余」字样的一律不看；
+     *   ③ 数值和本块里的余额一样，也不算流水。
+     */
+    private fun cellAmount(bmp: Bitmap, cellLines: List<Ln>, darkPage: Boolean): Hit? {
         var best: Hit? = null
+        val bals = ArrayList<Double>()
+        cellLines.forEach { l -> bals.addAll(balanceVals(l.text)) }
         cellLines.forEach { l ->
+            val raw = fixDot(norm(l.text))
+            if (raw.contains("余额") || raw.contains("额度") || raw.contains("结余") || raw.contains("佘额")) return@forEach
             val core = coreText(l.text)
             if (core.isEmpty()) return@forEach
+            val kind = colorKind(bmp, l, darkPage) ?: return@forEach
+            var v = 0.0
+            var sign = ""
+            var prefix = ""
             val st = amtStrict.find(core)
             if (st != null && st.range.first == 0 && st.range.last == core.length - 1) {
-                val sign = st.groupValues[1]
+                sign = st.groupValues[1]
                 val dec = st.groupValues[3]
                 val qualified = dec.isNotBlank() || sign.isNotBlank() ||
                     core.contains("¥") || core.contains("￥") || core.contains("元")
-                if (qualified) {
-                    val intPart = st.groupValues[2].replace(",", "")
-                    val v = (if (dec.isBlank()) intPart else "$intPart.$dec").toDoubleOrNull()
-                    if (v != null && v > 0.0 && v <= 10_000_000.0) {
-                        val prev = best
-                        if (prev == null || l.x1 > (prev.box?.x1 ?: -1f)) best = Hit(v, sign, l, "")
-                    }
-                }
-                return@forEach
+                if (!qualified) return@forEach
+                val intPart = st.groupValues[2].replace(",", "")
+                v = (if (dec.isBlank()) intPart else "$intPart.$dec").toDoubleOrNull() ?: return@forEach
+            } else {
+                val t = tailAmount(core) ?: return@forEach
+                v = t.v
+                sign = t.sign
+                prefix = t.prefix
             }
-            val t = tailAmount(core)
-            if (t != null) {
-                val prev = best
-                if (prev == null || l.x1 > (prev.box?.x1 ?: -1f)) best = Hit(t.v, t.sign, l, t.prefix)
-            }
+            if (v <= 0.0 || v > 10_000_000.0) return@forEach
+            if (bals.any { kotlin.math.abs(it - v) < 0.005 }) return@forEach
+            val prev = best
+            if (prev == null || l.x1 > (prev.box?.x1 ?: -1f)) best = Hit(v, sign, kind, l, prefix)
         }
         return best
     }
 
-    /* ---------------- 五、组装 ---------------- */
+/* ---------------- 五、组装 ---------------- */
 
     private class Card(val date: String, val time: String, val note: String, val type: String, val amount: Double)
 
     private fun round2(v: Double): Double = Math.round(v * 100) / 100.0
 
-    private fun noteOf(joined: String): String {
-        var s = coreText(joined)
+    /** 摘要：把金额那一块剔掉；带「余额 / 额度」字样的行整行不要（灰色余额不进备注） */
+    private fun noteOf(hit: Hit, ownLines: List<Ln>): String {
+        val parts = ArrayList<String>()
+        if (hit.prefix.isNotBlank()) parts.add(hit.prefix)
+        ownLines.forEach { l ->
+            if (l !== hit.box) {
+                val raw = fixDot(norm(l.text))
+                val isBal = raw.contains("余额") || raw.contains("额度") ||
+                    raw.contains("结余") || raw.contains("佘额")
+                if (!isBal) parts.add(l.text)
+            }
+        }
+        var s = coreText(parts.joinToString(" "))
         s = s.replace(amtTail, " ")
         s = s.replace(Regex("""(已全额退款|全额退款|退款成功|已退款|交易关闭|已收款|待收款|对方已收款|过期已退还)"""), " ")
         s = s.replace(Regex("""(零钱余额|账户余额|帐户余额|可用余额|当前余额|历史余额|结余|余款|余额|额度|佘额)\s*[:：]?"""), " ")
@@ -459,6 +490,9 @@ object BillOcr {
         }
         if (h > top) spans.add(floatArrayOf(top, h))
 
+        // 深色主题下「深色像素」是背景，只有近白数字才算数
+        val darkPage = pageBg(bmp) < 128
+
         val cal = Calendar.getInstance()
         var cy = cal.get(Calendar.YEAR)
         var cm = cal.get(Calendar.MONTH) + 1
@@ -477,7 +511,7 @@ object BillOcr {
                 if (yy != null && mm != null && mm in 1..12) { cy = yy; cm = mm }
             }
 
-            val hit = cellAmount(cellLines) ?: return@forEach
+            val hit = cellAmount(bmp, cellLines, darkPage) ?: return@forEach
 
             // 这一笔自己的那几行：以金额所在行为中心，上下各 2.6 个行高。
             // 万一分隔线没切准（顶栏和第一笔粘成一块），也不会把页面标题算进摘要。
@@ -503,11 +537,11 @@ object BillOcr {
                 time = "%02d:%02d".format(m.groupValues[1].toIntOrNull() ?: 0, m.groupValues[2].toIntOrNull() ?: 0)
             }
 
-            // 方向：颜色优先，其次正负号，最后按词
-            val kind = box?.let { colorKind(bmp, it) }
+            // 方向：颜色说了算（深色主题里「近白数字」再由正负号定方向）
             val type = when {
-                kind == "in" -> "in"
-                kind == "out" -> "out"
+                hit.kind == "in" -> "in"
+                hit.kind == "out" -> "out"
+                hit.kind == "dark" -> if (hit.sign == "+") "in" else "out"
                 hit.sign == "+" -> "in"
                 hit.sign == "-" -> "out"
                 inWords.any { own.contains(it) } && !outWords.any { own.contains(it) } -> "in"
@@ -515,7 +549,7 @@ object BillOcr {
                 else -> "out"
             }
 
-            val note = noteOf(own)
+            val note = noteOf(hit, ownLines)
             cards.add(
                 Card(
                     d, time,
