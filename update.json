@@ -1,6 +1,6 @@
 {
-  "versionName": "1.8.17",
-  "versionCode": 10817,
-  "apk": "suishouji-10817.apk",
-  "notes": "通知栏备用通道重做：正文按 title/text/bigText/subText/textLines/android.messages 全字段取，安卓「信息」App 和 5G 消息的正文也能拿到；除微信和支付宝外，所有 App 的通知都过解析器；同一笔短信+通知只记一次；检测面板加了通知服务连接、最近认到的通知、最近跳过的消息，一眼看出卡在哪一步。"
+  "versionName": "1.8.18",
+  "versionCode": 10818,
+  "apk": "suishouji-10818.apk",
+  "notes": "记账：截图识别先选微信/支付宝，按两家版式两行一组还原；用零钱余额/余额对账纠金额。余额明细可改账户备注，并加借出/借入/报销。长按流水双球在中线上下分开；日历跳到某天不再弹出字球。"
 }
