@@ -1,7 +1,7 @@
 {
-  "versionName": "1.8.26",
-  "versionCode": 10826,
-  "apk": "suishouji-10826.apk",
-  "native": true,
-  "notes": "以后只改界面的更新不再提示下载整包，启动后自动热更新页面；只有原生功能变动才会提示装包。"
+  "versionName": "1.8.24",
+  "versionCode": 10824,
+  "apk": "",
+  "native": false,
+  "notes": "纯页面迭代：界面改动由页面热更新自动替换，不需要下载整包。"
 }
