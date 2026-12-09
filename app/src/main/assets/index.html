@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 213 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=222;</script>
+<script>/* PAGE_VER 213 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=223;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -773,7 +773,7 @@ body.glassdark .fnav .cr,body.dark .fnav .cr{color:#d9e5df;}
 }
 .mh-label{display:flex;align-items:center;justify-content:space-between;font-size:12px;opacity:.82;letter-spacing:.6px;}
 .mh-tag{font-size:10.5px;background:rgba(255,255,255,.18);padding:3px 8px;border-radius:7px;}
-.mh-value{font-size:34px;font-weight:600;letter-spacing:.5px;margin:8px 0 2px;font-variant-numeric:tabular-nums;}
+.mh-value{font-size:34px;font-weight:600;letter-spacing:.5px;margin:8px 0 2px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 /* 当前余额默认打码，点眼睛才露出来 */
 .mh-l{display:inline-flex;align-items:center;gap:4px;}
 .mh-eye{width:24px;height:24px;flex:none;padding:0;margin:-6px 0 -6px -2px;border:0;background:transparent;color:rgba(255,255,255,.8);
@@ -2967,7 +2967,7 @@ body.glass:not(.dark) .gband-b{
           <span class="mh-l"><span>当前余额</span><button class="mh-eye" id="balEye" data-act="toggleBal" aria-label="显示或隐藏余额"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M1.9 12s3.7-6.2 10.1-6.2S22.1 12 22.1 12 18.4 18.2 12 18.2 1.9 12 1.9 12Z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M3.6 20.4 20.4 3.6"/></svg></button></span>
           <span class="mh-tag" id="archTag">月末自动归档</span>
         </div>
-        <div class="mh-value" id="balanceVal">¥0.00</div>
+        <div class="mh-value" id="balanceVal" data-act="balTap" title="点一下可改成自己想显示的字">¥0.00</div>
         <div class="mh-sub"><span id="sumIn">收入 ¥0</span><span id="sumOut">支出 ¥0</span></div>
         <div class="mh-more">点开看 微信 / 支付宝 / 银行卡<span class="mh-hint"> · 长按看余额曲线</span></div>
       </div>
@@ -4799,10 +4799,10 @@ function newFolder(){
   });
 }
 /* 通用输入弹层 */
-function openInputSheet(title,value,cb){
+function openInputSheet(title,value,cb,placeholder){
   window.__inputCb=cb;
   openSheet(`<div class="sheet-title"><span>${esc(title)}</span><button class="x" data-act="closeSheet">✕</button></div>
-    <input id="inputSheetVal" class="sheet-input" value="${esc(value||'')}" placeholder="请输入名称" />
+    <input id="inputSheetVal" class="sheet-input" value="${esc(value||'')}" placeholder="${esc(placeholder||'请输入名称')}" />
     <div class="sheet-actions">
       <button class="btn-ghost" data-act="closeSheet">取消</button>
       <button class="btn-solid" data-act="confirmInputSheet">确定</button>
@@ -5546,12 +5546,34 @@ function autoArchive(){
 }
 /* 当前余额默认只显示掩码，点眼睛才露出真数（状态存 S.balHide，重开 App 也记得） */
 let balReal='';
+/** 遮住余额时显示的那行字，默认「日进斗金」，可在 S.balText 里自定义 */
+function balMaskText(){
+  const t=(S.balText==null?'':String(S.balText)).trim();
+  return t||'日进斗金';
+}
 function applyBalMask(){
   const v=$('#balanceVal'); if(!v) return;
   const hide=S.balHide!==false;
-  v.textContent = hide ? '日进斗金' : balReal;
+  const txt=hide ? balMaskText() : balReal;
+  v.textContent = txt;
   v.classList.toggle('masked', hide);
+  /* 自己输入的句子可能很长，按字数缩字号，别撑出卡片 */
+  if(hide){
+    const n=[...txt].length;
+    v.style.fontSize = n<=4 ? '34px' : n<=6 ? '28px' : n<=9 ? '22px' : n<=13 ? '18px' : '16px';
+  }else{
+    v.style.fontSize = '';
+  }
   const eye=$('#balEye'); if(eye) eye.classList.toggle('off', hide);
+}
+/** 点这行字：遮着的时候改字，露着的时候照旧弹账户明细 */
+function balTap(){
+  if(Date.now()-heroLongAt<700) return;
+  if(S.balHide===false){ openAcct(); return; }
+  openInputSheet('这里想显示什么字', balMaskText(), function(t){
+    S.balText = (t||'').trim();
+    save(); applyBalMask();
+  }, '留空就是「日进斗金」');
 }
 function toggleBal(){
   S.balHide = (S.balHide!==false) ? false : true;
@@ -8121,6 +8143,7 @@ document.addEventListener('click',function(e){
     case 'billToggle': billToggle(Number(el.dataset.i)); break;
     case 'billAmt': break;   // 点金额只是聚焦输入框，不切换勾选
     case 'toggleBal': toggleBal(); break;
+    case 'balTap': balTap(); break;
     case 'billConfirm': billConfirm(); break;
     case 'diagNotify': {
       const nat=window.AndroidNative;
