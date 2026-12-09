@@ -73,6 +73,16 @@ object WebPage {
     fun currentVer(ctx: Context): Int =
         prefs(ctx).getInt(K_VER, 0).takeIf { it > 0 } ?: bundledVer(ctx)
 
+    /**
+     * 加载地址里带的口令。热更新装上的页面还没被确认时用它的版本号，
+     * 这样每次换页 URL 都不同，WebView 不会把旧的 android_asset 响应从缓存里端出来。
+     */
+    fun navToken(ctx: Context): Int {
+        val p = prefs(ctx)
+        val pend = p.getInt(K_PENDING, 0)
+        return if (pend > 0) pend else currentVer(ctx)
+    }
+
     /* ===================== 启动时的准备 ===================== */
 
     /** 每次启动调一次：安装包升级后覆盖内置页、坏页自动回滚 */
@@ -108,8 +118,18 @@ object WebPage {
     /** 页面脚本启动成功后回调，确认这一版可用 */
     fun markReady(ctx: Context, ver: Int) {
         val p = prefs(ctx)
-        val e = p.edit().putInt(K_PENDING, 0).putInt(K_RETRY, 0)
+        val pend = p.getInt(K_PENDING, 0)
+        val e = p.edit()
         if (ver > 0) e.putInt(K_VER, ver)
+        if (pend > 0) {
+            if (ver >= pend) {
+                // 真的跑起来了，确认收工
+                e.putInt(K_PENDING, 0).putInt(K_RETRY, 0)
+            } else {
+                // 报上来的是旧版本 → 说明这次没换成功，留着 pending 下回重试
+                e.putInt(K_RETRY, p.getInt(K_RETRY, 0) + 1)
+            }
+        }
         e.apply()
     }
 
@@ -144,7 +164,15 @@ object WebPage {
         val f = hotFile(ctx)
         if (!f.exists() || f.length() < 20000L) return null
         return try {
-            WebResourceResponse("text/html", "utf-8", f.inputStream())
+            WebResourceResponse(
+                "text/html", "utf-8", 200, "OK",
+                mapOf(
+                    "Cache-Control" to "no-cache, no-store, must-revalidate",
+                    "Pragma" to "no-cache",
+                    "Expires" to "0"
+                ),
+                f.inputStream()
+            )
         } catch (e: Exception) {
             null
         }
@@ -175,6 +203,10 @@ object WebPage {
 
         val cur = currentVer(ctx)
         if (ver <= cur) return JSONObject().put("ok", true).put("updated", false).put("ver", cur)
+        // 同一版已经下过、只是还没被确认：文件在手，别再重复下载（也就不再重复弹提示）
+        if (prefs(ctx).getInt(K_PENDING, 0) == ver) {
+            return JSONObject().put("ok", true).put("updated", false).put("ver", ver)
+        }
 
         val body = getBytes(PAGE, 20000) ?: return JSONObject().put("ok", false).put("err", "页面下载失败")
         if (body.size < 20000) return JSONObject().put("ok", false).put("err", "页面内容不完整")
@@ -203,7 +235,6 @@ object WebPage {
             tmp.delete()
         }
         prefs(ctx).edit()
-            .putInt(K_VER, ver)
             .putInt(K_PENDING, ver)
             .putInt(K_RETRY, 0)
             .putBoolean(K_OFF, false)

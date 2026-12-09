@@ -146,7 +146,7 @@ class MainActivity : Activity() {
 
         web.addJavascriptInterface(Bridge(), "AndroidNative")
         WebPage.beginSession(this)
-        web.loadUrl("file:///android_asset/index.html?v=${UpdateManager.currentCode(this)}")
+        web.loadUrl("file:///android_asset/index.html?p=${WebPage.navToken(this)}&v=${UpdateManager.currentCode(this)}")
 
         receiver = object : BroadcastReceiver() {
             override fun onReceive(c: Context?, i: Intent?) {
@@ -194,6 +194,25 @@ class MainActivity : Activity() {
         web.postDelayed({ autoPageUpdate() }, 3400)
     }
 
+    /**
+     * 换上新页面后重新拉起。
+     * 不能用 reload()：地址没变，WebView 很可能直接把上一次次页面的响应从缓存里端出来，
+     * 结果「提示已更新到 v223、实际跑的还是 v222」。这里改地址（带上新版本号）+ 关缓存 + 清缓存。
+     */
+    private fun reloadPage() {
+        try {
+            web.settings.cacheMode = WebSettings.LOAD_NO_CACHE
+            web.clearCache(true)
+            web.loadUrl(
+                "file:///android_asset/index.html?p=" + WebPage.navToken(this) +
+                    "&t=" + System.currentTimeMillis() +
+                    "&v=" + UpdateManager.currentCode(this)
+            )
+        } catch (e: Exception) {
+            try { web.reload() } catch (e2: Exception) {}
+        }
+    }
+
     /** 静默检查页面更新：有就换上并刷新，没有就什么都不做 */
     private fun autoPageUpdate() {
         if (isFinishing || isDestroyed) return
@@ -206,7 +225,7 @@ class MainActivity : Activity() {
                         "页面已更新到 v" + r.optInt("ver", 0),
                         Toast.LENGTH_SHORT
                     ).show()
-                    web.reload()
+                    reloadPage()
                 }
             }
         }
@@ -388,7 +407,7 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
-                    if (up) web.reload()
+                    if (up) reloadPage()
                 }
             }
         }
