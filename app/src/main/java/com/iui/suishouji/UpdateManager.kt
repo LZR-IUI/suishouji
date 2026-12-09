@@ -146,10 +146,10 @@ object UpdateManager {
         PROXIES.map { if (it.isEmpty()) u else it + u }
 
     /** 多线路并发抢答，谁先解析成功用谁 */
-    private fun race(parse: (String) -> Release?): Release? {
+    private fun firstOf(base: String, parse: (String) -> Release?): Release? {
         val got = AtomicReference<Release?>(null)
         val done = CountDownLatch(1)
-        withMirrors(API_PATH).forEach { u ->
+        withMirrors(base).forEach { u ->
             Thread {
                 if (got.get() != null) return@Thread
                 val r = try { parse(u) } catch (e: Exception) { null }
@@ -157,21 +157,23 @@ object UpdateManager {
             }.apply { isDaemon = true }.start()
         }
         done.await(10, TimeUnit.SECONDS)
-        got.get()?.let { return it }
-
-        // API 全挂（常见：api.github.com 被墙）→ 退到仓库里的静态 update.json
-        val got2 = AtomicReference<Release?>(null)
-        val done2 = CountDownLatch(1)
-        withMirrors(JSON_PATH).forEach { u ->
-            Thread {
-                if (got2.get() != null) return@Thread
-                val r = try { parseJson(u) } catch (e: Exception) { null }
-                if (r != null && got2.compareAndSet(null, r)) done2.countDown()
-            }.apply { isDaemon = true }.start()
-        }
-        done2.await(10, TimeUnit.SECONDS)
-        return got2.get()
+        return got.get()
     }
+
+    /**
+     * 「要不要整包」只认仓库里的 update.json，不再看 releases/latest。
+     *
+     * 原因：纯页面迭代（只改 index.html + web.json）会被页面热更新接走，
+     * 根本不需要装 16MB 的新包；老逻辑拿 Release 的 versionCode 比大小，
+     * 每次发页都会弹一次整包框，白下载一整个 APK。
+     *
+     * 现在的规则：
+     *  - update.json 的 versionCode 只在「改了 Kotlin 原生代码」时才调大 → 才会提示整包；
+     *  - update.json 里 native:false 或 apk 为空 → 明确表示这版只是页面变化，不提示；
+     *  - update.json 所有线路都读不到，才退回 releases/latest，避免彻底失联。
+     */
+    private fun latestRelease(): Release? =
+        firstOf(JSON_PATH) { parseJson(it) } ?: firstOf(API_PATH) { parseApi(it) }
 
     private fun parseApi(url: String): Release? {
         val c = conn(url, 7000, 9000)
@@ -218,8 +220,12 @@ object UpdateManager {
             val code = o.optInt("versionCode", 0)
             if (code <= 0) return null
             val vName = o.optString("versionName", "").ifBlank { "1.0.0" }
-            val apkName = o.optString("apk", "").ifBlank { "suishouji-$code.apk" }
-            val url2 = "https://github.com/$OWNER/$REPO/releases/download/v$vName/$apkName"
+            val apkName = o.optString("apk", "").trim()
+            // native:false 或 apk 为空 = 这版只改了页面，页面热更新已经在跑，不需要整包
+            val needApk = o.optBoolean("native", apkName.isNotEmpty()) && apkName.isNotEmpty()
+            val url2 = if (needApk)
+                "https://github.com/$OWNER/$REPO/releases/download/v$vName/$apkName"
+            else ""
             return Release(code, vName, url2, o.optString("notes", ""), o.optLong("size", 0L))
         } catch (e: Exception) {
             return null
@@ -244,7 +250,7 @@ object UpdateManager {
         }
         state = "checking"
         Thread {
-            val latest = race { parseApi(it) }
+            val latest = latestRelease()
             try {
                 activity.runOnUiThread {
                     state = "idle"
@@ -254,6 +260,15 @@ object UpdateManager {
                         return@runOnUiThread
                     }
                     val cur = currentCode(activity)
+                    // 只有页面变化：整包不用动，热更新已经在后台换页面了
+                    if (latest.apkUrl.isBlank()) {
+                        if (manual) Toast.makeText(
+                            activity,
+                            "已是最新版本 v${currentName(activity)}，无需整包更新",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        return@runOnUiThread
+                    }
                     if (latest.versionCode <= cur) {
                         if (manual) Toast.makeText(activity, "已是最新版本 v${currentName(activity)}", Toast.LENGTH_SHORT).show()
                         return@runOnUiThread
