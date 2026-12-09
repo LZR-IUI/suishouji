@@ -1,6 +1,6 @@
 {
-  "versionName": "1.8.24",
-  "versionCode": 10824,
-  "apk": "suishouji-10824.apk",
-  "notes": "笔记富文本字号换成小/中/大三档；已办里的条目可以删了，删之前会再问一次。"
+  "versionName": "1.8.25",
+  "versionCode": 10825,
+  "apk": "suishouji-10825.apk",
+  "notes": "日历页新增二十四节气与法定节假日，并默认显示农历；出差统计里的节气小字已去掉。"
 }
