@@ -36,6 +36,7 @@ object PageHost {
     private const val PREF = "page_host"
     private const val K_DOM2 = "dom2"      // 已经切到新地址
     private const val K_DUMP = "ls_dump"   // 旧地址 localStorage 的整份备份
+    private const val K_ACTIVE = "active"  // 这一次真的跑在新地址上
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
 
@@ -49,6 +50,7 @@ object PageHost {
     /* ================= 首次启动：搬迁 / 直接加载 ================= */
 
     fun start(activity: Activity, web: WebView) {
+        prefs(activity).edit().putBoolean(K_ACTIVE, false).apply()
         if (prefs(activity).getBoolean(K_DOM2, false)) {
             initialLoad(activity, web)
             return
@@ -84,9 +86,10 @@ object PageHost {
         }
     }
 
-    /** 页面真跑起来了：备份可以清了 */
+    /** 页面真跑起来了：确认是在新地址上，备份才可以清 */
     fun onPageReady(ctx: Context) {
         val p = prefs(ctx)
+        if (!p.getBoolean(K_ACTIVE, false)) return
         if (p.getString(K_DUMP, "")!!.isNotEmpty()) {
             p.edit().putString(K_DUMP, "").apply()
         }
@@ -110,6 +113,7 @@ object PageHost {
             val f = pageFile(ctx)
             val ins: InputStream = if (f.exists() && f.length() > 20000L) f.inputStream()
             else ctx.assets.open("index.html")
+            try { prefs(ctx).edit().putBoolean(K_ACTIVE, true).apply() } catch (e: Exception) {}
             noStore("text/html", ins)
         } catch (e: Exception) {
             null
@@ -118,12 +122,17 @@ object PageHost {
     private fun bootHtml(ctx: Context): WebResourceResponse {
         val dump = (prefs(ctx).getString(K_DUMP, "") ?: "").ifEmpty { "[]" }.replace("</", "<\\/")
         val next = indexUrl(ctx)
+        val code = UpdateManager.currentCode(ctx)
+        // 写回后核对一下：条数对得上才进新地址；对不上就退回原来的 asset 地址（数据还在原地）
         val body = "<!doctype html><meta charset=\"utf-8\"><title>W-IUI</title>" +
             "<style>html,body{height:100%;margin:0;background:#e6e4df}body{display:flex;align-items:center;justify-content:center;" +
             "font:500 15px/1.4 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#2f6a51}</style>" +
             "<div>正在把账本搬过来…</div>" +
-            "<script>(function(){var d=$dump;try{for(var i=0;i<d.length;i++){try{localStorage.setItem(d[i][0],d[i][1]);}catch(e){}}}catch(e){}" +
-            "location.replace(\"$next\");})();</script>"
+            "<script>(function(){var d=$dump;var ok=false;" +
+            "try{for(var i=0;i<d.length;i++){try{localStorage.setItem(d[i][0],d[i][1]);}catch(e){}}" +
+            "ok=(localStorage.length>=d.length);}catch(e){ok=false;}" +
+            "if(ok){location.replace(\"$next\");}else{location.replace(\"file:///android_asset/index.html?v=$code\");}" +
+            "})();</script>"
         return noStore("text/html", ByteArrayInputStream(body.toByteArray(Charsets.UTF_8)))
     }
 

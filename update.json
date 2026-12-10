@@ -1,7 +1,7 @@
 {
-  "versionName": "1.8.28",
-  "versionCode": 10828,
-  "apk": "suishouji-10828.apk",
+  "versionName": "1.8.29",
+  "versionCode": 10829,
+  "apk": "suishouji-10829.apk",
   "native": true,
-  "notes": "页面改成走自己的 https 地址（w-i-ui.page），请求全部由 App 直接应答，不再借 android_asset 的 file:// 地址，缓存这一条路彻底断掉；首次启动会把原地址里的账本整份搬过去（搬失败就退回原地址，数据不受影响）。装这一次之后，纯改界面就会真的换上新页面。"
+  "notes": "页面改成走自己的 https 地址（w-i-ui.page），请求全部由 App 直接应答，不再借 android_asset 的 file:// 地址，缓存这条线彻底断掉。首次启动会把原地址里的账本整份搬过去并核对条数，搬不动就退回原来的地址，数据不受影响。装这一次之后，纯改界面就会真的换上新页面。"
 }
