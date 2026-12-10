@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 213 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=224;</script>
+<script>/* PAGE_VER 213 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=225;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -6678,7 +6678,13 @@ function tripTripRuns(){
 /* 长按加号：当年行程 + 统计（原来在页面顶部的统计卡挪进来了） */
 function openTripAll(){
   const y=tripYear;
-  const runs=tripTripRuns().filter(function(r){ return r.from.slice(0,4)===String(y); });
+  /* 汇总卡默认按日期从大到小（最新在前）；同日段的按结束日再排一次 */
+  const runs=tripTripRuns().filter(function(r){ return r.from.slice(0,4)===String(y); })
+    .sort(function(a,b){
+      if(a.from!==b.from) return a.from<b.from?1:-1;
+      if(a.to!==b.to) return a.to<b.to?1:-1;
+      return 0;
+    });
   const totalDays=runs.reduce(function(a,r){ return a+r.n; },0);
   const rows=runs.length?runs.map(function(r,i){
     const range=r.n>1
