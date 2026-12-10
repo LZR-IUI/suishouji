@@ -119,16 +119,17 @@ class MainActivity : Activity() {
         }
 
         web.webViewClient = object : WebViewClient() {
-            /** 热更新：地址仍是 android_asset/index.html，内容换成 filesDir 里的新页面 */
+            /** 页面走自己的 https 地址，响应全部由 PageHost 直接给，绕开 WebView 缓存 */
             override fun shouldInterceptRequest(
                 view: WebView?,
                 request: WebResourceRequest?
             ): WebResourceResponse? =
-                WebPage.intercept(this@MainActivity, request?.url?.toString())
+                PageHost.intercept(this@MainActivity, request)
 
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val u = request?.url?.toString() ?: return false
                 if (u.startsWith("file://")) return false
+                if (u.startsWith("https://w-i-ui.page")) return false
                 return try {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u)))
                     true
@@ -146,7 +147,7 @@ class MainActivity : Activity() {
 
         web.addJavascriptInterface(Bridge(), "AndroidNative")
         WebPage.beginSession(this)
-        web.loadUrl("file:///android_asset/index.html?p=${WebPage.navToken(this)}&v=${UpdateManager.currentCode(this)}")
+        PageHost.start(this, web)
 
         receiver = object : BroadcastReceiver() {
             override fun onReceive(c: Context?, i: Intent?) {
@@ -196,21 +197,11 @@ class MainActivity : Activity() {
 
     /**
      * 换上新页面后重新拉起。
-     * 不能用 reload()：地址没变，WebView 很可能直接把上一次次页面的响应从缓存里端出来，
-     * 结果「提示已更新到 v223、实际跑的还是 v222」。这里改地址（带上新版本号）+ 关缓存 + 清缓存。
+     * 地址由 PageHost 生成（自带版本号 + 时间戳，且拦截器给的是 no-store），
+     * 不会再出现「提示已更新、实际还是旧版」。
      */
     private fun reloadPage() {
-        try {
-            web.settings.cacheMode = WebSettings.LOAD_NO_CACHE
-            web.clearCache(true)
-            web.loadUrl(
-                "file:///android_asset/index.html?p=" + WebPage.navToken(this) +
-                    "&t=" + System.currentTimeMillis() +
-                    "&v=" + UpdateManager.currentCode(this)
-            )
-        } catch (e: Exception) {
-            try { web.reload() } catch (e2: Exception) {}
-        }
+        PageHost.reload(this, web)
     }
 
     /** 静默检查页面更新：有就换上并刷新，没有就什么都不做 */
@@ -381,6 +372,7 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun pageReady(ver: Int) {
             WebPage.markReady(this@MainActivity, ver)
+            PageHost.onPageReady(this@MainActivity)
         }
 
         /** 当前生效的页面版本（内置或热更新下来的） */

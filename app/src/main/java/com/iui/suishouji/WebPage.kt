@@ -120,15 +120,16 @@ object WebPage {
         val p = prefs(ctx)
         val pend = p.getInt(K_PENDING, 0)
         val e = p.edit()
-        if (ver > 0) e.putInt(K_VER, ver)
         if (pend > 0) {
             if (ver >= pend) {
-                // 真的跑起来了，确认收工
-                e.putInt(K_PENDING, 0).putInt(K_RETRY, 0)
+                // 真的跑起来了：这一版成为当前版本
+                e.putInt(K_VER, ver).putInt(K_PENDING, 0).putInt(K_RETRY, 0)
             } else {
-                // 报上来的是旧版本 → 说明这次没换成功，留着 pending 下回重试
+                // 报上来的是旧版本 → 说明这次没换成，版本号不要跟着退回去
                 e.putInt(K_RETRY, p.getInt(K_RETRY, 0) + 1)
             }
+        } else if (ver > 0) {
+            e.putInt(K_VER, ver)
         }
         e.apply()
     }
