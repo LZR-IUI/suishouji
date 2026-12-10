@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 213 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=223;</script>
+<script>/* PAGE_VER 213 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=224;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -4493,7 +4493,7 @@ function saveNoteEdit(){
   const html=cleanHtml(bodyEl.innerHTML);
   const body=bodyEl.innerText.replace(/\u00a0/g,' ').trim();
   if(!title&&!body){
-    if(editingNote.id){ S.notes=S.notes.filter(x=>x.id!==editingNote.id); save(); }
+    if(editingNote.id){ S.notes=S.notes.filter(x=>x.id!==editingNote.id); detachTripRefs(editingNote.id); save(); }
     editingNote=null; closePage('page-note'); renderNotes(); return;
   }
   const folderId=editingNote.folderId||null;   // 默认就落在当前这一层，不再中间选
@@ -4707,9 +4707,19 @@ function askDeleteNote(nid){
       <button class="btn-solid" data-act="noteDelYes" style="flex:1;background:#a8433c">确认删除</button>
     </div>`);
 }
+/** 笔记没了，把指向它的出差片段一起断掉 */
+function detachTripRefs(id){
+  Object.keys(S.trips||{}).forEach(function(d){
+    const t=S.trips[d];
+    if(t&&t.nb===id){ delete t.nb; delete t.nt; }
+  });
+}
 function doDeleteNote(){
   const id=window.__noteDel;
-  if(id) S.notes=S.notes.filter(x=>x.id!==id);
+  if(id){
+    S.notes=S.notes.filter(x=>x.id!==id);
+    detachTripRefs(id);
+  }
   save(); editingNote=null; closeSheet(); closePage('page-note'); renderNotes(); toast('已删除');
 }
 /** 已办里的条目可以删，但删之前必须再问一次 */
@@ -6806,31 +6816,63 @@ function tripNoteFolder(){
 function txtToHtml(t){
   return String(t||'').replace(/\r/g,'').split('\n').map(function(x){ return x?esc(x):'&nbsp;'; }).join('<br>');
 }
-/** 这段出差的笔记落到笔记页「出差项目汇总」：标题＝这段的项目信息，正文＝笔记内容；同一段只维护一篇 */
-function syncTripNote(days, titleText, bodyText){
+/** 这段出差关联到的那篇笔记：就是笔记页「出差项目汇总」里的同一篇，同一份数据 */
+function tripNoteOf(days){
+  const first=(days&&days.length)?(S.trips[days[0]]||{}):{};
+  return first.nb?(S.notes.find(function(x){ return x.id===first.nb; })||null):null;
+}
+/** 卡片正文以那篇笔记为准；关联过但那篇被删掉了，就当空 */
+function tripNoteBody(days){
+  const first=(days&&days.length)?(S.trips[days[0]]||{}):{};
+  const n=tripNoteOf(days);
+  if(n) return String(n.body||'').replace(/\r/g,'');
+  if(first.nb) return '';
+  return String(first.nt||'').replace(/\r/g,'');
+}
+/** 卡片标题跟着那篇笔记的标题走，没有笔记就退回项目信息 */
+function tripNoteTitle(days, proj){
+  const n=tripNoteOf(days);
+  return (n&&n.title)?String(n.title):String(proj||'');
+}
+/** 标题默认取项目信息；用户手动改过的标题不再覆盖 */
+function tripNoteAutoTitle(n, auto){
+  if(!n) return;
+  const a=String(auto||'').trim(); if(!a) return;
+  if(n.autoTitle===undefined) n.autoTitle=String(n.title||'');   // 老笔记：先当它是自动取的
+  if(!n.title || n.title===n.autoTitle) n.title=a;
+  n.autoTitle=a;
+}
+/**
+ * 出差卡片和笔记页那篇是同一篇：这里写进去的就是笔记页的记录，
+ * 在笔记页改标题/正文，卡片读到的也跟着变。
+ * onlyTitle=true：只同步标题（改项目信息时用），不碰正文。
+ */
+function syncTripNote(days, titleText, bodyText, onlyTitle){
   if(!days||!days.length) return null;
   const first=S.trips[days[0]]; if(!first) return null;
-  const body=String(bodyText||'').replace(/\r/g,'').trim();
-  let n=first.nb?S.notes.find(function(x){ return x.id===first.nb; }):null;
-  if(!body){
+  const n=tripNoteOf(days);
+  if(onlyTitle){ tripNoteAutoTitle(n, titleText); return n; }
+  const body=String(bodyText||'').replace(/\r/g,'');
+  if(!body.trim()){
     if(n) S.notes=S.notes.filter(function(x){ return x!==n; });
-    days.forEach(function(d){ if(S.trips[d]) delete S.trips[d].nb; });
+    days.forEach(function(d){ if(S.trips[d]){ delete S.trips[d].nb; S.trips[d].nt=''; } });
     return null;
   }
   const f=tripNoteFolder();
-  const ttl=String(titleText||'').trim()
-    || (days.length>1?days[0]+'–'+days[days.length-1]:days[0]);
-  if(!n){
-    n={id:uid(),title:'',body:'',html:'',folderId:f.id,fmt:null,createdAt:Date.now(),updatedAt:Date.now()};
-    S.notes.unshift(n);
+  let note=n;
+  if(!note){
+    note={id:uid(),title:'',body:'',html:'',folderId:f.id,fmt:null,createdAt:Date.now(),updatedAt:Date.now()};
+    S.notes.unshift(note);
   }
-  n.title=ttl;
-  n.body=body;
-  n.html=txtToHtml(body);
-  n.folderId=f.id;
-  n.updatedAt=Date.now();
-  days.forEach(function(d){ if(S.trips[d]) S.trips[d].nb=n.id; });
-  return n;
+  tripNoteAutoTitle(note, titleText||(days.length>1?days[0]+'–'+days[days.length-1]:days[0]));
+  if(String(note.body||'')!==body||!note.html){
+    note.body=body;
+    note.html=txtToHtml(body);          // 正文没动就别重排，保住笔记页里的富文本
+  }
+  note.folderId=f.id;
+  note.updatedAt=Date.now();
+  days.forEach(function(d){ if(S.trips[d]){ S.trips[d].nb=note.id; S.trips[d].nt=body; } });
+  return note;
 }
 /* 长按汇总卡：先看这一段的笔记，要改动再点「编辑」 */
 function tripNoteHead(days){
@@ -6848,9 +6890,10 @@ function openTripNote(from){
   const days=tripDaysOfGid(r.g); if(!days.length) return;
   window.__tnGid=r.g;
   const head=tripNoteHead(days);
-  const body=String((S.trips[days[0]]||{}).nt||'').replace(/\r/g,'').trim();
+  const body=tripNoteBody(days).trim();
+  const ttl=tripNoteTitle(days, head.proj);
   openSheet(`<div class="sheet-title"><span>${head.title} · 笔记</span><button class="x" data-act="closeSheet">✕</button></div>
-    <div class="tn-proj">${head.proj?esc(head.proj):'（这段还没填项目信息）'}</div>
+    <div class="tn-proj">${ttl?esc(ttl):'（这段还没填项目信息）'}</div>
     <div class="tn-view">${body?esc(body):'<em>还没有笔记</em>'}</div>
     <div class="sheet-actions">
       <button class="btn-ghost" data-act="tripNoteBack" style="flex:1">返回</button>
@@ -6862,9 +6905,10 @@ function tripNoteEdit(){
   const g=window.__tnGid; if(!g) return;
   const days=tripDaysOfGid(g); if(!days.length) return;
   const head=tripNoteHead(days);
-  const body=String((S.trips[days[0]]||{}).nt||'').replace(/\r/g,'');
+  const body=tripNoteBody(days);
+  const ttl=tripNoteTitle(days, head.proj);
   openSheet(`<div class="sheet-title"><span>${head.title} · 记笔记</span><button class="x" data-act="closeSheet">✕</button></div>
-    <div class="tn-proj">${head.proj?esc(head.proj):'（这段还没填项目信息）'}</div>
+    <div class="tn-proj">${ttl?esc(ttl):'（这段还没填项目信息）'}</div>
     <textarea id="tripNoteBox" class="tn-box" placeholder="比如：现场换了 3 个轴承，客户让下周回访…">${esc(body)}</textarea>
     <div class="sheet-actions">
       <button class="btn-ghost" data-act="tripNoteBack" style="flex:1">返回</button>
@@ -6877,10 +6921,10 @@ function tripNoteSave(){
   const body=(box?box.value:'').replace(/\r/g,'');
   const days=tripDaysOfGid(g);
   const proj=String((S.trips[days[0]]||{}).proj||'').trim();
-  days.forEach(function(d){ if(S.trips[d]) S.trips[d].nt=body.trim(); });
+  /* 直接写笔记页那一篇（不是另存一份），两边看到的永远是同一篇 */
   syncTripNote(days, proj, body);
   save(); renderTrip(); renderNotes();
-  toast(body.trim()?'笔记已保存到「'+TRIP_NOTE_FOLDER+'」':'笔记已清空');
+  toast(body.trim()?'笔记已同步到「'+TRIP_NOTE_FOLDER+'」':'笔记已清空');
   openTripNote(days[0]);
 }
 function tripNoteBack(){ window.__tnGid=null; openTripAll(); }
@@ -7095,11 +7139,11 @@ function tripSave(){
   const g=tripEditGid||newGid();
   const back=tripEditFromAll;
   const old0=S.trips[tripEditDays[0]]||{};
-  const nt0=old0.nt||'';
+  const nt0=tripNoteBody(tripEditDays);
   const nb0=old0.nb||null;
   tripEditDays.forEach(function(d){ S.trips[d]={t:tripPickType,note:note,proj:proj,g:g,nt:nt0,nb:nb0}; });
-  /* 项目信息改了，笔记页那篇的标题跟着改 */
-  syncTripNote(tripEditDays, proj, nt0);
+  /* 项目信息改了：只把笔记的标题跟着改（正文是那篇笔记自己的，不动） */
+  syncTripNote(tripEditDays, proj, null, true);
   save();
   tripEditGid=null; tripEditFromAll=false;
   closeSheet();
@@ -8729,7 +8773,7 @@ window.__ui={
   folderOrder:function(){ return S.folders.map(function(f){ return f.name; }); },
   state:function(){
     return {ver:PAGE_VER, tab:S._tab, folder:activeFolder, folders:S.folders.length, notes:S.notes.length,
-      memos:S.memos.length, note:S.notes[0]?{title:S.notes[0].title,body:S.notes[0].body,html:S.notes[0].html,folder:S.notes[0].folderId}:null,
+      memos:S.memos.length, note:S.notes[0]?{id:S.notes[0].id,title:S.notes[0].title,body:S.notes[0].body,html:S.notes[0].html,folder:S.notes[0].folderId}:null,
       memo:S.memos[0]?{imgs:(S.memos[0].images||[]).length,text:S.memos[0].text}:null};
   }
 };
