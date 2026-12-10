@@ -13,6 +13,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import android.provider.Settings
 import android.view.KeyEvent
 import android.webkit.JavascriptInterface
@@ -28,15 +29,18 @@ import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import java.io.File
 
 class MainActivity : Activity() {
 
     private lateinit var web: WebView
     private var fileCallback: ValueCallback<Array<Uri>>? = null
+    private var cameraFile: File? = null
     private var receiver: BroadcastReceiver? = null
 
     /** 系统栏（状态栏 / 小白条）高度，单位 dp，注入给页面的 --safe-t / --safe-b */
@@ -101,6 +105,10 @@ class MainActivity : Activity() {
                 request?.grant(request.resources)
             }
 
+            /**
+             * 笔记里加照片要用到 <input type=file>：
+             * capture 的输入框（拍照）直接拉起系统相机，普通图片输入框走相册选择器。
+             */
             override fun onShowFileChooser(
                 webView: WebView?,
                 filePathCallback: ValueCallback<Array<Uri>>?,
@@ -108,10 +116,27 @@ class MainActivity : Activity() {
             ): Boolean {
                 fileCallback?.onReceiveValue(null)
                 fileCallback = filePathCallback
+                cameraFile = null
                 return try {
-                    startActivityForResult(fileChooserParams?.createIntent(), 1001)
+                    val accepts = fileChooserParams?.acceptTypes?.joinToString(" ") ?: ""
+                    val imageOnly = accepts.isEmpty() || accepts.contains("image")
+                    val capture = fileChooserParams?.isCaptureEnabled == true
+                    if (imageOnly && capture) {
+                        startActivityForResult(cameraIntent(), 1001)
+                    } else if (imageOnly) {
+                        val pick = Intent(Intent.ACTION_GET_CONTENT).apply {
+                            type = "image/*"
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                        }
+                        startActivityForResult(
+                            Intent.createChooser(pick, "选择照片"), 1001
+                        )
+                    } else {
+                        startActivityForResult(fileChooserParams?.createIntent(), 1001)
+                    }
                     true
                 } catch (e: Exception) {
+                    cameraFile = null
                     fileCallback = null
                     false
                 }
@@ -247,13 +272,38 @@ class MainActivity : Activity() {
         }
     }
 
+    /** 拉起系统相机，照片先落到 cacheDir，回来后再交给页面 */
+    private fun cameraIntent(): Intent {
+        val f = File(cacheDir, "shot_" + System.currentTimeMillis() + ".jpg")
+        cameraFile = f
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", f)
+        val cam = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+            putExtra(MediaStore.EXTRA_OUTPUT, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT)
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CAMERA), 2003)
+        }
+        return cam
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (requestCode == 1001) {
             val cb = fileCallback ?: return
             fileCallback = null
-            val result = if (resultCode == RESULT_OK && data != null)
-                WebChromeClient.FileChooserParams.parseResult(resultCode, data)
-            else null
+            val cam = cameraFile
+            cameraFile = null
+            val fromCam = cam != null && cam.exists() && cam.length() > 0 &&
+                (data == null || data.data == null)
+            val result: Array<Uri>? = when {
+                fromCam -> arrayOf(FileProvider.getUriForFile(this, "$packageName.fileprovider", cam!!))
+                resultCode == RESULT_OK && data != null ->
+                    WebChromeClient.FileChooserParams.parseResult(resultCode, data)
+                else -> null
+            }
             cb.onReceiveValue(result ?: arrayOf())
             return
         }

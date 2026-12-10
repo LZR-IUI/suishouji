@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 213 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=225;</script>
+<script>/* PAGE_VER 213 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=226;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -454,7 +454,10 @@ body.dark .sr-t b,body.dark .sr-s b{color:#e2a473;}
   box-shadow:0 18px 40px -26px rgba(20,34,28,.6), inset 0 1px 0 rgba(255,255,255,.9);
   -webkit-backdrop-filter:blur(22px) saturate(1.5);backdrop-filter:blur(22px) saturate(1.5);
   overflow:hidden;}
-.nt-tools{display:flex;align-items:center;gap:6px;padding:8px 12px;border-bottom:1px solid rgba(0,0,0,.045);flex:none;}
+.nt-tools{display:flex;align-items:center;gap:6px;padding:8px 12px;border-bottom:1px solid rgba(0,0,0,.045);flex:none;
+  overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none;}
+.nt-tools::-webkit-scrollbar{display:none;}
+.nt-tools>*{flex:none;}
 .nt-b{width:30px;height:30px;border-radius:9px;font-size:14px;font-weight:700;color:var(--ink2);
   background:rgba(255,255,255,.5);border:1px solid rgba(255,255,255,.72);}
 .nt-b.on{background:rgba(47,106,81,.9);color:#fff;border-color:transparent;}
@@ -474,6 +477,15 @@ body.glassdark .nt-sz-b.on,body.dark .nt-sz-b.on{background:rgba(255,255,255,.28
 .note-rich{flex:1;min-height:120px;overflow-y:auto;padding:14px 16px calc(20px + var(--safe-b));
   font-size:15px;line-height:1.8;color:var(--ink2);outline:none;-webkit-user-select:text;user-select:text;}
 .note-rich:empty::before{content:attr(data-ph);color:var(--sub);}
+/* 笔记里的照片：图片本体按 data-img 存在 IndexedDB，正文里只留占位 id */
+.note-rich img.nt-photo{display:block;max-width:100%;height:auto;margin:8px 0;border-radius:11px;
+  border:1px solid rgba(255,255,255,.6);box-shadow:0 6px 18px -10px rgba(0,0,0,.45);}
+.note-rich img.nt-photo.miss{min-height:64px;background:rgba(0,0,0,.06);border-style:dashed;}
+.nt-ph{width:auto;min-width:30px;height:30px;padding:0 8px;border-radius:9px;font-size:11.5px;font-weight:600;
+  white-space:nowrap;color:var(--ink2);background:rgba(255,255,255,.5);border:1px solid rgba(255,255,255,.72);
+  display:inline-flex;align-items:center;gap:4px;}
+.nt-ph:active{transform:scale(.94);}
+body.glassdark .nt-ph,body.dark .nt-ph{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.22);color:#e7efe9;}
 body.glass .note-paper{background-color:rgba(255,255,255,.34);}
 body.glassdark .note-paper,body.dark .note-paper{background-color:rgba(255,255,255,.08);border-color:rgba(255,255,255,.16);}
 body.glassdark .note-rich,body.dark .note-rich{color:#dde7e1;}
@@ -3157,6 +3169,12 @@ body.glass:not(.dark) .gband-b{
           <button class="nt-sz-b on" data-act="rtSize" data-k="m">中</button>
           <button class="nt-sz-b" data-act="rtSize" data-k="l">大</button>
         </span>
+        <button class="nt-ph" data-act="ntCam" aria-label="拍照">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.4-2h6.2L16 8h4v11H4z"/><circle cx="12" cy="13" r="3.2"/></svg>拍照
+        </button>
+        <button class="nt-ph" data-act="ntAlbum" aria-label="相册">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M6.5 16l4-4.2 3 3 2-2 2 3.2"/><circle cx="8.4" cy="9" r="1.3"/></svg>相册
+        </button>
         <span class="nt-sep"></span>
         <button class="nt-c" data-act="rtColor" data-v="#1e2a24" style="background:#1e2a24" aria-label="黑色"></button>
         <button class="nt-c" data-act="rtColor" data-v="#2f6a51" style="background:#2f6a51" aria-label="绿色"></button>
@@ -4479,6 +4497,8 @@ function openNoteEditor(id){
   editingNote={id:id||null, folderId:(n&&folderById(n.folderId))?n.folderId:(activeFolder||null)};
   $('#noteTitle').value=n?n.title:'';
   $('#noteBody').innerHTML=noteHtmlOf(n);
+  hydrateNoteImgs();
+  ntCaretOn=false;
   $('#noteDelBtn').style.display=id?'grid':'none';
   $$('.nt-b').forEach(b=>b.classList.remove('on'));
   rtSizeMark('m');
@@ -4486,13 +4506,65 @@ function openNoteEditor(id){
   openPage('page-note');
   if(!id) setTimeout(()=>$('#noteTitle').focus(),320);
 }
+
+/* ---- 笔记照片：正文只存 <img data-img="id">，像素在 IndexedDB 里 ---- */
+function hydrateNoteImgs(){
+  const body=$('#noteBody'); if(!body) return;
+  body.querySelectorAll('img[data-img]').forEach(function(im){
+    const d=imgCache[im.getAttribute('data-img')];
+    if(d){ im.src=d; im.classList.remove('miss'); }
+    else { im.removeAttribute('src'); im.classList.add('miss'); }
+  });
+}
+/** 存盘时把图片 src 摘掉，只留占位 id，正文不会把 base64 塞进 localStorage */
+function noteHtmlSnapshot(el){
+  const c=el.cloneNode(true);
+  c.querySelectorAll('img[data-img]').forEach(function(im){ im.removeAttribute('src'); });
+  return c.innerHTML;
+}
+function ntInsertPhoto(id){
+  const body=$('#noteBody'); const data=imgCache[id]; if(!body||!data) return;
+  body.focus();
+  const blk=document.createElement('div');
+  const im=document.createElement('img');
+  im.className='nt-photo'; im.setAttribute('data-img',id); im.src=data;
+  blk.appendChild(im);
+  const s=document.getSelection();
+  let r=null;
+  if(ntCaretOn&&s&&s.rangeCount&&body.contains(s.anchorNode)) r=s.getRangeAt(0);
+  if(r){
+    r.deleteContents();
+    r.insertNode(blk);
+    try{
+      const after=document.createRange(); after.setStartAfter(blk); after.collapse(true);
+      s.removeAllRanges(); s.addRange(after);
+    }catch(e){}
+  }else{
+    /* 光标不在正文里（比如刚点按钮）就老老实实追加到最后，别插到开头去 */
+    body.appendChild(blk);
+    try{
+      const after=document.createRange(); after.selectNodeContents(body); after.collapse(false);
+      s.removeAllRanges(); s.addRange(after);
+    }catch(e){}
+  }
+  blk.scrollIntoView({block:'nearest'});
+  noteSel=null;
+  toast('照片已加到正文，点「完成」保存');
+}
+function ntPickPhoto(cam){
+  if(!editingNote) return;
+  pendingTarget='note';
+  (cam?$('#fileCam'):$('#fileAlbum')).click();
+}
 function saveNoteEdit(){
   if(!editingNote) return;
   const bodyEl=$('#noteBody');
   const title=$('#noteTitle').value.trim();
-  const html=cleanHtml(bodyEl.innerHTML);
-  const body=bodyEl.innerText.replace(/\u00a0/g,' ').trim();
-  if(!title&&!body){
+  const html=cleanHtml(noteHtmlSnapshot(bodyEl));
+  let body=bodyEl.innerText.replace(/\u00a0/g,' ').trim();
+  const imgs=bodyEl.querySelectorAll('img[data-img]').length;
+  if(!body&&imgs) body='[照片]';   // 只有照片的笔记，卡片上也得有个说明
+  if(!title&&!body&&!imgs){
     if(editingNote.id){ S.notes=S.notes.filter(x=>x.id!==editingNote.id); detachTripRefs(editingNote.id); save(); }
     editingNote=null; closePage('page-note'); renderNotes(); return;
   }
@@ -4508,19 +4580,39 @@ function saveNoteEdit(){
 
 /* ---- 富文本工具条：点按钮前先把选区留住，否则一失焦就没了 ---- */
 let noteSel=null;
+let ntCaretOn=false;   // 用户是否真的把光标点进了正文（没点过就追加到末尾，不插到开头）
 (function bindNoteRich(){
   const body=$('#noteBody'); if(!body) return;
   function keep(){
     const s=document.getSelection();
-    if(s&&s.rangeCount&&body.contains(s.anchorNode)) noteSel=s.getRangeAt(0).cloneRange();
+    if(s&&s.rangeCount&&body.contains(s.anchorNode)){ noteSel=s.getRangeAt(0).cloneRange(); ntCaretOn=true; }
   }
   body.addEventListener('keyup',keep);
   body.addEventListener('input',keep);
   body.addEventListener('touchend',keep,{passive:true});
   body.addEventListener('mouseup',keep);
   const tools=document.querySelector('#page-note .nt-tools');
-  if(tools) tools.addEventListener('pointerdown',function(e){ if(e.target.closest('.nt-b,.nt-c,.nt-sz-b')) e.preventDefault(); });
+  if(tools) tools.addEventListener('pointerdown',function(e){ if(e.target.closest('.nt-b,.nt-c,.nt-sz-b,.nt-ph')) e.preventDefault(); });
+  /* 点正文里的照片：给个「删掉这张」的确认，别让人只能靠光标删 */
+  body.addEventListener('click',function(e){
+    const im=e.target.closest&&e.target.closest('img.nt-photo');
+    if(!im) return;
+    ntPhotoAsk(im);
+  });
 })();
+let ntAskImg=null;
+function ntPhotoAsk(im){
+  ntAskImg=im;
+  openSheet(`<div class="sheet-title"><span>这张照片</span><button class="x" data-act="closeSheet">✕</button></div>
+    <div class="sheet-actions">
+      <button class="btn-ghost" data-act="closeSheet" style="flex:1">留着</button>
+      <button class="btn-solid" data-act="ntPhotoDel" style="flex:1;background:#a8433c">删掉这张</button>
+    </div>`);
+}
+function ntPhotoDel(){
+  if(ntAskImg&&ntAskImg.parentNode) ntAskImg.parentNode.removeChild(ntAskImg);
+  ntAskImg=null; closeSheet(); toast('已从正文删掉，别忘了点完成');
+}
 function rtRestore(){
   const body=$('#noteBody');
   try{ body.focus(); }catch(e){}
@@ -8005,6 +8097,9 @@ document.addEventListener('click',function(e){
     } break;
     case 'saveMemoEdit': saveMemoEdit(); break;
     case 'memoEditCam': pendingTarget='edit'; $('#fileCam').click(); break;
+    case 'ntCam': ntPickPhoto(true); break;
+    case 'ntAlbum': ntPickPhoto(false); break;
+    case 'ntPhotoDel': ntPhotoDel(); break;
     case 'memoEditAlbum': pendingTarget='edit'; $('#fileAlbum').click(); break;
     case 'rmEditImg': {
       const i=+el.dataset.i;
@@ -8550,6 +8645,9 @@ $('#fileCam').addEventListener('change',async function(){
   if(files.length){
     if(pendingTarget==='quick'){
       await handleFiles(files,quickImages); renderQuickThumbs();
+    }else if(pendingTarget==='note'){
+      const ids=await handleFiles(files,[]);
+      (ids||[]).forEach(function(id){ ntInsertPhoto(id); });
     }else if(editingMemo){
       await handleFiles(files,editingMemo.images); renderMemoEditThumbs();
     }
@@ -8561,6 +8659,9 @@ $('#fileAlbum').addEventListener('change',async function(){
   if(files.length){
     if(pendingTarget==='quick'){
       await handleFiles(files,quickImages); renderQuickThumbs();
+    }else if(pendingTarget==='note'){
+      const ids=await handleFiles(files,[]);
+      (ids||[]).forEach(function(id){ ntInsertPhoto(id); });
     }else if(editingMemo){
       await handleFiles(files,editingMemo.images); renderMemoEditThumbs();
     }
