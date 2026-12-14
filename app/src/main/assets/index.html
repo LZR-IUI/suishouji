@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 235 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=235;</script>
+<script>/* PAGE_VER 236 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=236;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -470,6 +470,7 @@ body.dark .sr-t b,body.dark .sr-s b{color:#e2a473;}
   background:rgba(255,255,255,.5);border:1px solid rgba(255,255,255,.72);}
 .nt-b.on{background:rgba(47,106,81,.9);color:#fff;border-color:transparent;}
 .nt-b:active{transform:scale(.94);}
+.nt-b svg{width:16px;height:16px;display:block;margin:0 auto;}
 .nt-sz{display:flex;align-items:center;gap:2px;padding:2px;border-radius:10px;flex:none;
   background:rgba(255,255,255,.42);border:1px solid rgba(255,255,255,.72);}
 .nt-sz-b{width:24px;height:23px;border-radius:8px;font-size:11px;font-weight:700;color:var(--ink2);
@@ -3254,6 +3255,10 @@ body.glass:not(.dark) .gband-b{
         <button class="nt-c" data-act="rtColor" data-v="#a8433c" style="background:#a8433c" aria-label="红色"></button>
         <button class="nt-c" data-act="rtColor" data-v="#2f6b9a" style="background:#2f6b9a" aria-label="蓝色"></button>
         <button class="nt-c" data-act="rtColor" data-v="#8a6a1f" style="background:#8a6a1f" aria-label="褐色"></button>
+        <span class="nt-sep"></span>
+        <button class="nt-b nt-paste" data-act="ntPaste" aria-label="粘贴图片" title="粘贴图片" onpointerdown="event.preventDefault()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="3.6" width="8" height="3.6" rx="1.4"/><path d="M16 5.2h2.4A1.6 1.6 0 0 1 20 6.8v12.6a1.6 1.6 0 0 1-1.6 1.6H5.6A1.6 1.6 0 0 1 4 19.4V6.8a1.6 1.6 0 0 1 1.6-1.6H8"/><path d="M12 11.4v5.4"/><path d="M9.6 13.8 12 11.4l2.4 2.4"/></svg>
+        </button>
       </div>
       <div class="note-body-wrap">
         <div id="noteBody" class="note-rich" contenteditable="true" data-ph="开始写…"></div>
@@ -4746,6 +4751,94 @@ function ntLiftBlock(im){
   if(blk!==im) blk.classList.add('nt-fig');
   return blk;
 }
+
+/* ================= 粘贴：剪贴板里的图直接落进正文 ================= */
+/** dataURL 太大就先缩到 1400px，再交回去存图库 */
+function ntPasteShrink(data,maxSide){
+  maxSide=maxSide||1400;
+  return new Promise(function(res){
+    try{
+      const im=new Image();
+      im.onload=function(){
+        let w=im.naturalWidth||im.width, h=im.naturalHeight||im.height;
+        if(!w||!h){ res(data); return; }
+        const sc=Math.min(1,maxSide/Math.max(w,h));
+        if(sc>=1&&data.length<900000){ res(data); return; }
+        w=Math.max(1,Math.round(w*sc)); h=Math.max(1,Math.round(h*sc));
+        const cv=document.createElement('canvas'); cv.width=w; cv.height=h;
+        cv.getContext('2d').drawImage(im,0,0,w,h);
+        try{ res(cv.toDataURL('image/jpeg',0.82)); }catch(e){ res(data); }
+      };
+      im.onerror=function(){ res(data); };
+      im.src=data;
+    }catch(e){ res(data); }
+  });
+}
+/* 取剪贴板里的图：先问原生壳（WebView 里最靠得住），再试标准 read */
+async function ntClipImage(){
+  let data='';
+  try{ if(window.AndroidNative&&typeof AndroidNative.readClipImage==='function') data=AndroidNative.readClipImage()||''; }catch(e){ data=''; }
+  if(data&&data.indexOf('data:image/')===0) return data;
+  try{
+    if(navigator.clipboard&&navigator.clipboard.read){
+      const items=await navigator.clipboard.read();
+      for(const it of items){
+        const ty=(it.types||[]).filter(function(t){ return t.indexOf('image/')===0; })[0];
+        if(!ty) continue;
+        const blob=await it.getType(ty);
+        const d=await new Promise(function(r){
+          const fr=new FileReader(); fr.onload=function(){ r(fr.result); }; fr.onerror=function(){ r(''); };
+          fr.readAsDataURL(blob);
+        });
+        if(d&&d.indexOf('data:image/')===0) return d;
+      }
+    }
+  }catch(e){}
+  return '';
+}
+/** 把剪贴板里的图落成正文照片 */
+async function ntPasteImage(){
+  const data=await ntClipImage();
+  if(!(data&&data.indexOf('data:image/')===0)){ toast('剪贴板里没有图片'); return false; }
+  const small=await ntPasteShrink(data);
+  const id='img_'+uid();
+  putImg(id,small);
+  ntInsertPhoto(id);
+  toast('已粘贴');
+  return true;
+}
+/* 只有光标在笔记正文里才接这活；纯文字粘贴交回系统默认，不动它 */
+document.addEventListener('paste',async function(e){
+  const body=$('#noteBody');
+  if(!body||!e.target||(e.target!==body&&!body.contains(e.target))) return;
+  const cd=e.clipboardData;
+  let files=[];
+  try{
+    if(cd&&cd.files&&cd.files.length){
+      files=Array.from(cd.files).filter(function(f){ return f&&/^image\//.test(f.type); });
+    }else if(cd&&cd.items&&cd.items.length){
+      Array.from(cd.items).forEach(function(it){
+        if(it&&it.kind==='file'&&/^image\//.test(it.type)){ const f=it.getAsFile(); if(f) files.push(f); }
+      });
+    }
+  }catch(err){}
+  if(files.length){
+    e.preventDefault();
+    const ids=await handleFiles(files,[]);
+    (ids||[]).forEach(function(id){ ntInsertPhoto(id); });
+    return;
+  }
+  /* WebView 里剪贴板的图通常不在 files 里，回头向原生桥要一次 */
+  let data='';
+  try{ if(window.AndroidNative&&typeof AndroidNative.readClipImage==='function') data=AndroidNative.readClipImage()||''; }catch(err){ data=''; }
+  if(data&&data.indexOf('data:image/')===0){
+    e.preventDefault();
+    const small=await ntPasteShrink(data);
+    const id='img_'+uid();
+    putImg(id,small);
+    ntInsertPhoto(id);
+  }
+},true);
 function ntPickPhoto(cam){
   if(!editingNote) return;
   pendingTarget='note';
@@ -8709,6 +8802,7 @@ document.addEventListener('click',function(e){
     case 'ntPhotoEdit': ntPhotoEdit(); break;
     case 'ntPhotoDoodle': ntPhotoDoodle(); break;
     case 'ntPhotoCopy': ntPhotoCopy(); break;
+    case 'ntPaste': ntPasteImage(); break;
     case 'doodleCancel': doCancel(); break;
     case 'doodleSave': doSave(); break;
     case 'doColor': doColor(el.dataset.v, el); break;
