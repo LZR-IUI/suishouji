@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 213 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=226;</script>
+<script>/* PAGE_VER 213 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=227;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -42,6 +42,9 @@
 html,body{height:100%;}
 body{
   margin:0;
+  /* 全局禁止长按选中文字/系统菜单：只有输入框和富文本编辑区例外（见文件末尾的 .allow-select 规则） */
+  -webkit-user-select:none;user-select:none;
+  -webkit-touch-callout:none;
   background:
     radial-gradient(1100px 700px at 12% -10%, #dfe8e0 0%, rgba(223,232,224,0) 62%),
     radial-gradient(900px 700px at 92% 8%, #f0e6da 0%, rgba(240,230,218,0) 58%),
@@ -55,6 +58,9 @@ body{
 }
 button{font-family:inherit;font-size:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;}
 input,textarea,select{font-family:inherit;font-size:inherit;color:inherit;}
+/* 只有真正在写字的元素才允许选中、才出系统菜单 */
+input,textarea,[contenteditable="true"],[contenteditable=""],.note-rich,.allow-select{
+  -webkit-user-select:text;user-select:text;-webkit-touch-callout:default;}
 textarea{resize:none;}
 
 /* ===== 手机外框 ===== */
@@ -476,6 +482,36 @@ body.glassdark .nt-sz-b.on,body.dark .nt-sz-b.on{background:rgba(255,255,255,.28
   box-shadow:0 2px 6px -3px rgba(0,0,0,.45);}
 .note-rich{flex:1;min-height:120px;overflow-y:auto;padding:14px 16px calc(20px + var(--safe-b));
   font-size:15px;line-height:1.8;color:var(--ink2);outline:none;-webkit-user-select:text;user-select:text;}
+/* 正文外包一层，底部那颗拍照键就钉在它下沿，滚正文也不会跟着跑 */
+.note-body-wrap{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;}
+.note-body-wrap .note-rich{padding-bottom:calc(96px + var(--safe-b));}
+.nt-cam{
+  position:absolute;left:50%;bottom:calc(16px + var(--safe-b));transform:translateX(-50%);
+  z-index:7;height:50px;padding:0 21px 0 17px;border-radius:25px;
+  display:inline-flex;align-items:center;gap:9px;
+  font-size:13.5px;font-weight:600;letter-spacing:.3px;color:var(--ink);
+  background:rgba(255,255,255,.66);border:1px solid rgba(255,255,255,.9);
+  -webkit-backdrop-filter:blur(20px) saturate(1.7);backdrop-filter:blur(20px) saturate(1.7);
+  box-shadow:0 12px 28px -14px rgba(20,40,32,.55),0 1px 0 rgba(255,255,255,.7) inset;
+  transition:transform .16s ease,background .16s ease,color .16s ease,box-shadow .16s ease;
+  -webkit-user-select:none;user-select:none;touch-action:none;
+}
+.nt-cam .nc-ic{width:23px;height:23px;display:grid;place-items:center;color:var(--accent);flex:none;transition:color .16s;}
+.nt-cam .nc-ic svg{width:23px;height:23px;}
+.nt-cam .nc-tx{white-space:nowrap;}
+.nt-cam:active{transform:translateX(-50%) scale(.955);}
+.nt-cam.hold{background:var(--accent);border-color:rgba(255,255,255,.35);color:#fff;
+  box-shadow:0 14px 30px -12px rgba(30,70,55,.75);}
+.nt-cam.hold .nc-ic{color:#fff;}
+body.glassdark .nt-cam,body.dark .nt-cam{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.28);color:#eef5f0;
+  box-shadow:0 12px 28px -14px rgba(0,0,0,.7),0 1px 0 rgba(255,255,255,.16) inset;}
+body.glassdark .nt-cam .nc-ic,body.dark .nt-cam .nc-ic{color:#9fd0bd;}
+/* 拖动中的照片 */
+.note-rich img.nt-photo.dragging{opacity:.28;}
+.nt-ghost{position:fixed;z-index:9999;pointer-events:none;border-radius:11px;overflow:hidden;
+  box-shadow:0 18px 40px -14px rgba(0,0,0,.6);opacity:.94;transform:translate(-50%,-50%) scale(.9);}
+.nt-ghost img{display:block;width:100%;height:auto;}
+.nt-drop{height:3px;margin:4px 0;border-radius:2px;background:var(--accent);opacity:.85;}
 .note-rich:empty::before{content:attr(data-ph);color:var(--sub);}
 /* 笔记里的照片：图片本体按 data-img 存在 IndexedDB，正文里只留占位 id */
 .note-rich img.nt-photo{display:block;max-width:100%;height:auto;margin:8px 0;border-radius:11px;
@@ -497,6 +533,9 @@ body.glassdark .note-rich,body.dark .note-rich{color:#dde7e1;}
   background:#fcfcfa;border:1px solid rgba(0,0,0,.06);
   box-shadow:0 14px 34px -24px rgba(20,34,28,.7);}
 #padCanvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;}
+#doBase,#doInk{position:absolute;inset:0;width:100%;height:100%;touch-action:none;}
+#doInk{z-index:2;}
+body.glassdark #page-doodle,body.dark #page-doodle{background:rgba(30,38,34,.86);}
 .pad-bar{flex:none;display:flex;align-items:center;gap:6px;padding:6px 10px calc(8px + var(--safe-b));flex-wrap:nowrap;}
 .pad-c{width:22px;height:22px;flex:none;border-radius:50%;border:1px solid rgba(255,255,255,.9);
   box-shadow:0 2px 6px -3px rgba(0,0,0,.5);padding:0;}
@@ -3169,12 +3208,6 @@ body.glass:not(.dark) .gband-b{
           <button class="nt-sz-b on" data-act="rtSize" data-k="m">中</button>
           <button class="nt-sz-b" data-act="rtSize" data-k="l">大</button>
         </span>
-        <button class="nt-ph" data-act="ntCam" aria-label="拍照">
-          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.4-2h6.2L16 8h4v11H4z"/><circle cx="12" cy="13" r="3.2"/></svg>拍照
-        </button>
-        <button class="nt-ph" data-act="ntAlbum" aria-label="相册">
-          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M6.5 16l4-4.2 3 3 2-2 2 3.2"/><circle cx="8.4" cy="9" r="1.3"/></svg>相册
-        </button>
         <span class="nt-sep"></span>
         <button class="nt-c" data-act="rtColor" data-v="#1e2a24" style="background:#1e2a24" aria-label="黑色"></button>
         <button class="nt-c" data-act="rtColor" data-v="#2f6a51" style="background:#2f6a51" aria-label="绿色"></button>
@@ -3182,7 +3215,50 @@ body.glass:not(.dark) .gband-b{
         <button class="nt-c" data-act="rtColor" data-v="#2f6b9a" style="background:#2f6b9a" aria-label="蓝色"></button>
         <button class="nt-c" data-act="rtColor" data-v="#8a6a1f" style="background:#8a6a1f" aria-label="褐色"></button>
       </div>
-      <div id="noteBody" class="note-rich" contenteditable="true" data-ph="开始写…"></div>
+      <div class="note-body-wrap">
+        <div id="noteBody" class="note-rich" contenteditable="true" data-ph="开始写…"></div>
+        <button class="nt-cam" id="ntCamBtn" aria-label="拍照，长按进相册">
+          <span class="nc-ic">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3.6 8.4h3.2l1.5-2.2h7.4l1.5 2.2h3.2v11H3.6z"/><circle cx="12" cy="13.4" r="3.4"/></svg>
+          </span>
+          <span class="nc-tx" id="ntCamTx">拍照</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 子页：照片涂鸦 ===== -->
+  <div class="page" id="page-doodle">
+    <header class="note-head">
+      <button class="nh-ic" data-act="doodleCancel" aria-label="放弃">
+        <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+      <span class="pad-title">涂鸦</span>
+      <button class="nh-ic ok" data-act="doodleSave" aria-label="保存">
+        <svg viewBox="0 0 24 24"><path d="M5 12.6l4.4 4.4L19 7.4"/></svg>
+      </button>
+    </header>
+    <div class="pad-wrap"><canvas id="doBase"></canvas><canvas id="doInk"></canvas></div>
+    <div class="pad-bar">
+      <button class="pad-c on" data-act="doColor" data-v="#c0392b" style="background:#c0392b" aria-label="红"></button>
+      <button class="pad-c" data-act="doColor" data-v="#f2c14e" style="background:#f2c14e" aria-label="黄"></button>
+      <button class="pad-c" data-act="doColor" data-v="#2f6b9a" style="background:#2f6b9a" aria-label="蓝"></button>
+      <button class="pad-c" data-act="doColor" data-v="#1e2a24" style="background:#1e2a24" aria-label="黑"></button>
+      <button class="pad-c" data-act="doColor" data-v="#ffffff" style="background:#ffffff" aria-label="白"></button>
+      <span class="nt-sep"></span>
+      <button class="pad-b" data-act="doSize" data-v="3">细</button>
+      <button class="pad-b on" data-act="doSize" data-v="7">中</button>
+      <button class="pad-b" data-act="doSize" data-v="14">粗</button>
+      <span class="nt-sep"></span>
+      <button class="pad-b ic" data-act="doEraser" aria-label="橡皮">
+        <svg viewBox="0 0 24 24"><path d="M8.6 18.5H19"/><path d="M15.4 5.6l3.1 3.1-8.6 8.6H6.6L4.5 15.1z"/></svg>
+      </button>
+      <button class="pad-b ic" data-act="doUndo" aria-label="撤销">
+        <svg viewBox="0 0 24 24"><path d="M9 6.5L4.5 11l4.5 4.5"/><path d="M4.8 11h9.2a5 5 0 0 1 0 10h-3"/></svg>
+      </button>
+      <button class="pad-b ic" data-act="doClear" aria-label="还原">
+        <svg viewBox="0 0 24 24"><path d="M5 7h14"/><path d="M9 7V5h6v2"/><path d="M7 7l.9 12.2A2 2 0 0 0 9.9 21h4.2a2 2 0 0 0 2-1.8L17 7"/></svg>
+      </button>
     </div>
   </div>
 
@@ -4556,6 +4632,180 @@ function ntPickPhoto(cam){
   pendingTarget='note';
   (cam?$('#fileCam'):$('#fileAlbum')).click();
 }
+
+/* ================= 笔记照片涂鸦：底层铺照片，上层画字，橡皮只擦上层 ================= */
+const DO={c:'#c0392b',w:7,eraser:false,hist:[],drawing:false,imgId:null,photo:null,box:null,dpr:1,lx:0,ly:0};
+function doBase(){ return $('#doBase'); }
+function doInk(){ return $('#doInk'); }
+function doSnap(){
+  const c=doInk(); if(!c||!c.width) return;
+  DO.hist.push(c.toDataURL('image/png'));
+  if(DO.hist.length>12) DO.hist.shift();
+}
+function doLayout(){
+  const wrap=document.querySelector('#page-doodle .pad-wrap'); if(!wrap||!DO.photo) return;
+  const r=wrap.getBoundingClientRect(); if(!r.width||!r.height) return;
+  const dpr=Math.min(2,window.devicePixelRatio||1); DO.dpr=dpr;
+  const bw=Math.round(r.width*dpr), bh=Math.round(r.height*dpr);
+  const base=doBase(), ink=doInk(); if(!base||!ink) return;
+  base.width=bw; base.height=bh;
+  const g=base.getContext('2d');
+  g.setTransform(1,0,0,1,0,0);
+  g.fillStyle='#101614'; g.fillRect(0,0,bw,bh);
+  const pw=DO.photo.naturalWidth, ph=DO.photo.naturalHeight;
+  const sc=Math.min(r.width/pw, r.height/ph);
+  const w=pw*sc, h=ph*sc, x=(r.width-w)/2, y=(r.height-h)/2;
+  DO.box={x:x,y:y,w:w,h:h};
+  try{ g.drawImage(DO.photo, x*dpr, y*dpr, w*dpr, h*dpr); }catch(e){}
+  // 涂鸦层只铺在照片上，画出去的部分不会白画
+  ink.width=Math.round(w*dpr); ink.height=Math.round(h*dpr);
+  ink.style.left=x+'px'; ink.style.top=y+'px';
+  ink.style.width=w+'px'; ink.style.height=h+'px';
+  const ig=ink.getContext('2d');
+  ig.setTransform(1,0,0,1,0,0); ig.clearRect(0,0,ink.width,ink.height);
+  DO.hist=[]; DO.drawing=false;
+}
+function openDoodle(im){
+  const id=im&&im.getAttribute('data-img');
+  const data=id?imgCache[id]:null;
+  if(!id||!data){ toast('这张图打不开，可能被清过'); return; }
+  DO.imgId=id; DO.c='#c0392b'; DO.w=7; DO.eraser=false; DO.hist=[]; DO.drawing=false;
+  $$('#page-doodle .pad-c').forEach(function(b){ b.classList.toggle('on', b.dataset.v===DO.c); });
+  $$('#page-doodle .pad-b').forEach(function(b){
+    if(b.dataset.act==='doSize') b.classList.toggle('on', +b.dataset.v===DO.w);
+    if(b.dataset.act==='doEraser') b.classList.remove('on');
+  });
+  const ph=new Image();
+  ph.onload=function(){
+    DO.photo=ph;
+    openPage('page-doodle');
+    const b=doBase(), i=doInk();
+    if(b){ b.width=0; b.height=0; } if(i){ i.width=0; i.height=0; }
+    setTimeout(doLayout,80);
+  };
+  ph.onerror=function(){ toast('这张图读不出来'); };
+  ph.src=data;
+}
+function doCancel(){
+  closePage('page-doodle');
+  DO.photo=null; DO.box=null; DO.hist=[];
+}
+function doSave(){
+  if(!DO.photo||!DO.box){ doCancel(); return; }
+  const W=DO.photo.naturalWidth, H=DO.photo.naturalHeight;
+  if(!W||!H){ doCancel(); return; }
+  const out=document.createElement('canvas'); out.width=W; out.height=H;
+  const g=out.getContext('2d');
+  const b=DO.box, d=DO.dpr;
+  const ink=doInk();
+  try{
+    g.drawImage(doBase(), b.x*d, b.y*d, b.w*d, b.h*d, 0, 0, W, H);
+    if(ink) g.drawImage(ink, 0, 0, ink.width, ink.height, 0, 0, W, H);
+  }catch(e){ toast('合成失败，再试一次'); return; }
+  const url=out.toDataURL('image/jpeg',0.92);
+  putImg(DO.imgId, url);
+  document.querySelectorAll('#noteBody img[data-img="'+DO.imgId+'"]').forEach(function(im){ im.src=url; });
+  closePage('page-doodle');
+  DO.photo=null; DO.box=null; DO.hist=[];
+  ntCaretOn=false;
+  toast('涂鸦已存进这张照片，点「完成」保存笔记');
+}
+function doUndo(){
+  const c=doInk(); if(!c||!c.width||!DO.hist.length) return;
+  const snap=DO.hist.pop();
+  const g=c.getContext('2d');
+  g.setTransform(1,0,0,1,0,0);
+  g.clearRect(0,0,c.width,c.height);
+  const im=new Image();
+  im.onload=function(){ try{ g.drawImage(im,0,0); }catch(e){} };
+  im.src=snap;
+}
+function doClear(){
+  const c=doInk(); if(!c) return;
+  const g=c.getContext('2d');
+  g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,c.width,c.height);
+  DO.hist=[];
+}
+function doColor(v,btn){
+  DO.c=v; DO.eraser=false;
+  $$('#page-doodle .pad-c').forEach(function(b){ b.classList.toggle('on', b===btn); });
+  $$('#page-doodle .pad-b[data-act="doEraser"]').forEach(function(b){ b.classList.remove('on'); });
+}
+function doSize(v,btn){
+  DO.w=+v||7;
+  $$('#page-doodle .pad-b[data-act="doSize"]').forEach(function(b){ b.classList.toggle('on', b===btn); });
+}
+function doEraser(btn){
+  DO.eraser=!DO.eraser;
+  if(btn) btn.classList.toggle('on', DO.eraser);
+}
+(function bindDoodle(){
+  const c=doInk(); if(!c) return;
+  function pos(e){ const r=c.getBoundingClientRect(); return {x:e.clientX-r.left, y:e.clientY-r.top}; }
+  function stroke(g,from,to){
+    g.lineCap='round'; g.lineJoin='round';
+    if(DO.eraser){ g.globalCompositeOperation='destination-out'; g.strokeStyle='rgba(0,0,0,1)'; g.lineWidth=Math.max(18,DO.w*2.6); }
+    else { g.globalCompositeOperation='source-over'; g.strokeStyle=DO.c; g.lineWidth=DO.w; }
+    g.beginPath(); g.moveTo(from.x,from.y); g.lineTo(to.x,to.y); g.stroke();
+  }
+  c.addEventListener('pointerdown',function(e){
+    if(!c.width) doLayout();
+    doSnap();
+    DO.drawing=true;
+    const p=pos(e); DO.lx=p.x; DO.ly=p.y;
+    const g=c.getContext('2d');
+    g.setTransform(DO.dpr,0,0,DO.dpr,0,0);
+    stroke(g,p,{x:p.x+0.01,y:p.y});
+    try{ c.setPointerCapture(e.pointerId); }catch(err){}
+    e.preventDefault();
+  },{passive:false});
+  c.addEventListener('pointermove',function(e){
+    if(!DO.drawing) return;
+    const p=pos(e);
+    const g=c.getContext('2d');
+    g.setTransform(DO.dpr,0,0,DO.dpr,0,0);
+    stroke(g,{x:DO.lx,y:DO.ly},p);
+    DO.lx=p.x; DO.ly=p.y;
+    e.preventDefault();
+  },{passive:false});
+  ['pointerup','pointercancel'].forEach(function(ev){
+    c.addEventListener(ev,function(){ DO.drawing=false; },{passive:true});
+  });
+  window.addEventListener('resize',function(){
+    if($('#page-doodle')&&$('#page-doodle').classList.contains('on')) doLayout();
+  });
+})();
+
+/* ---- 笔记页底部那颗拍照键：点一下拍照，按住不放进相册 ---- */
+(function bindNtCam(){
+  const btn=$('#ntCamBtn'); if(!btn) return;
+  const tx=$('#ntCamTx');
+  let timer=0, fired=false;
+  function reset(){
+    clearTimeout(timer); timer=0;
+    btn.classList.remove('hold');
+    if(tx) tx.textContent='拍照';
+  }
+  function down(e){
+    if(e&&e.button!=null&&e.button!==0) return;
+    fired=false;
+    btn.classList.add('hold');
+    if(tx) tx.textContent='松开进相册';
+    try{ btn.setPointerCapture(e.pointerId); }catch(err){}
+    clearTimeout(timer);
+    timer=setTimeout(function(){
+      fired=true; reset(); ntPickPhoto(false);
+    },560);
+  }
+  btn.addEventListener('pointerdown',down,{passive:true});
+  btn.addEventListener('pointerup',function(){
+    const wasLong=fired;
+    reset();
+    if(!wasLong) ntPickPhoto(true);
+  },{passive:true});
+  btn.addEventListener('pointercancel',reset,{passive:true});
+  btn.addEventListener('contextmenu',function(e){ e.preventDefault(); });
+})();
 function saveNoteEdit(){
   if(!editingNote) return;
   const bodyEl=$('#noteBody');
@@ -4593,25 +4843,135 @@ let ntCaretOn=false;   // 用户是否真的把光标点进了正文（没点过
   body.addEventListener('mouseup',keep);
   const tools=document.querySelector('#page-note .nt-tools');
   if(tools) tools.addEventListener('pointerdown',function(e){ if(e.target.closest('.nt-b,.nt-c,.nt-sz-b,.nt-ph')) e.preventDefault(); });
-  /* 点正文里的照片：给个「删掉这张」的确认，别让人只能靠光标删 */
-  body.addEventListener('click',function(e){
-    const im=e.target.closest&&e.target.closest('img.nt-photo');
-    if(!im) return;
-    ntPhotoAsk(im);
-  });
+  bindNotePhotoGesture(body);
 })();
 let ntAskImg=null;
+/* 点一下照片：涂鸦 / 删掉；长按照片：拖着换位置 */
 function ntPhotoAsk(im){
   ntAskImg=im;
   openSheet(`<div class="sheet-title"><span>这张照片</span><button class="x" data-act="closeSheet">✕</button></div>
+    <div class="sheet-note">长按照片能拖着换位置</div>
     <div class="sheet-actions">
-      <button class="btn-ghost" data-act="closeSheet" style="flex:1">留着</button>
-      <button class="btn-solid" data-act="ntPhotoDel" style="flex:1;background:#a8433c">删掉这张</button>
+      <button class="btn-ghost" data-act="ntPhotoDraw" style="flex:1">涂鸦</button>
+      <button class="btn-solid" data-act="ntPhotoDel" style="flex:1;background:#a8433c">删掉</button>
     </div>`);
 }
 function ntPhotoDel(){
   if(ntAskImg&&ntAskImg.parentNode) ntAskImg.parentNode.removeChild(ntAskImg);
   ntAskImg=null; closeSheet(); toast('已从正文删掉，别忘了点完成');
+}
+function ntPhotoDraw(){
+  const im=ntAskImg; ntAskImg=null; closeSheet();
+  if(im) openDoodle(im);
+}
+
+/* ---- 照片手势：长按 460ms 进入拖动，松手落到光标处 ---- */
+let ntDrag=null;
+function bindNotePhotoGesture(body){
+  let downT=0, sx=0, sy=0, holdTimer=0;
+
+  body.addEventListener('pointerdown',function(e){
+    const im=e.target.closest&&e.target.closest('img.nt-photo');
+    if(!im) return;
+    sx=e.clientX; sy=e.clientY;
+    downT=Date.now();
+    clearTimeout(holdTimer);
+    holdTimer=setTimeout(function(){ ntDragStart(im,e.clientX,e.clientY); },460);
+  },{passive:true});
+
+  body.addEventListener('pointermove',function(e){
+    if(ntDrag){ ntDragMove(e.clientX,e.clientY); return; }
+    if(!holdTimer) return;
+    if(Math.abs(e.clientX-sx)>9||Math.abs(e.clientY-sy)>9){ clearTimeout(holdTimer); holdTimer=0; }
+  },{passive:true});
+
+  function finish(e){
+    clearTimeout(holdTimer); holdTimer=0;
+    if(!ntDrag) return;
+    const x=(e&&e.clientX!=null)?e.clientX:ntDrag.x, y=(e&&e.clientY!=null)?e.clientY:ntDrag.y;
+    ntDragEnd(x,y);
+  }
+  body.addEventListener('pointerup',finish,{passive:true});
+  body.addEventListener('pointercancel',finish,{passive:true});
+  window.addEventListener('pointerup',function(e){ if(ntDrag) ntDragEnd(e.clientX,e.clientY); },{passive:true});
+  /* 拖的时候别让正文跟着滚 */
+  document.addEventListener('touchmove',function(e){
+    if(ntDrag) e.preventDefault();
+  },{passive:false});
+
+  body.addEventListener('click',function(e){
+    const im=e.target.closest&&e.target.closest('img.nt-photo');
+    if(!im) return;
+    if(Date.now()-downT<420) return;          // 刚拖过，不再弹菜单
+    if(ntDrag) return;
+    ntPhotoAsk(im);
+  });
+}
+function ntDragStart(im,x,y){
+  const body=$('#noteBody'); if(!body) return;
+  const r=im.getBoundingClientRect();
+  const g=document.createElement('div');
+  g.className='nt-ghost';
+  g.style.width=r.width+'px';
+  const gi=document.createElement('img'); gi.src=im.getAttribute('src')||''; g.appendChild(gi);
+  g.style.left=x+'px'; g.style.top=y+'px';
+  document.body.appendChild(g);
+  im.classList.add('dragging');
+  const line=document.createElement('div');
+  line.className='nt-drop';
+  ntDrag={img:im, ghost:g, x:x, y:y, w:r.width, h:r.height, line:line, moved:false};
+  try{ navigator.vibrate&&navigator.vibrate(8); }catch(err){}
+  toast('拖到想放的位置再松手');
+}
+function ntDragMove(x,y){
+  if(!ntDrag) return;
+  ntDrag.x=x; ntDrag.y=y;
+  ntDrag.ghost.style.left=x+'px';
+  ntDrag.ghost.style.top=y+'px';
+  const t=ntDropSpot(x,y);
+  const line=ntDrag.line;
+  if(t&&t.parent){
+    if(line.parentNode) line.parentNode.removeChild(line);
+    t.parent.insertBefore(line, t.before);
+  }else if(line.parentNode){
+    line.parentNode.removeChild(line);
+  }
+}
+/** 算出「松手就插到这个元素前面」的位置 */
+function ntDropSpot(x,y){
+  const body=$('#noteBody'); if(!body) return null;
+  let r=null;
+  try{ r=document.caretRangeFromPoint(x,y); }catch(e){}
+  if(!r) return null;
+  let node=r.startContainer;
+  if(node.nodeType===3) node=node.parentNode;
+  if(!body.contains(node)) return null;
+  let top=node;
+  while(top&&top.parentNode&&top.parentNode!==body) top=top.parentNode;
+  if(!top||top===body||top.parentNode!==body) return {parent:body, before:null};
+  const rc=top.getBoundingClientRect();
+  const after=y>rc.top+rc.height/2;
+  return {parent:body, before:after?top.nextSibling:top};
+}
+function ntDragEnd(x,y){
+  const d=ntDrag; if(!d) return;
+  ntDrag=null;
+  try{ d.ghost.parentNode.removeChild(d.ghost); }catch(e){}
+  d.img.classList.remove('dragging');
+  if(d.line.parentNode) d.line.parentNode.removeChild(d.line);   // 先把指示线摘掉，它会把光标位置顶歪
+  const spot=ntDropSpot(x,y);
+  const body=$('#noteBody');
+  let src=d.img;
+  while(src.parentNode&&src.parentNode!==body) src=src.parentNode;   // 搬到 noteBody 的直接子块
+  if(spot&&body&&src&&src.parentNode===body){
+    if(spot.before===src||spot.before===src.nextSibling){
+      /* 原地放下，不动 DOM（免得丢光标） */
+    }else{
+      body.insertBefore(src, spot.before);
+      toast('照片位置已换');
+    }
+  }
+  ntCaretOn=false;
 }
 function rtRestore(){
   const body=$('#noteBody');
@@ -8100,6 +8460,14 @@ document.addEventListener('click',function(e){
     case 'ntCam': ntPickPhoto(true); break;
     case 'ntAlbum': ntPickPhoto(false); break;
     case 'ntPhotoDel': ntPhotoDel(); break;
+    case 'ntPhotoDraw': ntPhotoDraw(); break;
+    case 'doodleCancel': doCancel(); break;
+    case 'doodleSave': doSave(); break;
+    case 'doColor': doColor(el.dataset.v, el); break;
+    case 'doSize': doSize(el.dataset.v, el); break;
+    case 'doEraser': doEraser(el); break;
+    case 'doUndo': doUndo(); break;
+    case 'doClear': doClear(); break;
     case 'memoEditAlbum': pendingTarget='edit'; $('#fileAlbum').click(); break;
     case 'rmEditImg': {
       const i=+el.dataset.i;
@@ -8829,13 +9197,14 @@ function uiBack(){
   const sh=$('#sheet');
   if(sh&&sh.classList.contains('on')){ closeSheet(); return true; }
   // ④ 全屏子页面：记一笔编辑、笔记编辑、表格、备份
-  const pages=['page-memo','page-note','page-pad','page-sheets','page-table','page-backup'];
+  const pages=['page-memo','page-doodle','page-note','page-pad','page-sheets','page-table','page-backup'];
   for(let i=0;i<pages.length;i++){
     const el=$('#'+pages[i]);
     if(el&&el.classList.contains('on')){
       if(pages[i]==='page-note'){ editingNote=null; renderNotes(); }
       if(pages[i]==='page-memo'){ editingMemo=null; renderQuick(); }
       if(pages[i]==='page-pad'){ padClosePad(); return true; }
+      if(pages[i]==='page-doodle'){ doCancel(); return true; }
       closePage(pages[i]);
       return true;
     }
