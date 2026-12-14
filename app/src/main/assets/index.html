@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 236 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=236;</script>
+<script>/* PAGE_VER 237 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=237;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -4674,6 +4674,7 @@ function openNoteEditor(id){
   $('#noteBody').innerHTML=noteHtmlOf(n);
   hydrateNoteImgs();
   ntCaretOn=false;
+  noteSel=null;   // 换了一篇笔记，别把上一篇的光标带过来
   $('#noteDelBtn').style.display=id?'grid':'none';
   $$('.nt-b').forEach(b=>b.classList.remove('on'));
   rtSizeMark('m');
@@ -4700,14 +4701,20 @@ function noteHtmlSnapshot(el){
 function ntInsertPhoto(id){
   const body=$('#noteBody'); const data=imgCache[id]; if(!body||!data) return;
   body.focus();
+  /* 点工具条按钮、走系统「粘贴」都会把选区弄丢：先把刚才记下的光标位置找回来 */
+  let s=document.getSelection();
+  if(!(s&&s.rangeCount&&body.contains(s.anchorNode))&&noteSel&&noteSel.startContainer&&body.contains(noteSel.startContainer)){
+    try{ s.removeAllRanges(); s.addRange(noteSel); }catch(e){}
+    s=document.getSelection();
+    ntCaretOn=true;
+  }
   const blk=document.createElement('div');
   blk.className='nt-fig';
   const im=document.createElement('img');
   im.className='nt-photo'; im.setAttribute('data-img',id); im.src=data;
   blk.appendChild(im);
-  const s=document.getSelection();
   let r=null;
-  if(ntCaretOn&&s&&s.rangeCount&&body.contains(s.anchorNode)) r=s.getRangeAt(0);
+  if(s&&s.rangeCount&&body.contains(s.anchorNode)) r=s.getRangeAt(0);
   if(r){
     /* 光标要是停在上一张图里面，就挪到那张图后面去，别把两张图塞进同一块 */
     try{
@@ -4733,7 +4740,11 @@ function ntInsertPhoto(id){
   }
   blk.scrollIntoView({block:'nearest'});
   ntLiftBlock(im);
-  noteSel=null;
+  /* 把落点记下来，下一次粘贴还接在这个光标处 */
+  try{
+    const s2=document.getSelection();
+    if(s2&&s2.rangeCount&&body.contains(s2.anchorNode)) noteSel=s2.getRangeAt(0).cloneRange();
+  }catch(e){}
   toast('照片已加到正文，点「完成」保存');
 }
 /** 把照片所在的块提到正文的直接子层，让每张图都能单独搬动 */
