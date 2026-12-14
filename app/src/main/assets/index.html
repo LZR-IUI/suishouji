@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 213 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=230;</script>
+<script>/* PAGE_VER 231 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=231;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -3367,15 +3367,7 @@ body.glass:not(.dark) .gband-b{
     </div>
   </div>
 
-  <!-- ===== 字体工具 ===== -->
-  <div class="font-tool" id="fontTool">
-    <div class="ft-fan" id="ftFan">
-      <button class="ft-item ft-1" data-act="ftBold">粗</button>
-      <button class="ft-item ft-2" data-act="ftBig">标</button>
-      <button class="ft-item ft-3" data-act="ftColor">彩</button>
-    </div>
-    <button class="ft-main" id="ftMain" aria-label="字体工具">字</button>
-  </div>
+  <!-- ===== 字体工具（已下线，保留占位说明避免误加回） ===== -->
 
   <button class="fab" id="fabNote" data-act="newNote" aria-label="新建笔记">＋</button>
 
@@ -8530,6 +8522,7 @@ function visibleTextFields(){
 }
 function placeFontTool(){
   const ft=$('#fontTool');
+  if(!ft) return;   // 「字」球已下线（速记 / 笔记右下角不再出现）
   // 光标在数字/日期这类非文本输入框里（如日历「跳到某天」、金额），「字」球不要冒出来
   const ae=document.activeElement;
   if(ae&&ae.tagName==='INPUT'&&!isTextField(ae)){ ft.classList.remove('on'); closeFan(); return; }
@@ -8585,8 +8578,8 @@ function paintFanState(){
   const s=document.querySelector('.ft-fan .ft-2'); if(s) s.classList.toggle('on',!!f.big);
   const c=document.querySelector('.ft-fan .ft-3'); if(c) c.classList.toggle('on',!!f.color);
 }
-function openFan(){ $('#ftFan').classList.add('open'); paintFanState(); }
-function closeFan(){ $('#ftFan').classList.remove('open'); }
+function openFan(){ const f=$('#ftFan'); if(!f) return; f.classList.add('open'); paintFanState(); }
+function closeFan(){ const f=$('#ftFan'); if(f) f.classList.remove('open'); }
 function ftReset(){
   if(!isTextField(ftTarget)) return;
   applyFmt(ftTarget,DEFAULT_FMT);
@@ -9327,31 +9320,7 @@ if(window.visualViewport){
   window.visualViewport.addEventListener('resize',placeFontTool);
   window.visualViewport.addEventListener('scroll',placeFontTool);
 }
-(function bindFtMain(){
-  const main=$('#ftMain');
-  main.addEventListener('pointerdown',e=>{
-    e.preventDefault();
-    ftLongPressed=false;
-    clearTimeout(ftPressTimer);
-    ftPressTimer=setTimeout(()=>{
-      ftLongPressed=true;
-      if(navigator.vibrate){ try{ navigator.vibrate(12); }catch(err){} }
-      openFan();
-    },380);
-  });
-  ['pointerup','pointercancel','pointerleave'].forEach(ev=>{
-    main.addEventListener(ev,()=>clearTimeout(ftPressTimer));
-  });
-  main.addEventListener('click',e=>{
-    e.preventDefault();
-    if(ftLongPressed){ ftLongPressed=false; return; }
-    if($('#ftFan').classList.contains('open')){ closeFan(); return; }
-    ftReset();
-  });
-  document.addEventListener('click',e=>{
-    if(!e.target.closest('#fontTool')) closeFan();
-  },true);
-})();
+/* 「字」球已下线：原来点它复位字体、长按出「粗 / 标 / 彩」，现在整块去掉 */
 
 /* ================= 启动 ================= */
 function setSubtitle(){
