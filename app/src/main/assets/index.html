@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 213 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=227;</script>
+<script>/* PAGE_VER 213 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=228;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -511,11 +511,16 @@ body.glassdark .nt-cam .nc-ic,body.dark .nt-cam .nc-ic{color:#9fd0bd;}
 .nt-ghost{position:fixed;z-index:9999;pointer-events:none;border-radius:11px;overflow:hidden;
   box-shadow:0 18px 40px -14px rgba(0,0,0,.6);opacity:.94;transform:translate(-50%,-50%) scale(.9);}
 .nt-ghost img{display:block;width:100%;height:auto;}
-.nt-drop{height:3px;margin:4px 0;border-radius:2px;background:var(--accent);opacity:.85;}
+.nt-drop{position:fixed;z-index:9998;pointer-events:none;height:3px;border-radius:2px;
+  background:var(--accent);box-shadow:0 0 0 2.5px rgba(255,255,255,.72),0 3px 10px -2px rgba(0,0,0,.35);
+  transform:translateY(-50%);}
+.note-rich img.nt-photo{-webkit-user-select:none;user-select:none;-webkit-user-drag:none;}
+body.nt-dragging .note-rich{caret-color:transparent;}
 .note-rich:empty::before{content:attr(data-ph);color:var(--sub);}
 /* 笔记里的照片：图片本体按 data-img 存在 IndexedDB，正文里只留占位 id */
-.note-rich img.nt-photo{display:block;max-width:100%;height:auto;margin:8px 0;border-radius:11px;
+.note-rich img.nt-photo{display:block;max-width:100%;height:auto;margin:0;border-radius:11px;
   border:1px solid rgba(255,255,255,.6);box-shadow:0 6px 18px -10px rgba(0,0,0,.45);}
+.note-rich .nt-fig{margin:10px 0;}
 .note-rich img.nt-photo.miss{min-height:64px;background:rgba(0,0,0,.06);border-style:dashed;}
 .nt-ph{width:auto;min-width:30px;height:30px;padding:0 8px;border-radius:9px;font-size:11.5px;font-weight:600;
   white-space:nowrap;color:var(--ink2);background:rgba(255,255,255,.5);border:1px solid rgba(255,255,255,.72);
@@ -4602,6 +4607,7 @@ function ntInsertPhoto(id){
   const body=$('#noteBody'); const data=imgCache[id]; if(!body||!data) return;
   body.focus();
   const blk=document.createElement('div');
+  blk.className='nt-fig';
   const im=document.createElement('img');
   im.className='nt-photo'; im.setAttribute('data-img',id); im.src=data;
   blk.appendChild(im);
@@ -4609,6 +4615,14 @@ function ntInsertPhoto(id){
   let r=null;
   if(ntCaretOn&&s&&s.rangeCount&&body.contains(s.anchorNode)) r=s.getRangeAt(0);
   if(r){
+    /* 光标要是停在上一张图里面，就挪到那张图后面去，别把两张图塞进同一块 */
+    try{
+      let nn=r.startContainer; if(nn.nodeType===3) nn=nn.parentNode;
+      const prevFig=nn&&nn.closest?nn.closest('.nt-fig'):null;
+      if(prevFig){
+        const nr=document.createRange(); nr.setStartAfter(prevFig); nr.collapse(true); r=nr;
+      }
+    }catch(e){}
     r.deleteContents();
     r.insertNode(blk);
     try{
@@ -4624,8 +4638,24 @@ function ntInsertPhoto(id){
     }catch(e){}
   }
   blk.scrollIntoView({block:'nearest'});
+  ntLiftBlock(im);
   noteSel=null;
   toast('照片已加到正文，点「完成」保存');
+}
+/** 把照片所在的块提到正文的直接子层，让每张图都能单独搬动 */
+function ntLiftBlock(im){
+  const body=$('#noteBody'); if(!body||!im) return null;
+  let blk=im;
+  while(blk.parentNode&&blk.parentNode!==body) blk=blk.parentNode;
+  if(blk.parentNode!==body) return null;
+  if(blk!==im&&(blk.textContent||'').replace(/\s/g,'')!==''){    // 块里还混着文字：给照片单独开一块
+    const fig=document.createElement('div'); fig.className='nt-fig';
+    im.parentNode.insertBefore(fig, im); fig.appendChild(im);
+    body.insertBefore(fig, blk.nextElementSibling);
+    return fig;
+  }
+  if(blk!==im) blk.classList.add('nt-fig');
+  return blk;
 }
 function ntPickPhoto(cam){
   if(!editingNote) return;
@@ -4865,77 +4895,104 @@ function ntPhotoDraw(){
   if(im) openDoodle(im);
 }
 
-/* ---- 照片手势：长按 460ms 进入拖动，松手落到光标处 ---- */
-let ntDrag=null;
+/* ---- 照片手势：长按 420ms 进入拖动，松手落到绿线处；轻点一下开菜单 ---- */
+let ntDrag=null, ntPend=null;
 function bindNotePhotoGesture(body){
   let downT=0, sx=0, sy=0, holdTimer=0;
+
+  body.addEventListener('contextmenu',function(e){
+    if(e.target.closest&&e.target.closest('img.nt-photo')) e.preventDefault();
+  });
+
+  /* 长按照片时别让系统去选中图片/文字、也别弹键盘 */
+  document.addEventListener('selectstart',function(e){
+    if(ntPend||ntDrag) e.preventDefault();
+  },{passive:false});
 
   body.addEventListener('pointerdown',function(e){
     const im=e.target.closest&&e.target.closest('img.nt-photo');
     if(!im) return;
-    sx=e.clientX; sy=e.clientY;
+    ntPend=im; sx=e.clientX; sy=e.clientY;
     downT=Date.now();
     clearTimeout(holdTimer);
-    holdTimer=setTimeout(function(){ ntDragStart(im,e.clientX,e.clientY); },460);
+    holdTimer=setTimeout(function(){ holdTimer=0; ntDragStart(im,sx,sy); },420);
   },{passive:true});
 
   body.addEventListener('pointermove',function(e){
     if(ntDrag){ ntDragMove(e.clientX,e.clientY); return; }
     if(!holdTimer) return;
-    if(Math.abs(e.clientX-sx)>9||Math.abs(e.clientY-sy)>9){ clearTimeout(holdTimer); holdTimer=0; }
+    if(Math.abs(e.clientX-sx)>9||Math.abs(e.clientY-sy)>9){ clearTimeout(holdTimer); holdTimer=0; ntPend=null; }
   },{passive:true});
 
-  function finish(e){
+  function up(e){
+    const wasDrag=!!ntDrag;
+    const im=ntPend;
     clearTimeout(holdTimer); holdTimer=0;
-    if(!ntDrag) return;
-    const x=(e&&e.clientX!=null)?e.clientX:ntDrag.x, y=(e&&e.clientY!=null)?e.clientY:ntDrag.y;
-    ntDragEnd(x,y);
+    if(wasDrag){
+      ntDragEnd(e.clientX,e.clientY);
+      ntPend=null;
+      return;
+    }
+    ntPend=null;
+    if(!im) return;
+    // 轻点：短按且几乎没动，才开「涂鸦 / 删掉」
+    if(Date.now()-downT<420 && Math.abs(e.clientX-sx)<9 && Math.abs(e.clientY-sy)<9) ntPhotoAsk(im);
   }
-  body.addEventListener('pointerup',finish,{passive:true});
-  body.addEventListener('pointercancel',finish,{passive:true});
-  window.addEventListener('pointerup',function(e){ if(ntDrag) ntDragEnd(e.clientX,e.clientY); },{passive:true});
+  body.addEventListener('pointerup',up,{passive:true});
+  body.addEventListener('pointercancel',function(){
+    clearTimeout(holdTimer); holdTimer=0; ntPend=null;
+    if(ntDrag) ntDragEnd(ntDrag.x,ntDrag.y);
+  },{passive:true});
+
   /* 拖的时候别让正文跟着滚 */
   document.addEventListener('touchmove',function(e){
     if(ntDrag) e.preventDefault();
   },{passive:false});
-
-  body.addEventListener('click',function(e){
-    const im=e.target.closest&&e.target.closest('img.nt-photo');
-    if(!im) return;
-    if(Date.now()-downT<420) return;          // 刚拖过，不再弹菜单
-    if(ntDrag) return;
-    ntPhotoAsk(im);
-  });
 }
 function ntDragStart(im,x,y){
   const body=$('#noteBody'); if(!body) return;
   const r=im.getBoundingClientRect();
+  /* 先把键盘收起来、选区清掉，免得长按冒出输入框和光标 */
+  try{ const ae=document.activeElement; if(ae&&ae!==document.body&&ae.blur) ae.blur(); }catch(e){}
+  try{ document.getSelection().removeAllRanges(); }catch(e){}
+  document.body.classList.add('nt-dragging');
   const g=document.createElement('div');
   g.className='nt-ghost';
-  g.style.width=r.width+'px';
+  const gw=Math.max(90,Math.round(r.width*0.58));          // 跟着手指的缩小版
+  g.style.width=gw+'px';
   const gi=document.createElement('img'); gi.src=im.getAttribute('src')||''; g.appendChild(gi);
   g.style.left=x+'px'; g.style.top=y+'px';
   document.body.appendChild(g);
   im.classList.add('dragging');
   const line=document.createElement('div');
   line.className='nt-drop';
-  ntDrag={img:im, ghost:g, x:x, y:y, w:r.width, h:r.height, line:line, moved:false};
+  ntDrag={img:im, blk:ntLiftBlock(im)||im, ghost:g, x:x, y:y, w:r.width, h:r.height, line:line, moved:false};
   try{ navigator.vibrate&&navigator.vibrate(8); }catch(err){}
-  toast('拖到想放的位置再松手');
+  ntPlaceLine(ntDropSpot(x,y));
+  toast('拖动照片到想放的位置，松手放下');
 }
 function ntDragMove(x,y){
   if(!ntDrag) return;
   ntDrag.x=x; ntDrag.y=y;
   ntDrag.ghost.style.left=x+'px';
   ntDrag.ghost.style.top=y+'px';
-  const t=ntDropSpot(x,y);
-  const line=ntDrag.line;
-  if(t&&t.parent){
-    if(line.parentNode) line.parentNode.removeChild(line);
-    t.parent.insertBefore(line, t.before);
-  }else if(line.parentNode){
-    line.parentNode.removeChild(line);
-  }
+  ntPlaceLine(ntDropSpot(x,y));
+}
+/** 把绿线画到落点上（fixed 定位，不参与正文排版） */
+function ntPlaceLine(t){
+  const d=ntDrag; if(!d) return;
+  d.spot=t;
+  const line=d.line, body=$('#noteBody');
+  if(!t||!body){ if(line.parentNode) line.parentNode.removeChild(line); return; }
+  const br=body.getBoundingClientRect();
+  let top;
+  if(t.before&&t.before.getBoundingClientRect) top=t.before.getBoundingClientRect().top-4;
+  else{ const last=body.lastElementChild; top=(last?last.getBoundingClientRect().bottom:br.bottom)-4; }
+  top=Math.max(br.top+3,Math.min(top,br.bottom-3));
+  line.style.left=(br.left+4)+'px';
+  line.style.width=Math.max(40,br.width-8)+'px';
+  line.style.top=top+'px';
+  if(!line.parentNode) document.body.appendChild(line);
 }
 /** 算出「松手就插到这个元素前面」的位置 */
 function ntDropSpot(x,y){
@@ -4951,23 +5008,26 @@ function ntDropSpot(x,y){
   if(!top||top===body||top.parentNode!==body) return {parent:body, before:null};
   const rc=top.getBoundingClientRect();
   const after=y>rc.top+rc.height/2;
-  return {parent:body, before:after?top.nextSibling:top};
+  return {parent:body, before:after?top.nextElementSibling:top};
 }
 function ntDragEnd(x,y){
   const d=ntDrag; if(!d) return;
   ntDrag=null;
+  document.body.classList.remove('nt-dragging');
   try{ d.ghost.parentNode.removeChild(d.ghost); }catch(e){}
   d.img.classList.remove('dragging');
-  if(d.line.parentNode) d.line.parentNode.removeChild(d.line);   // 先把指示线摘掉，它会把光标位置顶歪
-  const spot=ntDropSpot(x,y);
+  if(d.line.parentNode) d.line.parentNode.removeChild(d.line);
+  const spot=d.spot||ntDropSpot(x,y);   // 用拖动过程中定下的落点，松手时不再重算
   const body=$('#noteBody');
-  let src=d.img;
+  let src=d.blk||d.img;
   while(src.parentNode&&src.parentNode!==body) src=src.parentNode;   // 搬到 noteBody 的直接子块
-  if(spot&&body&&src&&src.parentNode===body){
-    if(spot.before===src||spot.before===src.nextSibling){
+  let next=spot?spot.before:null;
+  while(next&&next.nodeType!==1) next=next.nextElementSibling;       // 跳过文本节点
+  if(body&&src&&src.parentNode===body&&spot){
+    if(next===src||next===src.nextElementSibling){
       /* 原地放下，不动 DOM（免得丢光标） */
     }else{
-      body.insertBefore(src, spot.before);
+      body.insertBefore(src, next);
       toast('照片位置已换');
     }
   }
