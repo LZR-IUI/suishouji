@@ -429,6 +429,38 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun pageVer(): Int = WebPage.currentVer(this@MainActivity)
 
+        /**
+         * 把页面给的 dataURL 图片真正写进系统剪贴板。
+         * 做法：base64 落地成缓存文件 → FileProvider 换成 content:// → ClipData.newUri 交给系统，
+         * 这样在微信、相册、其它笔记 App 里都能“粘贴图片”。成功返回 true。
+         */
+        @JavascriptInterface
+        fun copyImage(dataUrl: String?): Boolean = try {
+            val raw = (dataUrl ?: "").trim()
+            if (raw.isEmpty()) false else {
+                val b64 = if (raw.contains(",")) raw.substringAfter(",") else raw
+                val bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
+                if (bytes.isEmpty()) false else {
+                    val dir = File(cacheDir, "clip")
+                    if (!dir.exists()) dir.mkdirs()
+                    dir.listFiles()?.forEach { if (it.isFile) it.delete() }   // 只留最新一张
+                    val f = File(dir, "clip.png")
+                    f.writeBytes(bytes)
+                    val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.fileprovider", f)
+                    runOnUiThread {
+                        try {
+                            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            cm.setPrimaryClip(android.content.ClipData.newUri(contentResolver, "照片", uri))
+                        } catch (e: Exception) {
+                        }
+                    }
+                    true
+                }
+            }
+        } catch (e: Throwable) {
+            false
+        }
+
         /** 页面切换深色/浅色时同步状态栏图标明暗 */
         @JavascriptInterface
         fun setDarkMode(dark: Boolean) {
