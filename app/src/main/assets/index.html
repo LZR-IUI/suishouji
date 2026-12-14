@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 213 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=229;</script>
+<script>/* PAGE_VER 213 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=230;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -552,6 +552,39 @@ body.glassdark #page-doodle,body.dark #page-doodle{background:rgba(30,38,34,.86)
 .pad-b.ic{padding:0;display:grid;place-items:center;}
 .pad-b.ic svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;}
 .pad-b.on{background:rgba(47,106,81,.9);color:#fff;border-color:transparent;}
+/* 照片上的文字层 */
+#doTx{position:absolute;inset:0;z-index:3;pointer-events:none;display:none;}
+#doTx.on{display:block;}
+.do-tx{position:absolute;transform:translate(-50%,-50%);white-space:pre-wrap;max-width:92%;
+  padding:3px 7px;border-radius:9px;pointer-events:auto;touch-action:none;
+  font-weight:700;letter-spacing:.6px;line-height:1.22;-webkit-user-select:none;user-select:none;
+  text-shadow:0 1px 4px rgba(0,0,0,.5);}
+.do-tx.sel{outline:1.5px dashed rgba(255,255,255,.9);background:rgba(0,0,0,.16);}
+.do-tx-x{position:absolute;right:-10px;top:-10px;width:21px;height:21px;border-radius:50%;
+  background:rgba(24,32,28,.92);color:#fff;display:none;place-items:center;font-size:11px;
+  box-shadow:0 2px 6px rgba(0,0,0,.35);}
+.do-tx.sel .do-tx-x{display:grid;}
+/* 加字面板 */
+.dt-pop{position:fixed;left:50%;top:calc(var(--vvt,0px) + var(--vvc,50vh));z-index:80;
+  transform:translate(-50%,-50%) scale(.96);opacity:0;pointer-events:none;
+  width:min(calc(100% - 36px),380px);display:flex;flex-direction:column;gap:10px;
+  padding:16px 16px 14px;border-radius:22px;background:rgba(255,255,255,.92);
+  -webkit-backdrop-filter:blur(30px) saturate(1.6);backdrop-filter:blur(30px) saturate(1.6);
+  border:1px solid rgba(255,255,255,.9);box-shadow:0 26px 60px -30px rgba(20,34,28,.55);
+  transition:transform .22s cubic-bezier(.32,.72,0,1),opacity .18s;}
+.dt-pop.on{opacity:1;pointer-events:auto;transform:translate(-50%,-50%) scale(1);}
+.dt-t{font-size:15px;font-weight:600;color:var(--ink);letter-spacing:.4px;}
+.dt-in{height:44px;border-radius:12px;border:1px solid rgba(0,0,0,.09);background:rgba(255,255,255,.9);
+  padding:0 12px;font-size:15px;color:var(--ink);outline:none;}
+.dt-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:12.5px;color:var(--sub);}
+.dt-row .pad-c{width:20px;height:20px;}
+.dt-acts{display:flex;gap:8px;margin-top:2px;}
+.dt-acts button{flex:1;height:42px;border-radius:13px;font-size:14px;font-weight:600;
+  background:rgba(0,0,0,.055);color:var(--ink);}
+.dt-acts button.ok{background:#2f6a51;color:#fff;}
+body.glassdark .dt-pop,body.dark .dt-pop{background:rgba(42,54,49,.94);border-color:rgba(255,255,255,.14);}
+body.glassdark .dt-in,body.dark .dt-in{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.14);color:#eaf1ec;}
+body.glassdark .dt-acts button,body.dark .dt-acts button{background:rgba(255,255,255,.12);color:#eaf1ec;}
 body.glassdark #page-pad,body.dark #page-pad{background:rgba(30,38,34,.86);}
 body.glassdark .pad-wrap,body.dark .pad-wrap{background:#222b27;border-color:rgba(255,255,255,.12);}
 body.glassdark .pad-b,body.dark .pad-b{background:rgba(255,255,255,.12);color:#dde7e1;}
@@ -3234,18 +3267,24 @@ body.glass:not(.dark) .gband-b{
     </div>
   </div>
 
-  <!-- ===== 子页：照片涂鸦 ===== -->
+  <!-- ===== 子页：照片涂鸦 / 加字 ===== -->
   <div class="page" id="page-doodle">
     <header class="note-head">
       <button class="nh-ic" data-act="doodleCancel" aria-label="放弃">
         <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
       </button>
-      <span class="pad-title">涂鸦</span>
-      <button class="nh-ic ok" data-act="doodleSave" aria-label="保存">
+      <span class="pad-title" id="doTitle">涂鸦</span>
+      <button class="nh-ic" data-act="doText" aria-label="加字">
+        <svg viewBox="0 0 24 24"><path d="M5 6h14"/><path d="M12 6v13"/><path d="M9 19h6"/></svg>
+      </button>
+      <button class="nh-ic ok" data-act="doodleSave" aria-label="完成">
         <svg viewBox="0 0 24 24"><path d="M5 12.6l4.4 4.4L19 7.4"/></svg>
       </button>
     </header>
-    <div class="pad-wrap"><canvas id="doBase"></canvas><canvas id="doInk"></canvas></div>
+    <div class="pad-wrap">
+      <canvas id="doBase"></canvas><canvas id="doInk"></canvas>
+      <div id="doTx"></div>
+    </div>
     <div class="pad-bar">
       <button class="pad-c on" data-act="doColor" data-v="#c0392b" style="background:#c0392b" aria-label="红"></button>
       <button class="pad-c" data-act="doColor" data-v="#f2c14e" style="background:#f2c14e" aria-label="黄"></button>
@@ -3417,6 +3456,29 @@ body.glass:not(.dark) .gband-b{
   </div>
   <div class="sheet" id="sheet"><div class="sheet-grip"></div><div id="sheetBody"></div></div>
   <div class="lightbox" id="lightbox" data-act="closeLightbox"><img id="lightboxImg" alt="" /></div>
+  <!-- 照片上加字 -->
+  <div class="dt-pop" id="doTxPop">
+    <div class="dt-t">照片上加字</div>
+    <input class="dt-in" id="doTxInput" type="text" maxlength="24" placeholder="想写的字" />
+    <div class="dt-row">
+      <span>大小</span>
+      <button class="pad-b" data-act="doTxSize" data-v="13">小</button>
+      <button class="pad-b on" data-act="doTxSize" data-v="18">中</button>
+      <button class="pad-b" data-act="doTxSize" data-v="26">大</button>
+    </div>
+    <div class="dt-row">
+      <span>颜色</span>
+      <button class="pad-c on" data-act="doTxColor" data-v="#ffffff" style="background:#ffffff" aria-label="白"></button>
+      <button class="pad-c" data-act="doTxColor" data-v="#f2c14e" style="background:#f2c14e" aria-label="黄"></button>
+      <button class="pad-c" data-act="doTxColor" data-v="#c0392b" style="background:#c0392b" aria-label="红"></button>
+      <button class="pad-c" data-act="doTxColor" data-v="#2f6b9a" style="background:#2f6b9a" aria-label="蓝"></button>
+      <button class="pad-c" data-act="doTxColor" data-v="#1e2a24" style="background:#1e2a24" aria-label="黑"></button>
+    </div>
+    <div class="dt-acts">
+      <button data-act="doTxCancel">取消</button>
+      <button class="ok" data-act="doTxOk">写到照片上</button>
+    </div>
+  </div>
   <div class="toast" id="toast"></div>
 
   <input type="file" id="fileCam" accept="image/*" capture="environment" multiple hidden />
@@ -4480,16 +4542,17 @@ function renderNotes(){
 let editingNote=null;
 /* ================= 查找：笔记 + 速记 一起翻 ================= */
 let srQ='';
-/* 跟着「看得见的区域」走：输入法弹起来时可视区变矮，弹窗自动上移居中，不会被键盘压住 */
-function srFit(){
-  const p=$('#srPop'); if(!p) return;
+/* 让浮层跟着「看得见的区域」居中：输入法弹起来时自动上移，不被键盘压住 */
+function fitVis(el){
+  if(!el) return;
   const vv=window.visualViewport;
   const h=Math.max(220, vv?vv.height:window.innerHeight);
   const t=vv?vv.offsetTop:0;
-  p.style.setProperty('--vvh', h+'px');
-  p.style.setProperty('--vvt', t+'px');
-  p.style.setProperty('--vvc', Math.round(h/2)+'px');
+  el.style.setProperty('--vvh', h+'px');
+  el.style.setProperty('--vvt', t+'px');
+  el.style.setProperty('--vvc', Math.round(h/2)+'px');
 }
+function srFit(){ fitVis($('#srPop')); }
 function srWatch(on){
   const p=$('#srPop'); if(!p) return;
   if(p.dataset.vw===String(!!on)) return;
@@ -4695,7 +4758,8 @@ function ntPickPhoto(cam){
 }
 
 /* ================= 笔记照片涂鸦：底层铺照片，上层画字，橡皮只擦上层 ================= */
-const DO={c:'#c0392b',w:7,eraser:false,hist:[],drawing:false,imgId:null,photo:null,box:null,dpr:1,lx:0,ly:0};
+const DO={c:'#c0392b',w:7,eraser:false,hist:[],drawing:false,imgId:null,photo:null,box:null,dpr:1,lx:0,ly:0,
+  target:'edit',texts:[],sel:null,tc:'#ffffff',ts:18,tx:0,ty:0};
 function doBase(){ return $('#doBase'); }
 function doInk(){ return $('#doInk'); }
 function doSnap(){
@@ -4725,12 +4789,28 @@ function doLayout(){
   const ig=ink.getContext('2d');
   ig.setTransform(1,0,0,1,0,0); ig.clearRect(0,0,ink.width,ink.height);
   DO.hist=[]; DO.drawing=false;
+  // 文字层铺在照片上，坐标按百分比存，缩放不影响位置
+  const tx=$('#doTx');
+  if(tx){
+    tx.style.left=x+'px'; tx.style.top=y+'px'; tx.style.width=w+'px'; tx.style.height=h+'px';
+    tx.classList.add('on');
+  }
+  doRenderTexts();
 }
-function openDoodle(im){
-  const id=im&&im.getAttribute('data-img');
+function doRenderTexts(){
+  const box=$('#doTx'); if(!box) return;
+  box.innerHTML=DO.texts.map(function(t,i){
+    return `<div class="do-tx${t===DO.sel?' sel':''}" data-ti="${i}"
+      style="left:${t.x}%;top:${t.y}%;font-size:${t.s}px;color:${t.c}">${esc(t.t)}<span class="do-tx-x" data-act="doTxDel" data-ti="${i}">✕</span></div>`;
+  }).join('');
+}
+function openShotEditor(id,target){
   const data=id?imgCache[id]:null;
   if(!id||!data){ toast('这张图打不开，可能被清过'); return; }
-  DO.imgId=id; DO.c='#c0392b'; DO.w=7; DO.eraser=false; DO.hist=[]; DO.drawing=false;
+  DO.imgId=id; DO.target=target||'edit';
+  DO.c='#c0392b'; DO.w=7; DO.eraser=false; DO.hist=[]; DO.drawing=false;
+  DO.texts=[]; DO.sel=null; DO.tc='#ffffff'; DO.ts=18;
+  const tt=$('#doTitle'); if(tt) tt.textContent=DO.target==='new'?'加字 / 涂鸦':'涂鸦';
   $$('#page-doodle .pad-c').forEach(function(b){ b.classList.toggle('on', b.dataset.v===DO.c); });
   $$('#page-doodle .pad-b').forEach(function(b){
     if(b.dataset.act==='doSize') b.classList.toggle('on', +b.dataset.v===DO.w);
@@ -4749,12 +4829,15 @@ function openDoodle(im){
 }
 function doCancel(){
   closePage('page-doodle');
-  DO.photo=null; DO.box=null; DO.hist=[];
+  if(DO.target==='new'&&DO.imgId){ try{ delImg(DO.imgId); }catch(e){} }
+  DO.photo=null; DO.box=null; DO.hist=[]; DO.texts=[]; DO.sel=null;
+  const tx=$('#doTx'); if(tx){ tx.classList.remove('on'); tx.innerHTML=''; }
 }
 function doSave(){
   if(!DO.photo||!DO.box){ doCancel(); return; }
   const W=DO.photo.naturalWidth, H=DO.photo.naturalHeight;
   if(!W||!H){ doCancel(); return; }
+  const isNew=DO.target==='new';
   const out=document.createElement('canvas'); out.width=W; out.height=H;
   const g=out.getContext('2d');
   const b=DO.box, d=DO.dpr;
@@ -4762,14 +4845,28 @@ function doSave(){
   try{
     g.drawImage(doBase(), b.x*d, b.y*d, b.w*d, b.h*d, 0, 0, W, H);
     if(ink) g.drawImage(ink, 0, 0, ink.width, ink.height, 0, 0, W, H);
+    /* 文字按「照片显示宽 / 原图宽」放大回去，位置用百分比还原 */
+    if(DO.texts.length){
+      g.textAlign='center'; g.textBaseline='middle';
+      const k=W/b.w;
+      DO.texts.forEach(function(t){
+        const fs=t.s*k, x=t.x/100*W, y=t.y/100*H;
+        g.font='700 '+fs+'px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
+        g.lineJoin='round'; g.lineWidth=Math.max(2,fs*0.09);
+        g.strokeStyle='rgba(0,0,0,.42)'; g.strokeText(t.t,x,y);
+        g.fillStyle=t.c; g.fillText(t.t,x,y);
+      });
+    }
   }catch(e){ toast('合成失败，再试一次'); return; }
   const url=out.toDataURL('image/jpeg',0.92);
   putImg(DO.imgId, url);
-  document.querySelectorAll('#noteBody img[data-img="'+DO.imgId+'"]').forEach(function(im){ im.src=url; });
   closePage('page-doodle');
-  DO.photo=null; DO.box=null; DO.hist=[];
+  const tx=$('#doTx'); if(tx){ tx.classList.remove('on'); tx.innerHTML=''; }
+  DO.photo=null; DO.box=null; DO.hist=[]; DO.texts=[]; DO.sel=null;
   ntCaretOn=false;
-  toast('涂鸦已存进这张照片，点「完成」保存笔记');
+  if(isNew){ ntInsertPhoto(DO.imgId); return; }
+  document.querySelectorAll('#noteBody img[data-img="'+DO.imgId+'"]').forEach(function(im){ im.src=url; });
+  toast('改好了，点「完成」保存笔记');
 }
 function doUndo(){
   const c=doInk(); if(!c||!c.width||!DO.hist.length) return;
@@ -4800,6 +4897,68 @@ function doEraser(btn){
   DO.eraser=!DO.eraser;
   if(btn) btn.classList.toggle('on', DO.eraser);
 }
+/* ---- 照片上加字 ---- */
+function doTextOpen(){
+  if(!DO.photo||!DO.box){ return; }
+  const p=$('#doTxPop'); if(!p) return;
+  const i=$('#doTxInput'); if(i) i.value='';
+  fitVis(p);
+  p.classList.add('on');
+  setTimeout(function(){ if(i) i.focus({preventScroll:true}); fitVis(p); },200);
+}
+function doTxPopClose(){
+  const p=$('#doTxPop'); if(p) p.classList.remove('on');
+  const i=$('#doTxInput'); if(i) i.blur();
+}
+function doTextAdd(){
+  const i=$('#doTxInput');
+  const v=i?i.value.trim():'';
+  if(!v){ toast('先写几个字'); return; }
+  const t={t:v,x:50,y:50,s:DO.ts,c:DO.tc};
+  DO.texts.push(t); DO.sel=t;
+  doTxPopClose(); doRenderTexts();
+  toast('按住照片上的字能挪位置');
+}
+function doTxDel(i){
+  DO.texts.splice(+i,1); DO.sel=null; doRenderTexts();
+}
+function doTxSize(v){
+  DO.ts=+v;
+  if(DO.sel){ DO.sel.s=+v; doRenderTexts(); }
+}
+function doTxColor(v){
+  DO.tc=v;
+  if(DO.sel){ DO.sel.c=v; doRenderTexts(); }
+}
+/* 按住文字拖动，位置按百分比存 */
+(function bindDoTx(){
+  const box=$('#doTx'); if(!box) return;
+  let drag=null;
+  box.addEventListener('pointerdown',function(e){
+    const el=e.target.closest&&e.target.closest('.do-tx'); if(!el) return;
+    if(e.target.closest('[data-act="doTxDel"]')) return;
+    const i=+el.dataset.ti, t=DO.texts[i]; if(!t) return;
+    /* 只切换选中态，不重建 DOM：重建会把手指的事件链打断 */
+    box.querySelectorAll('.do-tx.sel').forEach(function(x){ x.classList.remove('sel'); });
+    el.classList.add('sel');
+    DO.sel=t;
+    drag={el:el,t:t,br:box.getBoundingClientRect()};
+    try{ el.setPointerCapture(e.pointerId); }catch(err){}
+    e.preventDefault(); e.stopPropagation();
+  },{passive:false});
+  box.addEventListener('pointermove',function(e){
+    if(!drag) return;
+    const br=drag.br;
+    drag.t.x=Math.max(2,Math.min(98,(e.clientX-br.left)/br.width*100));
+    drag.t.y=Math.max(2,Math.min(98,(e.clientY-br.top)/br.height*100));
+    drag.el.style.left=drag.t.x+'%';
+    drag.el.style.top=drag.t.y+'%';
+    e.preventDefault();
+  },{passive:false});
+  ['pointerup','pointercancel'].forEach(function(ev){
+    box.addEventListener(ev,function(){ drag=null; },{passive:true});
+  });
+})();
 (function bindDoodle(){
   const c=doInk(); if(!c) return;
   function pos(e){ const r=c.getBoundingClientRect(); return {x:e.clientX-r.left, y:e.clientY-r.top}; }
@@ -4911,9 +5070,9 @@ let ntAskImg=null;
 function ntPhotoAsk(im){
   ntAskImg=im;
   openSheet(`<div class="sheet-title"><span>这张照片</span><button class="x" data-act="closeSheet">✕</button></div>
-    <div class="sheet-note">长按照片能拖着换位置</div>
+    <div class="sheet-note">长按能拖着换位置，点「编辑」可以涂鸦、加字</div>
     <div class="sheet-actions">
-      <button class="btn-ghost" data-act="ntPhotoDraw" style="flex:1">涂鸦</button>
+      <button class="btn-ghost" data-act="ntPhotoDraw" style="flex:1">编辑</button>
       <button class="btn-solid" data-act="ntPhotoDel" style="flex:1;background:#a8433c">删掉</button>
     </div>`);
 }
@@ -4923,7 +5082,8 @@ function ntPhotoDel(){
 }
 function ntPhotoDraw(){
   const im=ntAskImg; ntAskImg=null; closeSheet();
-  if(im) openDoodle(im);
+  const id=im&&im.getAttribute('data-img');
+  if(id) openShotEditor(id,'edit');
 }
 
 /* ---- 照片手势：长按 420ms 进入拖动，松手落到绿线处；轻点一下开菜单 ---- */
@@ -8559,6 +8719,12 @@ document.addEventListener('click',function(e){
     case 'doEraser': doEraser(el); break;
     case 'doUndo': doUndo(); break;
     case 'doClear': doClear(); break;
+    case 'doText': doTextOpen(); break;
+    case 'doTxOk': doTextAdd(); break;
+    case 'doTxCancel': doTxPopClose(); break;
+    case 'doTxDel': doTxDel(el.dataset.ti); break;
+    case 'doTxSize': doTxSize(el.dataset.v); break;
+    case 'doTxColor': doTxColor(el.dataset.v); break;
     case 'memoEditAlbum': pendingTarget='edit'; $('#fileAlbum').click(); break;
     case 'rmEditImg': {
       const i=+el.dataset.i;
@@ -9106,7 +9272,8 @@ $('#fileCam').addEventListener('change',async function(){
       await handleFiles(files,quickImages); renderQuickThumbs();
     }else if(pendingTarget==='note'){
       const ids=await handleFiles(files,[]);
-      (ids||[]).forEach(function(id){ ntInsertPhoto(id); });
+      if((ids||[]).length===1){ openShotEditor(ids[0],'new'); }
+      else (ids||[]).forEach(function(id){ ntInsertPhoto(id); });
     }else if(editingMemo){
       await handleFiles(files,editingMemo.images); renderMemoEditThumbs();
     }
@@ -9120,7 +9287,8 @@ $('#fileAlbum').addEventListener('change',async function(){
       await handleFiles(files,quickImages); renderQuickThumbs();
     }else if(pendingTarget==='note'){
       const ids=await handleFiles(files,[]);
-      (ids||[]).forEach(function(id){ ntInsertPhoto(id); });
+      if((ids||[]).length===1){ openShotEditor(ids[0],'new'); }
+      else (ids||[]).forEach(function(id){ ntInsertPhoto(id); });
     }else if(editingMemo){
       await handleFiles(files,editingMemo.images); renderMemoEditThumbs();
     }
