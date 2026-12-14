@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 231 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=231;</script>
+<script>/* PAGE_VER 232 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=232;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -518,6 +518,22 @@ body.glassdark .nt-cam .nc-ic,body.dark .nt-cam .nc-ic{color:#9fd0bd;}
   transform:translateY(-50%);}
 .note-rich img.nt-photo{-webkit-user-select:none;user-select:none;-webkit-user-drag:none;}
 body.nt-dragging .note-rich{caret-color:transparent;}
+/* 移动模式：正文里点一下选落点，底部出现「放置」条 */
+body.nt-moving .note-rich{caret-color:transparent;-webkit-user-select:none;user-select:none;}
+body.nt-moving .note-rich img.nt-photo{opacity:.55;}
+body.nt-moving .note-rich .nt-fig.moving{opacity:.35;}
+.nt-mbar{position:absolute;left:50%;bottom:calc(78px + var(--safe-b));transform:translateX(-50%);z-index:8;display:none;align-items:center;gap:7px;
+  padding:6px 7px 6px 13px;border-radius:15px;background:rgba(26,31,28,.86);color:#fff;
+  font-size:12.5px;letter-spacing:.2px;white-space:nowrap;
+  -webkit-backdrop-filter:blur(16px) saturate(1.2);backdrop-filter:blur(16px) saturate(1.2);
+  box-shadow:0 10px 26px -10px rgba(0,0,0,.6),0 1px 0 rgba(255,255,255,.14) inset;}
+.nt-mbar.on{display:flex;}
+.nt-mbar .mb-t{color:rgba(255,255,255,.86);}
+.nt-mbar .mb-t b{color:#9fe3c6;font-weight:600;}
+.nt-mbar button{height:29px;padding:0 12px;border-radius:10px;font-size:12.5px;font-weight:600;
+  border:1px solid rgba(255,255,255,.24);background:rgba(255,255,255,.12);color:#f2f7f4;}
+.nt-mbar button.ok{background:#3f8f6d;border-color:transparent;color:#fff;}
+.nt-mbar button:active{transform:scale(.95);}
 .note-rich:empty::before{content:attr(data-ph);color:var(--sub);}
 /* 笔记里的照片：图片本体按 data-img 存在 IndexedDB，正文里只留占位 id */
 .note-rich img.nt-photo{display:block;max-width:100%;height:auto;margin:0;border-radius:11px;
@@ -3263,6 +3279,11 @@ body.glass:not(.dark) .gband-b{
           </span>
           <span class="nc-tx" id="ntCamTx">拍照</span>
         </button>
+        <div class="nt-mbar" id="ntMoveBar">
+          <span class="mb-t" id="ntMoveTxt">在正文里点一下想去的位置</span>
+          <button class="ok" data-act="ntMoveOk">放置</button>
+          <button data-act="ntMoveNo">取消</button>
+        </div>
       </div>
     </div>
   </div>
@@ -3659,7 +3680,10 @@ function switchTab(name){
   setTimeout(placeFontTool,150);
 }
 function openPage(id){ $('#'+id).classList.add('on'); setTimeout(placeFontTool,120); }
-function closePage(id){ $('#'+id).classList.remove('on'); setTimeout(placeFontTool,120); }
+function closePage(id){
+  if(id==='page-note'){ try{ if(typeof ntMoveEnd==='function') ntMoveEnd(); }catch(e){} }  // 退出笔记别留着「放置」条
+  $('#'+id).classList.remove('on'); setTimeout(placeFontTool,120);
+}
 
 /* ================= 速记 ================= */
 let quickImages=[];
@@ -5058,15 +5082,17 @@ let ntCaretOn=false;   // 用户是否真的把光标点进了正文（没点过
   bindNotePhotoGesture(body);
 })();
 let ntAskImg=null;
-/* 点一下照片：涂鸦 / 删掉；长按照片：拖着换位置 */
+/* 长按照片：编辑 / 涂鸦 / 移动（移动＝进入放置模式，在正文里点一下选位置再按「放置」） */
 function ntPhotoAsk(im){
   ntAskImg=im;
   openSheet(`<div class="sheet-title"><span>这张照片</span><button class="x" data-act="closeSheet">✕</button></div>
-    <div class="sheet-note">长按能拖着换位置，点「编辑」可以涂鸦、加字</div>
-    <div class="sheet-actions">
-      <button class="btn-ghost" data-act="ntPhotoDraw" style="flex:1">编辑</button>
-      <button class="btn-solid" data-act="ntPhotoDel" style="flex:1;background:#a8433c">删掉</button>
-    </div>`);
+    <div class="sheet-note">编辑＝加字，涂鸦＝直接拿笔，移动＝换个位置</div>
+    <div class="sheet-actions" style="gap:7px">
+      <button class="btn-ghost" data-act="ntPhotoEdit" style="flex:1;padding:12px 4px">编辑</button>
+      <button class="btn-ghost" data-act="ntPhotoDoodle" style="flex:1;padding:12px 4px">涂鸦</button>
+      <button class="btn-ghost" data-act="ntPhotoMove" style="flex:1;padding:12px 4px">移动</button>
+    </div>
+    <button class="sheet-link" data-act="ntPhotoDel" style="width:100%;margin-top:10px;color:#a8433c">删掉这张照片</button>`);
 }
 function ntPhotoDel(){
   if(ntAskImg&&ntAskImg.parentNode) ntAskImg.parentNode.removeChild(ntAskImg);
@@ -5077,8 +5103,26 @@ function ntPhotoDraw(){
   const id=im&&im.getAttribute('data-img');
   if(id) openShotEditor(id,'edit');
 }
+/* 「编辑」：进编辑页并直接把加字面板摊开 */
+function ntPhotoEdit(){
+  const im=ntAskImg; ntAskImg=null; closeSheet();
+  const id=im&&im.getAttribute('data-img');
+  if(!id) return;
+  openShotEditor(id,'edit');
+  let tries=0;                                  // 等照片量好尺寸再摊面板
+  (function wait(){
+    if(DO.imgId!==id) return;                   // 已经切到别的图了
+    if(DO.photo&&DO.box){ doTextOpen(); return; }
+    if(++tries<16) setTimeout(wait,100);
+  })();
+}
+function ntPhotoDoodle(){
+  const im=ntAskImg; ntAskImg=null; closeSheet();
+  const id=im&&im.getAttribute('data-img');
+  if(id) openShotEditor(id,'edit');
+}
 
-/* ---- 照片手势：长按 420ms 进入拖动，松手落到绿线处；轻点一下开菜单 ---- */
+/* ---- 照片手势：长按（或轻点）弹出「编辑 / 涂鸦 / 移动」 ---- */
 let ntDrag=null, ntPend=null;
 function bindNotePhotoGesture(body){
   let downT=0, sx=0, sy=0, holdTimer=0;
@@ -5089,84 +5133,80 @@ function bindNotePhotoGesture(body){
 
   /* 长按照片时别让系统去选中图片/文字、也别弹键盘 */
   document.addEventListener('selectstart',function(e){
-    if(ntPend||ntDrag) e.preventDefault();
+    if(ntPend||ntDrag||ntMove) e.preventDefault();
   },{passive:false});
 
   body.addEventListener('pointerdown',function(e){
+    if(ntMove){ e.preventDefault(); ntMove.dx=e.clientX; ntMove.dy=e.clientY; return; }  // 移动模式：点正文＝选落点
     const im=e.target.closest&&e.target.closest('img.nt-photo');
     if(!im) return;
     ntPend=im; sx=e.clientX; sy=e.clientY;
     downT=Date.now();
     clearTimeout(holdTimer);
-    holdTimer=setTimeout(function(){ holdTimer=0; ntDragStart(im,sx,sy); },420);
-  },{passive:true});
+    holdTimer=setTimeout(function(){ holdTimer=0; ntPend=null; openPhotoMenu(im); },420);
+  },{passive:false});
 
   body.addEventListener('pointermove',function(e){
-    if(ntDrag){ ntDragMove(e.clientX,e.clientY); return; }
     if(!holdTimer) return;
     if(Math.abs(e.clientX-sx)>9||Math.abs(e.clientY-sy)>9){ clearTimeout(holdTimer); holdTimer=0; ntPend=null; }
   },{passive:true});
 
   function up(e){
-    const wasDrag=!!ntDrag;
     const im=ntPend;
     clearTimeout(holdTimer); holdTimer=0;
-    if(wasDrag){
-      ntDragEnd(e.clientX,e.clientY);
-      ntPend=null;
+    ntPend=null;
+    if(ntMove){
+      /* 移动模式：位移小才算一次「点这里」 */
+      if(Math.abs(e.clientX-(ntMove.dx||0))<9&&Math.abs(e.clientY-(ntMove.dy||0))<9) ntMoveSpot(e.clientX,e.clientY);
       return;
     }
-    ntPend=null;
     if(!im) return;
-    // 轻点：短按且几乎没动，才开「涂鸦 / 删掉」
-    if(Date.now()-downT<420 && Math.abs(e.clientX-sx)<9 && Math.abs(e.clientY-sy)<9) ntPhotoAsk(im);
+    /* 轻点：短按且几乎没动，也开同一个菜单 */
+    if(Date.now()-downT<420&&Math.abs(e.clientX-sx)<9&&Math.abs(e.clientY-sy)<9) openPhotoMenu(im);
   }
   body.addEventListener('pointerup',up,{passive:true});
   body.addEventListener('pointercancel',function(){
     clearTimeout(holdTimer); holdTimer=0; ntPend=null;
-    if(ntDrag) ntDragEnd(ntDrag.x,ntDrag.y);
   },{passive:true});
-
-  /* 拖的时候别让正文跟着滚 */
-  document.addEventListener('touchmove',function(e){
-    if(ntDrag) e.preventDefault();
-  },{passive:false});
 }
-function ntDragStart(im,x,y){
-  const body=$('#noteBody'); if(!body) return;
-  const r=im.getBoundingClientRect();
-  /* 先把键盘收起来、选区清掉，免得长按冒出输入框和光标 */
+function openPhotoMenu(im){
   try{ const ae=document.activeElement; if(ae&&ae!==document.body&&ae.blur) ae.blur(); }catch(e){}
   try{ document.getSelection().removeAllRanges(); }catch(e){}
-  document.body.classList.add('nt-dragging');
-  const g=document.createElement('div');
-  g.className='nt-ghost';
-  const gw=Math.max(90,Math.round(r.width*0.58));          // 跟着手指的缩小版
-  g.style.width=gw+'px';
-  const gi=document.createElement('img'); gi.src=im.getAttribute('src')||''; g.appendChild(gi);
-  g.style.left=x+'px'; g.style.top=y+'px';
-  document.body.appendChild(g);
-  im.classList.add('dragging');
-  const line=document.createElement('div');
-  line.className='nt-drop';
-  ntDrag={img:im, blk:ntLiftBlock(im)||im, ghost:g, x:x, y:y, w:r.width, h:r.height, line:line, moved:false};
-  try{ navigator.vibrate&&navigator.vibrate(8); }catch(err){}
-  ntPlaceLine(ntDropSpot(x,y));
-  toast('拖动照片到想放的位置，松手放下');
+  ntPhotoAsk(im);
 }
-function ntDragMove(x,y){
-  if(!ntDrag) return;
-  ntDrag.x=x; ntDrag.y=y;
-  ntDrag.ghost.style.left=x+'px';
-  ntDrag.ghost.style.top=y+'px';
-  ntPlaceLine(ntDropSpot(x,y));
+
+/* ---- 移动：进放置模式 → 正文里点一下选落点（绿线预览）→ 按「放置」落下 ---- */
+let ntMove=null;
+function ntPhotoMove(){
+  const im=ntAskImg; ntAskImg=null; closeSheet();
+  if(!im) return;
+  const body=$('#noteBody'); if(!body){ return; }
+  const blk=ntLiftBlock(im)||im;
+  try{ const ae=document.activeElement; if(ae&&ae!==document.body&&ae.blur) ae.blur(); }catch(e){}
+  try{ document.getSelection().removeAllRanges(); }catch(e){}
+  const line=document.createElement('div'); line.className='nt-drop';
+  ntMove={img:im, blk:blk, spot:null, line:line};
+  blk.classList.add('moving');
+  document.body.classList.add('nt-moving');
+  const bar=$('#ntMoveBar'); if(bar) bar.classList.add('on');
+  const tx=$('#ntMoveTxt'); if(tx) tx.innerHTML='在正文里点一下想去的位置';
+  toast('点正文任意位置选落点，再按「放置」');
+}
+/** 移动模式下点了正文某处：算出落点、画绿线 */
+function ntMoveSpot(x,y){
+  const d=ntMove; if(!d) return;
+  const t=ntDropSpot(x,y);
+  if(!t){ toast('点在正文范围内'); return; }
+  ntPlaceLine(t,d);
+  const tx=$('#ntMoveTxt'); if(tx) tx.innerHTML='落点已选好，按 <b>放置</b>';
+  try{ navigator.vibrate&&navigator.vibrate(6); }catch(e){}
 }
 /** 把绿线画到落点上（fixed 定位，不参与正文排版） */
-function ntPlaceLine(t){
-  const d=ntDrag; if(!d) return;
+function ntPlaceLine(t,d){
+  d=d||ntMove; if(!d) return;
   d.spot=t;
   const line=d.line, body=$('#noteBody');
-  if(!t||!body){ if(line.parentNode) line.parentNode.removeChild(line); return; }
+  if(!t||!body||!line){ if(line&&line.parentNode) line.parentNode.removeChild(line); return; }
   const br=body.getBoundingClientRect();
   let top;
   if(t.before&&t.before.getBoundingClientRect) top=t.before.getBoundingClientRect().top-4;
@@ -5177,7 +5217,7 @@ function ntPlaceLine(t){
   line.style.top=top+'px';
   if(!line.parentNode) document.body.appendChild(line);
 }
-/** 算出「松手就插到这个元素前面」的位置 */
+/** 算出「插到这个元素前面」的位置 */
 function ntDropSpot(x,y){
   const body=$('#noteBody'); if(!body) return null;
   let r=null;
@@ -5193,27 +5233,34 @@ function ntDropSpot(x,y){
   const after=y>rc.top+rc.height/2;
   return {parent:body, before:after?top.nextElementSibling:top};
 }
-function ntDragEnd(x,y){
-  const d=ntDrag; if(!d) return;
-  ntDrag=null;
-  document.body.classList.remove('nt-dragging');
-  try{ d.ghost.parentNode.removeChild(d.ghost); }catch(e){}
-  d.img.classList.remove('dragging');
-  if(d.line.parentNode) d.line.parentNode.removeChild(d.line);
-  const spot=d.spot||ntDropSpot(x,y);   // 用拖动过程中定下的落点，松手时不再重算
+function ntMoveOk(){
+  const d=ntMove; if(!d) return;
+  if(!d.spot){ toast('先在正文里点一下要放的位置'); return; }
   const body=$('#noteBody');
   let src=d.blk||d.img;
-  while(src.parentNode&&src.parentNode!==body) src=src.parentNode;   // 搬到 noteBody 的直接子块
-  let next=spot?spot.before:null;
-  while(next&&next.nodeType!==1) next=next.nextElementSibling;       // 跳过文本节点
-  if(body&&src&&src.parentNode===body&&spot){
+  while(src.parentNode&&src.parentNode!==body) src=src.parentNode;
+  let next=d.spot.before;
+  while(next&&next.nodeType!==1) next=next.nextElementSibling;   // 跳过文本节点
+  let moved=false;
+  if(body&&src&&src.parentNode===body){
     if(next===src||next===src.nextElementSibling){
-      /* 原地放下，不动 DOM（免得丢光标） */
+      /* 本来就在这儿 */
     }else{
-      body.insertBefore(src, next);
-      toast('照片位置已换');
+      body.insertBefore(src,next);
+      moved=true;
     }
   }
+  ntMoveEnd();
+  toast(moved?'照片位置已换':'照片本来就在这儿');
+}
+function ntMoveEnd(){
+  const d=ntMove; ntMove=null;
+  document.body.classList.remove('nt-moving');
+  if(d){
+    if(d.line&&d.line.parentNode) d.line.parentNode.removeChild(d.line);
+    if(d.blk) d.blk.classList.remove('moving');
+  }
+  const bar=$('#ntMoveBar'); if(bar) bar.classList.remove('on');
   ntCaretOn=false;
 }
 function rtRestore(){
@@ -8705,6 +8752,11 @@ document.addEventListener('click',function(e){
     case 'ntAlbum': ntPickPhoto(false); break;
     case 'ntPhotoDel': ntPhotoDel(); break;
     case 'ntPhotoDraw': ntPhotoDraw(); break;
+    case 'ntPhotoEdit': ntPhotoEdit(); break;
+    case 'ntPhotoDoodle': ntPhotoDoodle(); break;
+    case 'ntPhotoMove': ntPhotoMove(); break;
+    case 'ntMoveOk': ntMoveOk(); break;
+    case 'ntMoveNo': ntMoveEnd(); break;
     case 'doodleCancel': doCancel(); break;
     case 'doodleSave': doSave(); break;
     case 'doColor': doColor(el.dataset.v, el); break;
