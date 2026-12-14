@@ -461,6 +461,29 @@ class MainActivity : Activity() {
             false
         }
 
+        /**
+         * 反向：把系统剪贴板里的图片读出来交给页面（dataURL）。
+         * WebView 的 paste 事件拿不到剪贴板里的图，只能由这里补上；没有图就返回空串。
+         */
+        @JavascriptInterface
+        fun readClipImage(): String = try {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            val clip = cm.primaryClip
+            if (clip == null || clip.itemCount == 0) "" else {
+                val uri = clip.getItemAt(0).uri
+                if (uri == null) "" else {
+                    val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    if (bytes == null || bytes.isEmpty()) "" else {
+                        val mime = contentResolver.getType(uri) ?: "image/jpeg"
+                        if (!mime.startsWith("image/")) "" else
+                            "data:" + mime + ";base64," + android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                    }
+                }
+            }
+        } catch (e: Throwable) {
+            ""
+        }
+
         /** 页面切换深色/浅色时同步状态栏图标明暗 */
         @JavascriptInterface
         fun setDarkMode(dark: Boolean) {
