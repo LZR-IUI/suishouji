@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 232 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=232;</script>
+<script>/* PAGE_VER 233 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=233;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -518,10 +518,9 @@ body.glassdark .nt-cam .nc-ic,body.dark .nt-cam .nc-ic{color:#9fd0bd;}
   transform:translateY(-50%);}
 .note-rich img.nt-photo{-webkit-user-select:none;user-select:none;-webkit-user-drag:none;}
 body.nt-dragging .note-rich{caret-color:transparent;}
-/* 移动模式：正文里点一下选落点，底部出现「放置」条 */
+/* 移动模式：正文里点一段文字，照片就接到它后面（不打横线） */
 body.nt-moving .note-rich{caret-color:transparent;-webkit-user-select:none;user-select:none;}
-body.nt-moving .note-rich img.nt-photo{opacity:.55;}
-body.nt-moving .note-rich .nt-fig.moving{opacity:.35;}
+body.nt-moving .note-rich .nt-fig.moving{outline:2px solid rgba(63,143,109,.5);outline-offset:4px;border-radius:14px;}
 .nt-mbar{position:absolute;left:50%;bottom:calc(78px + var(--safe-b));transform:translateX(-50%);z-index:8;display:none;align-items:center;gap:7px;
   padding:6px 7px 6px 13px;border-radius:15px;background:rgba(26,31,28,.86);color:#fff;
   font-size:12.5px;letter-spacing:.2px;white-space:nowrap;
@@ -3280,7 +3279,7 @@ body.glass:not(.dark) .gband-b{
           <span class="nc-tx" id="ntCamTx">拍照</span>
         </button>
         <div class="nt-mbar" id="ntMoveBar">
-          <span class="mb-t" id="ntMoveTxt">在正文里点一下想去的位置</span>
+          <span class="mb-t" id="ntMoveTxt">点正文里任意一段文字，照片就接到它后面</span>
           <button class="ok" data-act="ntMoveOk">放置</button>
           <button data-act="ntMoveNo">取消</button>
         </div>
@@ -5175,7 +5174,7 @@ function openPhotoMenu(im){
   ntPhotoAsk(im);
 }
 
-/* ---- 移动：进放置模式 → 正文里点一下选落点（绿线预览）→ 按「放置」落下 ---- */
+/* ---- 移动：进放置模式 → 在正文里点一段文字，照片就直接接到那段文字后面 ---- */
 let ntMove=null;
 function ntPhotoMove(){
   const im=ntAskImg; ntAskImg=null; closeSheet();
@@ -5184,41 +5183,29 @@ function ntPhotoMove(){
   const blk=ntLiftBlock(im)||im;
   try{ const ae=document.activeElement; if(ae&&ae!==document.body&&ae.blur) ae.blur(); }catch(e){}
   try{ document.getSelection().removeAllRanges(); }catch(e){}
-  const line=document.createElement('div'); line.className='nt-drop';
-  ntMove={img:im, blk:blk, spot:null, line:line};
+  let home=blk.nextElementSibling;                 // 记住原位置，取消时放回去
+  while(home&&home.nodeType!==1) home=home.nextElementSibling;
+  ntMove={img:im, blk:blk, spot:null, home:home, moved:false};
   blk.classList.add('moving');
   document.body.classList.add('nt-moving');
   const bar=$('#ntMoveBar'); if(bar) bar.classList.add('on');
-  const tx=$('#ntMoveTxt'); if(tx) tx.innerHTML='在正文里点一下想去的位置';
-  toast('点正文任意位置选落点，再按「放置」');
+  const tx=$('#ntMoveTxt'); if(tx) tx.innerHTML='点正文里任意一段文字，照片就接到它后面';
+  toast('点一下正文里想放的位置');
 }
-/** 移动模式下点了正文某处：算出落点、画绿线 */
+/** 点了正文某段：直接把照片接到这段文字后面（不打横线，所见即所得） */
 function ntMoveSpot(x,y){
   const d=ntMove; if(!d) return;
-  const t=ntDropSpot(x,y);
+  const t=ntMoveAfter(x,y);
   if(!t){ toast('点在正文范围内'); return; }
-  ntPlaceLine(t,d);
-  const tx=$('#ntMoveTxt'); if(tx) tx.innerHTML='落点已选好，按 <b>放置</b>';
+  d.spot=t;
+  const moved=ntMoveApply(t);
+  if(moved) d.moved=true;
+  const tx=$('#ntMoveTxt');
+  if(tx) tx.innerHTML=moved?'已经接到这段文字后面了，按 <b>放置</b> 完成':'照片本来就在这儿，按 <b>放置</b> 完成';
   try{ navigator.vibrate&&navigator.vibrate(6); }catch(e){}
 }
-/** 把绿线画到落点上（fixed 定位，不参与正文排版） */
-function ntPlaceLine(t,d){
-  d=d||ntMove; if(!d) return;
-  d.spot=t;
-  const line=d.line, body=$('#noteBody');
-  if(!t||!body||!line){ if(line&&line.parentNode) line.parentNode.removeChild(line); return; }
-  const br=body.getBoundingClientRect();
-  let top;
-  if(t.before&&t.before.getBoundingClientRect) top=t.before.getBoundingClientRect().top-4;
-  else{ const last=body.lastElementChild; top=(last?last.getBoundingClientRect().bottom:br.bottom)-4; }
-  top=Math.max(br.top+3,Math.min(top,br.bottom-3));
-  line.style.left=(br.left+4)+'px';
-  line.style.width=Math.max(40,br.width-8)+'px';
-  line.style.top=top+'px';
-  if(!line.parentNode) document.body.appendChild(line);
-}
-/** 算出「插到这个元素前面」的位置 */
-function ntDropSpot(x,y){
+/** 点到的这一段的「下一个兄弟」——照片就插在它前面，等于接在本段文字后面 */
+function ntMoveAfter(x,y){
   const body=$('#noteBody'); if(!body) return null;
   let r=null;
   try{ r=document.caretRangeFromPoint(x,y); }catch(e){}
@@ -5228,37 +5215,42 @@ function ntDropSpot(x,y){
   if(!body.contains(node)) return null;
   let top=node;
   while(top&&top.parentNode&&top.parentNode!==body) top=top.parentNode;
-  if(!top||top===body||top.parentNode!==body) return {parent:body, before:null};
-  const rc=top.getBoundingClientRect();
-  const after=y>rc.top+rc.height/2;
-  return {parent:body, before:after?top.nextElementSibling:top};
+  if(!top||top===body||top.parentNode!==body) return {parent:body, before:null};   // 空白处→末尾
+  let nx=top.nextElementSibling;
+  while(nx&&nx.nodeType!==1) nx=nx.nextElementSibling;
+  return {parent:body, before:nx};
+}
+/** 把照片块搬到 t.before 前面（t.before 为 null 就是挪到最后） */
+function ntMoveApply(t){
+  const d=ntMove; if(!d||!t) return false;
+  const body=$('#noteBody'); if(!body) return false;
+  let src=d.blk||d.img;
+  while(src&&src.parentNode&&src.parentNode!==body) src=src.parentNode;
+  if(!src||src.parentNode!==body) return false;
+  let next=t.before;
+  while(next&&next.nodeType!==1) next=next.nextElementSibling;
+  if(next===src||next===src.nextElementSibling) return false;    // 已经在原地
+  body.insertBefore(src,next||null);
+  return true;
 }
 function ntMoveOk(){
   const d=ntMove; if(!d) return;
   if(!d.spot){ toast('先在正文里点一下要放的位置'); return; }
-  const body=$('#noteBody');
-  let src=d.blk||d.img;
-  while(src.parentNode&&src.parentNode!==body) src=src.parentNode;
-  let next=d.spot.before;
-  while(next&&next.nodeType!==1) next=next.nextElementSibling;   // 跳过文本节点
-  let moved=false;
-  if(body&&src&&src.parentNode===body){
-    if(next===src||next===src.nextElementSibling){
-      /* 本来就在这儿 */
-    }else{
-      body.insertBefore(src,next);
-      moved=true;
-    }
-  }
+  const moved=d.moved;
   ntMoveEnd();
   toast(moved?'照片位置已换':'照片本来就在这儿');
 }
-function ntMoveEnd(){
+/** restore=true 时把照片放回进入移动模式前的位置 */
+function ntMoveEnd(restore){
   const d=ntMove; ntMove=null;
   document.body.classList.remove('nt-moving');
   if(d){
-    if(d.line&&d.line.parentNode) d.line.parentNode.removeChild(d.line);
     if(d.blk) d.blk.classList.remove('moving');
+    if(restore&&d.moved&&d.blk){
+      const body=$('#noteBody');
+      let h=d.home; while(h&&h.nodeType!==1) h=h.nextElementSibling;
+      if(body) body.insertBefore(d.blk,h||null);
+    }
   }
   const bar=$('#ntMoveBar'); if(bar) bar.classList.remove('on');
   ntCaretOn=false;
@@ -8756,7 +8748,7 @@ document.addEventListener('click',function(e){
     case 'ntPhotoDoodle': ntPhotoDoodle(); break;
     case 'ntPhotoMove': ntPhotoMove(); break;
     case 'ntMoveOk': ntMoveOk(); break;
-    case 'ntMoveNo': ntMoveEnd(); break;
+    case 'ntMoveNo': ntMoveEnd(true); break;
     case 'doodleCancel': doCancel(); break;
     case 'doodleSave': doSave(); break;
     case 'doColor': doColor(el.dataset.v, el); break;
