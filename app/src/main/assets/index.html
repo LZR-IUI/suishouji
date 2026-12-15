@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 249 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=249;</script>
+<script>/* PAGE_VER 250 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=250;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -1692,6 +1692,16 @@ body.recording .rec-preview{display:block;}
 .memo-audio.playing .pa-wav i{animation:wave .9s ease-in-out infinite;background:rgba(47,106,81,.85);}
 .memo-audio .pa-dur{font-size:11px;color:var(--sub);font-variant-numeric:tabular-nums;flex:none;}
 @keyframes wave{0%,100%{height:28%;}50%{height:100%;}}
+
+/* 待办里挂的录音：一小条，点一下就能听 */
+.td-aud{
+  display:inline-flex;align-items:center;gap:5px;margin-top:6px;
+  font-size:11px;line-height:1;padding:6px 10px;border-radius:12px;
+  background:rgba(47,106,81,.10);color:var(--sub);font-variant-numeric:tabular-nums;
+  border:1px solid rgba(47,106,81,.12);
+}
+body.glass .td-aud{background:rgba(255,255,255,.34);border-color:rgba(255,255,255,.5);}
+body.dark .td-aud{background:rgba(255,255,255,.10);border-color:rgba(255,255,255,.14);color:rgba(255,255,255,.72);}
 
 /* 备忘编辑页：全屏正文 */
 #page-memo .page-body{display:flex;flex-direction:column;padding:12px 14px calc(12px + var(--safe-b));}
@@ -4822,78 +4832,111 @@ function voiceUI(on,tip,txt){
   clearTimeout(voiceWatch);
   /* 兜个底：手松开后一直没结果，别让浮层卡在屏幕上；手还按着就一直等 */
   if(on) voiceWatch=setTimeout(function(){
-    if(voiceHeld){ voiceUI(true,'正在听，说完松手',voiceAcc); return; }
+    if(voiceHeld||tRec){ voiceUI(true,'正在录音，松开结束',undefined); return; }
     voiceUI(false); toast('没听清，再说一次');
   },12000);
 }
-let voiceFallback=null;
+/* ===== 待办语音：先把声音真正录下来存住，转文字只是顺带看一眼能不能成功 ===== */
 let voiceHeld=false, voiceAcc='';
+let tRec=null, tRecChunks=[], tRecStream=null, tRecStartAt=0, tRecTicker=null;
+let todoRecPending=null, todoCommitTimer=0, vDoneFlag=false;
+
 function voiceStart(){
-  voiceHeld=true; voiceAcc='';
-  const A=window.AndroidNative;
-  if(A&&typeof A.startVoice==='function'){
-    voiceUI(true,'正在听，说完松手','');
-    try{ A.startVoice(); }catch(e){ voiceHeld=false; voiceUI(false); toast('语音没起来'); }
-    return;
+  if(tRec) return;
+  voiceHeld=true; voiceAcc=''; vDoneFlag=false;
+  todoRecPending=null;
+  if(!navigator.mediaDevices||!window.MediaRecorder){
+    voiceHeld=false; toast('这个环境不支持录音'); return;
   }
-  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-  if(SR){
+  navigator.mediaDevices.getUserMedia({audio:true}).then(function(st){
+    tRecStream=st;
+    let mr=null;
     try{
-      voiceFallback=new SR();
-      voiceFallback.lang='zh-CN';
-      voiceFallback.interimResults=true;
-      voiceFallback.continuous=true;   // 手不松就一直听
-      voiceFallback.maxAlternatives=1;
-      let restarts=0;
-      voiceFallback.onresult=function(ev){
-        let fin='', mid='';
-        for(let i=0;i<ev.results.length;i++){
-          const r=ev.results[i];
-          if(r.isFinal) fin+=r[0].transcript; else mid+=r[0].transcript;
-        }
-        if(fin) voiceAcc=((voiceAcc?voiceAcc+' ':'')+fin.trim()).trim();
-        window.__voicePartial((voiceAcc+' '+mid).trim());
-      };
-      voiceFallback.onerror=function(){ if(!voiceHeld) window.__voiceError('没听清，再说一次'); };
-      voiceFallback.onend=function(){
-        /* 手还按着就再开一轮，别自己收工 */
-        if(voiceHeld&&restarts<8){ restarts++; try{ voiceFallback.start(); return; }catch(e){} }
-        if(voiceHeld){ voiceHeld=false; window.__voiceDone(voiceAcc); }
-      };
-      voiceUI(true,'正在听，说完松手','');
-      voiceFallback.start();
-      return;
-    }catch(e){}
-  }
-  voiceHeld=false;
-  voiceUI(true,'这里没有语音识别','装成 App 后长按可以用系统语音');
-  setTimeout(function(){ voiceUI(false); },1500);
+      const mime=pickAudioMime();
+      mr=new MediaRecorder(st, mime?{mimeType:mime,audioBitsPerSecond:32000}:{audioBitsPerSecond:32000});
+    }catch(e){
+      try{ mr=new MediaRecorder(st); }catch(e2){ toast('录音没起来'); voiceHeld=false; return; }
+    }
+    tRec=mr; tRecChunks=[];
+    mr.ondataavailable=function(e){ if(e.data&&e.data.size) tRecChunks.push(e.data); };
+    mr.onstop=finishTodoRec;
+    try{ mr.start(); }catch(e){ toast('录音没起来'); voiceHeld=false; return; }
+    tRecStartAt=Date.now();
+    voiceUI(true,'正在录音，松开结束','0:00');
+    clearInterval(tRecTicker);
+    tRecTicker=setInterval(function(){
+      const s=Math.floor((Date.now()-tRecStartAt)/1000);
+      const t=$('#voiceTxt'); if(t) t.textContent=fmtDur(s);
+    },300);
+    /* 顺带试一下系统识别：能出字就顺手用，出不来也不耽误录音 */
+    const A=window.AndroidNative;
+    if(A&&typeof A.startVoice==='function'){ try{ A.startVoice(); }catch(e){} }
+  }).catch(function(){ voiceHeld=false; toast('麦克风打不开，检查权限'); });
 }
+
 function voiceStop(){
   voiceHeld=false;
+  clearInterval(tRecTicker); tRecTicker=null;
   const A=window.AndroidNative;
-  if(A&&typeof A.stopVoice==='function'){
-    /* 松手到出结果之间还得让用户看到进度，别一闪就没了 */
-    voiceUI(true,'正在识别…',voiceAcc);
-    try{ A.stopVoice(); }catch(e){}
-    return;
-  }
-  if(voiceFallback){ try{ voiceFallback.stop(); }catch(e){} }
+  if(A&&typeof A.stopVoice==='function'){ try{ A.stopVoice(); }catch(e){} }
+  if(tRec&&tRec.state!=='inactive'){ try{ tRec.stop(); }catch(e){} }
+  if(tRecStream){ try{ tRecStream.getTracks().forEach(function(t){ t.stop(); }); }catch(e){} tRecStream=null; }
+  voiceUI(true,'正在保存…',voiceAcc);
 }
+
+function finishTodoRec(){
+  const dur=Math.max(1,Math.round((Date.now()-tRecStartAt)/1000));
+  const blob=new Blob(tRecChunks,{type:(tRecChunks[0]&&tRecChunks[0].type)||'audio/webm'});
+  tRecChunks=[]; tRec=null;
+  const done=function(audio){
+    todoRecPending={audio:audio,dur:dur};
+    if(vDoneFlag) commitTodoRec();
+    else{
+      clearTimeout(todoCommitTimer);
+      todoCommitTimer=setTimeout(commitTodoRec,1800);  // 识别没回音就只存录音
+    }
+  };
+  if(blob.size>600) blobToDataURL(blob).then(function(data){
+    if(!data) return done(null);
+    const id='aud_'+uid();
+    putImg(id,data);
+    done({id:id,dur:dur});
+  });
+  else done(null);
+}
+
+function commitTodoRec(){
+  const p=todoRecPending; if(!p) return;
+  clearTimeout(todoCommitTimer); todoCommitTimer=0;
+  todoRecPending=null;
+  const txt=(voiceAcc||'').trim();
+  voiceAcc=''; vDoneFlag=false;
+  voiceUI(false);
+  if(!txt&&!p.audio){ toast('没录到声音'); return; }
+  S.todos.unshift({
+    id:uid(), text:txt||('语音 '+fmtDur(p.dur)), done:false,
+    createdAt:Date.now(), doneAt:null, fmt:null, audio:p.audio||null
+  });
+  save(); renderTodo();
+  toast(txt?'已转成文字':'录音已保存');
+}
+
 window.__voicePartial=function(t){
   if(t) voiceAcc=t;
-  voiceUI(true, voiceHeld?'正在听，说完松手':'正在识别…', voiceAcc);
+  if(voiceHeld) return;                 // 录音中只显示计时，别来回跳
+  if(!tRec) voiceUI(true,'正在识别…',voiceAcc);
 };
-/* 原生松手后给的最终文本 */
 window.__voiceDone=function(t){
-  const txt=((t||voiceAcc||'')+'').trim();
-  voiceHeld=false; voiceUI(false);
-  if(txt){ if(pushTodoText(txt)) toast('已添加'); }
-  else toast('没听清，再说一次');
+  if(t) voiceAcc=t;
+  vDoneFlag=true;
+  if(todoRecPending) commitTodoRec();
 };
-/* 兼容旧回调 */
 window.__voiceResult=function(t){ window.__voiceDone(t); };
-window.__voiceError=function(msg){ voiceHeld=false; voiceUI(false); toast(msg||'语音识别不可用'); };
+/* 识别那边出问题就直接闭嘴：录音还在，不用打扰用户 */
+window.__voiceError=function(){ };
+window.__voiceSheetStart=function(){ };
+window.__voiceCancel=function(){ };
+window.__voiceQuiet=function(){ };
 
 (function(){
   const fab=$('#todoFab');
@@ -4957,13 +5000,16 @@ function isArchived(t){
 /* mode: 'pending' 待办 / 'today' 今天已办（可强制转入已办）/ 'archived' 已办（只能标手误） */
 function todoRow(t,mode){
   const ts=t.fmt?`${t.fmt.b?'font-weight:700;':''}${t.fmt.big?'font-size:16.5px;':''}${t.fmt.color?'color:'+t.fmt.color+';':''}`:'';
+  /* 录过音的，文字下面挂一条能点开听的音频条 */
+  const au=t.audio?`<span class="td-aud" data-act="playAudio" data-id="${t.audio.id}">🎙 ${fmtDur(t.audio.dur)}</span>`:'';
+  const bodyHtml=`<span class="txt"${ts?` style="${ts}"`:''}>${esc(t.text)}${au}</span>`;
   if(mode==='archived'){
     const mk=t.mistake?`<span class="mini-tag">手误</span>`:'';
     return `<div class="todo done" data-id="${t.id}">
       <span class="check todo-check-static">
         <svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></svg>
       </span>
-      <span class="txt"${ts?` style="${ts}"`:''}>${esc(t.text)}${mk}</span>
+      <span class="txt"${ts?` style="${ts}"`:''}>${esc(t.text)}${au}${mk}</span>
       <button class="mistake ${t.mistake?'on':''}" data-act="markMistake" data-id="${t.id}">${t.mistake?'撤销':'手误'}</button>
       <button class="del" data-act="delDoneAsk" data-id="${t.id}" aria-label="删除">×</button>
     </div>`;
@@ -4974,7 +5020,7 @@ function todoRow(t,mode){
       <button class="check" data-act="toggleTodo" data-id="${t.id}">
         <svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></svg>
       </button>
-      <span class="txt"${ts?` style="${ts}"`:''}>${esc(t.text)}</span>
+      ${bodyHtml}
       <button class="mini-btn" data-act="forceArchive" data-id="${t.id}">转入已办</button>
     </div>`;
   }
@@ -4982,7 +5028,7 @@ function todoRow(t,mode){
     <button class="check" data-act="toggleTodo" data-id="${t.id}">
       <svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></svg>
     </button>
-    <span class="txt"${ts?` style="${ts}"`:''}>${esc(t.text)}</span>
+    ${bodyHtml}
     <button class="del" data-act="delTodo" data-id="${t.id}">×</button>
   </div>`;
 }
@@ -5000,7 +5046,7 @@ function renderTodo(){
     ? pending.map(t=>todoRow(t,'pending')).join('')
     : (day
         ? `<div class="empty" style="padding:30px 12px"><p>这天没有待办</p><span>换个日期看看</span></div>`
-        : `<div class="empty" style="padding:30px 12px"><p>暂时没有待办</p><span>点下面的 ＋ 记一条，长按说话也能加</span></div>`);
+        : `<div class="empty" style="padding:30px 12px"><p>暂时没有待办</p><span>点下面的 ＋ 记一条，长按说一句就录音存下来</span></div>`);
   $('#doneHeadL').textContent=day?'当天已完成':'今天已办';
   $('#doneCount').textContent=done.length;
   $('#todoDoneRecent').innerHTML=done.length
