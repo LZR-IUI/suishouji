@@ -15,6 +15,9 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.provider.Settings
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.view.KeyEvent
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
@@ -323,6 +326,11 @@ class MainActivity : Activity() {
             receiver?.let { unregisterReceiver(it) }
         } catch (e: Exception) {
         }
+        try {
+            speech?.destroy()
+            speech = null
+        } catch (e: Exception) {
+        }
         super.onDestroy()
     }
 
@@ -609,5 +617,110 @@ class MainActivity : Activity() {
         fun toast(msg: String) {
             runOnUiThread { Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show() }
         }
+
+        /** 待办页长按说话：起系统语音识别，边听边把中间结果推回页面 */
+        @JavascriptInterface
+        fun startVoice() {
+            runOnUiThread { beginVoice() }
+        }
+
+        @JavascriptInterface
+        fun stopVoice() {
+            runOnUiThread { endVoice() }
+        }
+    }
+
+    /* ================= 语音转待办 ================= */
+    private var speech: SpeechRecognizer? = null
+
+    private fun js(code: String) {
+        try {
+            web.evaluateJavascript(code, null)
+        } catch (e: Exception) {
+        }
+    }
+
+    private fun jsStr(s: String): String =
+        "'" + s.replace("\\", "\\\\").replace("'", "\\'")
+            .replace("\n", " ").replace("\r", " ") + "'"
+
+    @SuppressLint("MissingPermission")
+    private fun beginVoice() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            ActivityCompat.requestPermissions(
+                this, arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC
+            )
+            js("window.__voiceError('先允许麦克风权限，再长按一次')")
+            return
+        }
+        try {
+            if (speech == null) {
+                speech = SpeechRecognizer.createSpeechRecognizer(this)
+                speech!!.setRecognitionListener(object : RecognitionListener {
+                    override fun onReadyForSpeech(params: Bundle?) {
+                        js("window.__voicePartial('')")
+                    }
+
+                    override fun onBeginningOfSpeech() {}
+                    override fun onRmsChanged(rmsdB: Float) {}
+                    override fun onBufferReceived(buffer: ByteArray?) {}
+
+                    override fun onEndOfSpeech() {}
+
+                    override fun onError(error: Int) {
+                        val msg = when (error) {
+                            SpeechRecognizer.ERROR_NO_MATCH -> "没听清，再说一次"
+                            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "没听到声音"
+                            SpeechRecognizer.ERROR_NETWORK,
+                            SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "语音服务没联网"
+                            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "缺少麦克风权限"
+                            SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "语音正忙，稍后再试"
+                            else -> "没听清，再说一次"
+                        }
+                        js("window.__voiceError(${jsStr(msg)})")
+                    }
+
+                    override fun onResults(results: Bundle?) {
+                        val list = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        val text = list?.firstOrNull() ?: ""
+                        js("window.__voiceResult(${jsStr(text)})")
+                    }
+
+                    override fun onPartialResults(partialResults: Bundle?) {
+                        val list = partialResults
+                            ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        val text = list?.firstOrNull() ?: ""
+                        if (text.isNotEmpty()) js("window.__voicePartial(${jsStr(text)})")
+                    }
+
+                    override fun onEvent(eventType: Int, params: Bundle?) {}
+                })
+            }
+            val it = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            it.putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+            )
+            it.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN")
+            it.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            it.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            it.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+            speech!!.startListening(it)
+        } catch (e: Exception) {
+            js("window.__voiceError(${jsStr("这台手机没有可用的语音识别")})")
+        }
+    }
+
+    private fun endVoice() {
+        try {
+            speech?.stopListening()
+        } catch (e: Exception) {
+        }
+    }
+
+    companion object {
+        private const val REQ_MIC = 9071
     }
 }
