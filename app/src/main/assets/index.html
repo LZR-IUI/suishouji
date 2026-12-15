@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 247 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=247;</script>
+<script>/* PAGE_VER 248 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=248;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -1723,7 +1723,8 @@ body.recording .rec-preview{display:block;}
   border:1px solid rgba(255,255,255,.22);
   -webkit-backdrop-filter:blur(18px) saturate(1.6);
   backdrop-filter:blur(18px) saturate(1.6);
-  opacity:0;pointer-events:none;transition:.25s;z-index:200;white-space:nowrap;
+  opacity:0;pointer-events:none;transition:.25s;z-index:200;
+  max-width:min(340px,80vw);white-space:normal;line-height:1.45;text-align:center;
 }
 .toast.on{opacity:1;transform:translate(-50%,0);}
 
