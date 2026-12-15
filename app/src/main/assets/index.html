@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 239 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=239;</script>
+<script>/* PAGE_VER 240 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=240;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -477,7 +477,7 @@ body.dark .sr-t b,body.dark .sr-s b{color:#e2a473;}
   -webkit-backdrop-filter:blur(22px) saturate(1.5);backdrop-filter:blur(22px) saturate(1.5);
   overflow:hidden;}
 /* 右下角「Aa」圆球：点一下或长按，展开富文本面板 */
-.nt-fab{position:absolute;right:14px;bottom:calc(15px + var(--safe-b));z-index:9;
+.nt-fab{position:absolute;right:14px;bottom:calc(15px + var(--safe-b) + var(--kb,0px));z-index:9;
   width:50px;height:50px;border-radius:50%;display:grid;place-items:center;font-weight:700;
   color:var(--ink);background:rgba(255,255,255,.66);border:1px solid rgba(255,255,255,.9);
   -webkit-backdrop-filter:blur(20px) saturate(1.7);backdrop-filter:blur(20px) saturate(1.7);
@@ -488,7 +488,7 @@ body.dark .sr-t b,body.dark .sr-s b{color:#e2a473;}
 .nt-fab.on{background:rgba(47,106,81,.92);color:#fff;border-color:transparent;}
 body.glassdark .nt-fab,body.dark .nt-fab{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.28);color:#eef5f0;}
 body.glassdark .nt-fab.on,body.dark .nt-fab.on{background:rgba(47,106,81,.9);color:#fff;}
-.rt-panel{position:absolute;right:12px;bottom:calc(75px + var(--safe-b));z-index:9;
+.rt-panel{position:absolute;right:12px;bottom:calc(75px + var(--safe-b) + var(--kb,0px));z-index:9;
   display:none;flex-direction:column;gap:8px;padding:11px 12px;border-radius:18px;
   max-width:calc(100% - 24px);
   background:rgba(255,255,255,.86);border:1px solid rgba(255,255,255,.94);
@@ -498,13 +498,7 @@ body.glassdark .nt-fab.on,body.dark .nt-fab.on{background:rgba(47,106,81,.9);col
 .rp-row{display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none;}
 .rp-row::-webkit-scrollbar{display:none;}
 .rp-row>*{flex:none;}
-.rp-wide{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 12px;border-radius:11px;
-  font-size:12.5px;font-weight:600;color:var(--ink2);
-  background:rgba(255,255,255,.62);border:1px solid rgba(255,255,255,.9);}
-.rp-wide svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
-.rp-wide:active{transform:scale(.96);}
 body.glassdark .rt-panel,body.dark .rt-panel{background:rgba(32,38,35,.9);border-color:rgba(255,255,255,.18);}
-body.glassdark .rp-wide,body.dark .rp-wide{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.2);color:#e7efe9;}
 .nt-b{width:30px;height:30px;border-radius:9px;font-size:14px;font-weight:700;color:var(--ink2);
   background:rgba(255,255,255,.5);border:1px solid rgba(255,255,255,.72);}
 .nt-b.on{background:rgba(47,106,81,.9);color:#fff;border-color:transparent;}
@@ -528,7 +522,7 @@ body.glassdark .nt-sz-b.on,body.dark .nt-sz-b.on{background:rgba(255,255,255,.28
 .note-body-wrap{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;}
 .note-body-wrap .note-rich{padding-bottom:calc(96px + var(--safe-b));}
 .nt-cam{
-  position:absolute;left:50%;bottom:calc(16px + var(--safe-b));transform:translateX(-50%);
+  position:absolute;left:50%;bottom:calc(16px + var(--safe-b) + var(--kb,0px));transform:translateX(-50%);
   z-index:7;height:50px;padding:0 21px 0 17px;border-radius:25px;
   display:inline-flex;align-items:center;gap:9px;
   font-size:13.5px;font-weight:600;letter-spacing:.3px;color:var(--ink);
@@ -3316,12 +3310,6 @@ body.glass:not(.dark) .gband-b{
             <button class="nt-c" data-act="rtColor" data-v="#2f6b9a" style="background:#2f6b9a" aria-label="蓝色"></button>
             <button class="nt-c" data-act="rtColor" data-v="#8a6a1f" style="background:#8a6a1f" aria-label="褐色"></button>
           </div>
-          <div class="rp-row">
-            <button class="rp-wide" data-act="ntPaste" onpointerdown="event.preventDefault()" aria-label="粘贴图片">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="3.6" width="8" height="3.6" rx="1.4"/><path d="M16 5.2h2.4A1.6 1.6 0 0 1 20 6.8v12.6a1.6 1.6 0 0 1-1.6 1.6H5.6A1.6 1.6 0 0 1 4 19.4V6.8a1.6 1.6 0 0 1 1.6-1.6H8"/><path d="M12 11.4v5.4"/><path d="M9.6 13.8 12 11.4l2.4 2.4"/></svg>
-              <span>粘贴图片</span>
-            </button>
-          </div>
         </div>
         <button class="nt-cam" id="ntCamBtn" aria-label="拍照，长按进相册">
           <span class="nc-ic">
@@ -4849,107 +4837,6 @@ function ntLiftBlock(im){
   return blk;
 }
 
-/* ================= 粘贴：剪贴板里的图直接落进正文 ================= */
-/** dataURL 太大就先缩到 1400px，再交回去存图库 */
-function ntPasteShrink(data,maxSide){
-  maxSide=maxSide||1400;
-  return new Promise(function(res){
-    try{
-      const im=new Image();
-      im.onload=function(){
-        let w=im.naturalWidth||im.width, h=im.naturalHeight||im.height;
-        if(!w||!h){ res(data); return; }
-        const sc=Math.min(1,maxSide/Math.max(w,h));
-        if(sc>=1&&data.length<900000){ res(data); return; }
-        w=Math.max(1,Math.round(w*sc)); h=Math.max(1,Math.round(h*sc));
-        const cv=document.createElement('canvas'); cv.width=w; cv.height=h;
-        cv.getContext('2d').drawImage(im,0,0,w,h);
-        try{ res(cv.toDataURL('image/jpeg',0.82)); }catch(e){ res(data); }
-      };
-      im.onerror=function(){ res(data); };
-      im.src=data;
-    }catch(e){ res(data); }
-  });
-}
-/* 取剪贴板里的图：先问原生壳（WebView 里最靠得住），再试标准 read */
-async function ntClipImage(){
-  let data='';
-  try{ if(window.AndroidNative&&typeof AndroidNative.readClipImage==='function') data=AndroidNative.readClipImage()||''; }catch(e){ data=''; }
-  if(data&&data.indexOf('data:image/')===0) return data;
-  try{
-    if(navigator.clipboard&&navigator.clipboard.read){
-      const items=await navigator.clipboard.read();
-      for(const it of items){
-        const ty=(it.types||[]).filter(function(t){ return t.indexOf('image/')===0; })[0];
-        if(!ty) continue;
-        const blob=await it.getType(ty);
-        const d=await new Promise(function(r){
-          const fr=new FileReader(); fr.onload=function(){ r(fr.result); }; fr.onerror=function(){ r(''); };
-          fr.readAsDataURL(blob);
-        });
-        if(d&&d.indexOf('data:image/')===0) return d;
-      }
-    }
-  }catch(e){}
-  return '';
-}
-/** 把剪贴板里的图落成正文照片 */
-async function ntPasteImage(){
-  const data=await ntClipImage();
-  if(!(data&&data.indexOf('data:image/')===0)){ toast('剪贴板里没有图片'); return false; }
-  const small=await ntPasteShrink(data);
-  const id='img_'+uid();
-  putImg(id,small);
-  ntInsertPhoto(id);
-  toast('已粘贴');
-  return true;
-}
-/* 只有光标在笔记正文里才接这活；纯文字粘贴交回系统默认，不动它 */
-document.addEventListener('paste',async function(e){
-  const body=$('#noteBody');
-  if(!body||!e.target||(e.target!==body&&!body.contains(e.target))) return;
-  const cd=e.clipboardData;
-  let files=[];
-  try{
-    if(cd&&cd.files&&cd.files.length){
-      files=Array.from(cd.files).filter(function(f){ return f&&/^image\//.test(f.type); });
-    }else if(cd&&cd.items&&cd.items.length){
-      Array.from(cd.items).forEach(function(it){
-        if(it&&it.kind==='file'&&/^image\//.test(it.type)){ const f=it.getAsFile(); if(f) files.push(f); }
-      });
-    }
-  }catch(err){}
-  if(files.length){
-    e.preventDefault();
-    const ids=await handleFiles(files,[]);
-    (ids||[]).forEach(function(id){ ntInsertPhoto(id); });
-    return;
-  }
-  /* 有的环境把图塞在 text/html 里（<img src="data:...">），先捞一把 */
-  let htmlSrc='';
-  try{
-    const h=cd&&cd.getData?cd.getData('text/html'):'';
-    if(h){
-      const m=h.match(/<img[^>]+src=["'](data:image\/[^"']+)["']/i)||h.match(/<img[^>]+src=["']([^"']+)["']/i);
-      if(m&&m[1]&&m[1].indexOf('data:image/')===0) htmlSrc=m[1];
-    }
-  }catch(err){}
-  if(htmlSrc){
-    e.preventDefault();
-    const small0=await ntPasteShrink(htmlSrc);
-    const i0='img_'+uid(); putImg(i0,small0); ntInsertPhoto(i0); return;
-  }
-  /* WebView 里剪贴板的图通常不在 files 里，回头向原生桥要一次 */
-  let data='';
-  try{ if(window.AndroidNative&&typeof AndroidNative.readClipImage==='function') data=AndroidNative.readClipImage()||''; }catch(err){ data=''; }
-  if(data&&data.indexOf('data:image/')===0){
-    e.preventDefault();
-    const small=await ntPasteShrink(data);
-    const id='img_'+uid();
-    putImg(id,small);
-    ntInsertPhoto(id);
-  }
-},true);
 function ntPickPhoto(cam){
   if(!editingNote) return;
   pendingTarget='note';
@@ -5278,7 +5165,7 @@ let ntCaretOn=false;   // 用户是否真的把光标点进了正文（没点过
   window.__rtOpen=rtOpen;
   if(panel) panel.addEventListener('pointerdown',function(e){
     /* 点面板上的按钮别把正文选区弄丢 */
-    if(e.target.closest('.nt-b,.nt-c,.nt-sz-b,.rp-wide')) e.preventDefault();
+    if(e.target.closest('.nt-b,.nt-c,.nt-sz-b')) e.preventDefault();
   });
   if(fab){
     let t=0, fired=false;
@@ -5304,18 +5191,42 @@ let ntCaretOn=false;   // 用户是否真的把光标点进了正文（没点过
     rtOpen(false);
   },true);
 
+  /* 圆球和面板跟着输入法走：键盘弹起就抬到键盘上沿，别被挡住 */
+  function kbFit(){
+    try{
+      const vv=window.visualViewport;
+      let kb=0;
+      if(vv) kb=Math.max(0, Math.round(window.innerHeight - vv.height - (vv.offsetTop||0)));
+      /* 键盘高度太小时当没弹（只是地址栏/视口抖动），免得圆球乱跳 */
+      if(kb<120) kb=0;
+      const cur=document.documentElement.style.getPropertyValue('--kb');
+      if(cur!==kb+'px'){
+        document.documentElement.style.setProperty('--kb',kb+'px');
+        if(kb>0 && panel && panel.classList.contains('on')) rtOpen(false); // 键盘起来时先收起面板
+      }
+    }catch(err){}
+  }
+  if(window.visualViewport){
+    window.visualViewport.addEventListener('resize',kbFit);
+    window.visualViewport.addEventListener('scroll',kbFit);
+  }
+  window.addEventListener('resize',kbFit);
+  window.addEventListener('orientationchange',function(){ setTimeout(kbFit,220); });
+  if(body) body.addEventListener('focus',function(){ setTimeout(kbFit,260); });
+  if(body) body.addEventListener('blur',function(){ setTimeout(kbFit,120); });
+  kbFit();
+
   bindNotePhotoGesture(body);
 })();
 let ntAskImg=null;
-/* 长按照片：编辑 / 涂鸦 / 复制（复制＝在正文里点一段文字，就往它后面再放一张） */
+/* 长按照片：编辑 / 涂鸦 */
 function ntPhotoAsk(im){
   ntAskImg=im;
   openSheet(`<div class="sheet-title"><span>这张照片</span><button class="x" data-act="closeSheet">✕</button></div>
-    <div class="sheet-note">编辑＝加字，涂鸦＝直接拿笔，复制＝复制图片，可贴到别处</div>
+    <div class="sheet-note">编辑＝加字，涂鸦＝直接拿笔</div>
     <div class="sheet-actions" style="gap:7px">
       <button class="btn-ghost" data-act="ntPhotoEdit" style="flex:1;padding:12px 4px">编辑</button>
       <button class="btn-ghost" data-act="ntPhotoDoodle" style="flex:1;padding:12px 4px">涂鸦</button>
-      <button class="btn-ghost" data-act="ntPhotoCopy" style="flex:1;padding:12px 4px">复制</button>
     </div>
     <button class="sheet-link" data-act="ntPhotoDel" style="width:100%;margin-top:10px;color:#a8433c">删掉这张照片</button>`);
 }
@@ -5394,75 +5305,6 @@ function openPhotoMenu(im){
   ntPhotoAsk(im);
 }
 
-/* ---- 复制：把这张照片写进系统剪贴板，去微信 / 相册 / 便签等任何地方都能粘出来 ---- */
-function ntPhotoCopy(){
-  const im=ntAskImg; ntAskImg=null; closeSheet();
-  if(!im) return;
-  const id=im.getAttribute('data-img');
-  const data=(id&&imgCache[id])||im.src||'';
-  if(!data){ toast('这张图读不出来'); return; }
-  ntCopyToClipboard(data);
-}
-/** 先试原生壳的剪贴板桥，再试标准剪贴板 API（写 image/png），最后用选区法兜底 */
-function ntCopyToClipboard(data){
-  /* 0) 自家 App 壳：AndroidNative.copyImage 直接把图写进系统剪贴板，最稳 */
-  try{
-    if(window.AndroidNative&&typeof AndroidNative.copyImage==='function'&&AndroidNative.copyImage(data)){
-      toast('照片已复制，去别处粘贴吧'); return;
-    }
-  }catch(e){}
-  /* 1) 原生 Clipboard API：把 jpeg 转成 png 的 blob 交给系统剪贴板 */
-  if(navigator.clipboard&&window.ClipboardItem){
-    /* 用 Promise 形式的 blob，保住这次点击的「用户手势」，不至于被浏览器拒绝 */
-    const pngPromise=new Promise(function(res){
-      const img=new Image();
-      img.onload=function(){
-        try{
-          const cv=document.createElement('canvas');
-          cv.width=img.naturalWidth||img.width; cv.height=img.naturalHeight||img.height;
-          cv.getContext('2d').drawImage(img,0,0);
-          cv.toBlob(function(b){ res(b||null); },'image/png');
-        }catch(e){ res(null); }
-      };
-      img.onerror=function(){ res(null); };
-      img.src=data;
-    });
-    try{
-      navigator.clipboard.write([new ClipboardItem({'image/png':pngPromise})]).then(function(){
-        toast('照片已复制，去别处粘贴吧');
-      },function(){
-        if(!(ntCopyBySelection(data))) toast('这个环境不让写剪贴板，可以点「编辑」另存');
-        else toast('照片已复制，去别处粘贴吧');
-      });
-      return;
-    }catch(e){}
-  }
-  /* 2) 兜底：临时选区 + execCommand('copy')，WebView 里常能带走图片 */
-  if(ntCopyBySelection(data)) toast('照片已复制，去别处粘贴吧');
-  else toast('这个环境不让写剪贴板，可以点「编辑」另存');
-}
-/** 选区复制：把图片临时插进一个可编辑块，选中它再 copy */
-function ntCopyBySelection(data){
-  const box=document.createElement('div');
-  box.contentEditable='true';
-  box.style.cssText='position:fixed;left:-9999px;top:0;width:10px;height:10px;overflow:hidden;opacity:0;';
-  const img=document.createElement('img');
-  img.src=data;
-  box.appendChild(img);
-  document.body.appendChild(box);
-  let ok=false;
-  try{
-    const r=document.createRange(); r.selectNode(img);
-    const s=document.getSelection();
-    s.removeAllRanges(); s.addRange(r);
-    box.focus();
-    ok=document.execCommand('copy');
-  }catch(e){ ok=false; }
-  try{ document.getSelection().removeAllRanges(); }catch(e){}
-  try{ if(box.parentNode) box.parentNode.removeChild(box); }catch(e){}
-  try{ navigator.vibrate&&navigator.vibrate(8); }catch(e){}
-  return ok;
-}
 function rtRestore(){
   const body=$('#noteBody'); if(!body) return;
   /* 选区还在正文里就别动它：拿旧位置去覆盖，会把选中的一大段缩成一个字 */
@@ -8976,8 +8818,6 @@ document.addEventListener('click',function(e){
     case 'ntPhotoDraw': ntPhotoDraw(); break;
     case 'ntPhotoEdit': ntPhotoEdit(); break;
     case 'ntPhotoDoodle': ntPhotoDoodle(); break;
-    case 'ntPhotoCopy': ntPhotoCopy(); break;
-    case 'ntPaste': ntPasteImage(); break;
     case 'doodleCancel': doCancel(); break;
     case 'doodleSave': doSave(); break;
     case 'doColor': doColor(el.dataset.v, el); break;
