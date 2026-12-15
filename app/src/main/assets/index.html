@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 242 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=242;</script>
+<script>/* PAGE_VER 243 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=243;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -3049,10 +3049,9 @@ body.dark .fog{background-color:#0f1215;}
 body.dark .fog i{opacity:.16;filter:blur(68px) saturate(.4) brightness(1.6);}
 body.dark .fog::before{
   background:
-    radial-gradient(128% 46% at 50% -10%, rgba(214,226,232,.16) 0%, rgba(214,226,232,0) 60%),
-    radial-gradient(80% 44% at 92% 106%, rgba(168,190,204,.12) 0%, rgba(168,190,204,0) 66%),
-    radial-gradient(70% 40% at 4% 74%, rgba(150,170,186,.09) 0%, rgba(150,170,186,0) 68%),
-    linear-gradient(178deg, #161a1e 0%, #111417 46%, #0d1013 100%);
+    radial-gradient(165% 62% at 50% -10%, rgba(214,226,232,.10) 0%, rgba(214,226,232,.03) 46%, rgba(214,226,232,0) 78%),
+    radial-gradient(90% 50% at 94% 108%, rgba(168,190,204,.075) 0%, rgba(168,190,204,0) 72%),
+    linear-gradient(180deg, #14181b 0%, #131619 50%, #121518 100%);
   animation:none;
 }
 /* 有壁纸（预设/自选色/照片）时：薄纱，壁纸透出来 */
@@ -3068,11 +3067,11 @@ body.dark .fog.veil::before{
 }
 body.dark .fog::after{opacity:.1;}
 
-/* 顶栏 */
+/* 顶栏：跟底色同一路渐变收边，不出分割线、不成黑条 */
 body.dark .topbar{
-  background:rgba(15,18,21,.68);
-  -webkit-backdrop-filter:blur(24px) saturate(1.15);backdrop-filter:blur(24px) saturate(1.15);
-  border-bottom:1px solid rgba(255,255,255,.05);
+  background:linear-gradient(180deg, rgba(21,25,29,.72) 0%, rgba(18,21,25,.42) 62%, rgba(18,21,25,0) 100%);
+  -webkit-backdrop-filter:blur(18px) saturate(1.1);backdrop-filter:blur(18px) saturate(1.1);
+  border-bottom:0;
 }
 body.dark .tb-title h1{font-weight:600;letter-spacing:.2px;}
 body.dark .tb-title .sub{color:rgba(255,255,255,.42);}
@@ -3162,15 +3161,16 @@ body.dark .fab,body.dark .q-fab,body.dark .bill-fab,body.dark .plus{
 }
 body.dark .fab svg,body.dark .q-fab svg,body.dark .bill-fab svg,body.dark .plus svg{stroke:#07110c;}
 
-/* 底栏：HyperOS 的悬浮 dock —— 深灰雾玻璃 */
+/* 底栏：跟液态玻璃主题同样的通条，一条深灰雾玻璃贴到底，不框起来 */
 body.dark .tabbar{
-  background:rgba(30,34,38,.72);
-  border:1px solid rgba(255,255,255,.08);
-  border-radius:24px;
-  margin:0 12px calc(10px + var(--safe-b));
-  padding:7px 6px;
-  box-shadow:0 18px 40px -24px rgba(0,0,0,.95), 0 1px 0 rgba(255,255,255,.07) inset;
-  -webkit-backdrop-filter:blur(30px) saturate(1.25);backdrop-filter:blur(30px) saturate(1.25);
+  background:rgba(36,41,46,.52);
+  border:0;
+  border-top:1px solid rgba(255,255,255,.045);
+  border-radius:0;
+  margin:0;
+  padding:8px 6px calc(6px + var(--safe-b));
+  box-shadow:0 1px 0 rgba(255,255,255,.04) inset;
+  -webkit-backdrop-filter:blur(36px) saturate(1.6);backdrop-filter:blur(36px) saturate(1.6);
 }
 body.dark .tab{color:rgba(255,255,255,.4);}
 body.dark .tab.on{color:var(--accent);}
@@ -3247,8 +3247,8 @@ body.dark .sheet::-webkit-scrollbar,
 body.dark .rt-panel::-webkit-scrollbar,
 body.dark .note-paper::-webkit-scrollbar{width:0;height:0;}
 
-/* 底栏选中：图标带一枚柔和的主色 pill，更接近 HyperOS 的选中反馈 */
-body.dark .tab.on .ic{background:rgba(78,217,164,.13);border-radius:11px;padding:2px 11px;box-sizing:content-box;}
+/* 底栏选中：只把图标和字变主色，跟液态玻璃一致，不加底色块 */
+body.dark .tab.on .ic{background:none;padding:0;}
 
 </style>
 </head>
