@@ -1,7 +1,7 @@
 {
-  "versionName": "1.8.35",
-  "versionCode": 10835,
-  "apk": "suishouji-10835.apk",
+  "versionName": "1.8.36",
+  "versionCode": 10836,
+  "apk": "suishouji-10836.apk",
   "native": true,
   "notes": "修两处：点新建待办时底栏不再跟着键盘跳上来；麦克风权限修好了，授权后长按直接说话，被系统隐私开关拦住时会告诉你具体去哪开。笔记涂鸦笔画更有笔锋，返回上一级自动保存，进笔记先只读、点右上角铅笔才可改。"
 }
