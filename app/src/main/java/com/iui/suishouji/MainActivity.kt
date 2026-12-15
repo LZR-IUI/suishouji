@@ -951,5 +951,6 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQ_MIC = 9071
+        private const val REQ_VOICE_SHEET = 9072
     }
 }
