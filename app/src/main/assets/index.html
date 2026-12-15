@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 244 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=244;</script>
+<script>/* PAGE_VER 245 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=245;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -1164,8 +1164,9 @@ body.dark #previewBack{color:#e8f0ec;background:rgba(255,255,255,.16);border-col
 /* 整层不做背景、不做模糊、不做淡入：少一层满屏要合成的图层，球动起来才不掉帧 */
 .ji-pick{
   position:fixed;inset:0;z-index:76;opacity:0;pointer-events:none;
-  background:none;
-  -webkit-backdrop-filter:none;backdrop-filter:none;
+  background:rgba(10,12,14,.24);
+  -webkit-backdrop-filter:blur(10px) saturate(1.05);backdrop-filter:blur(10px) saturate(1.05);
+  transition:opacity .18s ease;
 }
 .ji-pick.on{opacity:1;}
 .ji-ball{
@@ -3019,6 +3020,63 @@ body.glass:not(.dark) .gband-b{
 .lk-frostv{font-size:10.5px;color:var(--sub);margin:4px 2px 0;letter-spacing:.2px;}
 .lk-frostv b{color:var(--ink2);font-size:12px;font-variant-numeric:tabular-nums;}
 /* ===================================================================== */
+/* ===== 待办：底部中间加号 / 键盘上方输入条 / 语音浮层 ===== */
+.todo-fab{
+  position:absolute;left:50%;bottom:calc(76px + var(--safe-b));
+  width:54px;height:54px;border-radius:50%;border:0;padding:0;
+  display:grid;place-items:center;z-index:8;
+  background:var(--accent);color:#fff;
+  box-shadow:0 14px 30px -16px rgba(0,0,0,.55);
+  opacity:0;pointer-events:none;
+  transform:translateX(-50%) scale(.62);
+  transition:opacity .2s ease, transform .26s cubic-bezier(.2,1.1,.3,1), background-color .2s;
+}
+.todo-fab.on{opacity:1;pointer-events:auto;transform:translateX(-50%) scale(1);}
+.todo-fab svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;}
+.todo-fab.rec{background:#a8433c;box-shadow:0 0 0 8px rgba(168,67,60,.18), 0 14px 30px -16px rgba(0,0,0,.6);}
+
+.todo-bar{
+  position:absolute;left:12px;right:12px;z-index:12;
+  bottom:max(calc(72px + var(--safe-b)), calc(14px + var(--safe-b) + var(--kb,0px)));
+  display:none;align-items:center;gap:8px;
+  padding:8px 8px 8px 15px;border-radius:18px;
+  background:var(--card);border:1px solid var(--line);
+  -webkit-backdrop-filter:blur(26px) saturate(1.4);backdrop-filter:blur(26px) saturate(1.4);
+  box-shadow:0 20px 44px -24px rgba(0,0,0,.62);
+  transition:bottom .18s ease;
+}
+.todo-bar.on{display:flex;}
+.todo-bar input{
+  flex:1;min-width:0;border:0;outline:none;background:transparent;
+  font-size:15.5px;color:var(--ink);padding:9px 0;
+}
+.todo-bar-save{
+  flex:none;border:0;padding:9px 17px;border-radius:13px;
+  background:var(--accent);color:#fff;font-size:13.5px;font-weight:600;
+}
+
+.voice-mask{
+  position:fixed;inset:0;z-index:90;display:none;place-items:center;
+  background:rgba(8,10,12,.34);
+  -webkit-backdrop-filter:blur(14px) saturate(1.1);backdrop-filter:blur(14px) saturate(1.1);
+}
+.voice-mask.on{display:grid;}
+.voice-card{
+  width:72%;max-width:290px;padding:26px 20px 22px;border-radius:24px;text-align:center;
+  background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.24);
+  -webkit-backdrop-filter:blur(30px) saturate(1.5);backdrop-filter:blur(30px) saturate(1.5);
+  box-shadow:0 30px 60px -30px rgba(0,0,0,.85);
+}
+.voice-wave{display:flex;align-items:center;justify-content:center;gap:5px;height:44px;margin-bottom:14px;}
+.voice-wave i{display:block;width:4px;height:14px;border-radius:2px;background:rgba(255,255,255,.92);animation:vw .9s ease-in-out infinite;}
+.voice-wave i:nth-child(2){animation-delay:.12s;}
+.voice-wave i:nth-child(3){animation-delay:.24s;}
+.voice-wave i:nth-child(4){animation-delay:.36s;}
+.voice-wave i:nth-child(5){animation-delay:.48s;}
+@keyframes vw{0%,100%{height:12px;opacity:.55;}50%{height:36px;opacity:1;}}
+.voice-tip{font-size:13.5px;color:rgba(255,255,255,.92);letter-spacing:.4px;}
+.voice-txt{margin-top:10px;font-size:14.5px;color:#ffffff;line-height:1.5;}
+
 /* ===== HyperOS 4 深色主题：中性分层、实色卡片、大圆角、无彩色玻璃 ===== */
 /* ===================================================================== */
 body.dark{
@@ -3161,16 +3219,15 @@ body.dark .fab,body.dark .q-fab,body.dark .bill-fab,body.dark .plus{
 }
 body.dark .fab svg,body.dark .q-fab svg,body.dark .bill-fab svg,body.dark .plus svg{stroke:#14181b;}
 
-/* 底栏：跟液态玻璃主题同样的通条，向上自然淡入，没有任何分割线 / 边框 */
+/* 底栏：完全并入底色，不再是一条独立的栏 */
 body.dark .tabbar{
-  background:linear-gradient(180deg, rgba(20,24,27,0) 0%, rgba(22,26,30,.62) 34%, rgba(24,28,32,.86) 100%);
+  background:transparent;
   border:0;
-  border-top:0;
   border-radius:0;
   margin:0;
-  padding:14px 6px calc(6px + var(--safe-b));
+  padding:8px 6px calc(6px + var(--safe-b));
   box-shadow:none;
-  -webkit-backdrop-filter:blur(30px) saturate(1.5);backdrop-filter:blur(30px) saturate(1.5);
+  -webkit-backdrop-filter:none;backdrop-filter:none;
 }
 body.dark .tab{color:rgba(255,255,255,.4);}
 body.dark .tab.on{color:var(--accent);}
@@ -3311,6 +3368,15 @@ body.dark .fcard .fcv{color:rgba(255,255,255,.42);}
 body.dark .fcard .fic{background-color:rgba(255,255,255,.09);color:#e9edef;}
 body.dark .fcard.add .fic{background-color:transparent;color:rgba(255,255,255,.6);}
 
+/* 待办加号 / 输入条 / 语音卡 */
+body.dark .todo-fab{color:#14181b;box-shadow:0 16px 34px -18px rgba(0,0,0,.95);}
+body.dark .todo-fab.rec{background:#a8433c;color:#ffffff;box-shadow:0 0 0 8px rgba(168,67,60,.22), 0 16px 34px -18px rgba(0,0,0,.95);}
+body.dark .todo-bar{background:rgba(38,44,49,.96);border-color:rgba(255,255,255,.14);box-shadow:0 22px 46px -22px rgba(0,0,0,.95);}
+body.dark .todo-bar input{color:#f3f6f7;}
+body.dark .todo-bar input::placeholder{color:rgba(255,255,255,.5);}
+body.dark .todo-bar-save{color:#14181b;}
+body.dark .voice-card{background:rgba(30,35,39,.82);border-color:rgba(255,255,255,.16);}
+
 </style>
 </head>
 <body>
@@ -3350,10 +3416,6 @@ body.dark .fcard.add .fic{background-color:transparent;color:rgba(255,255,255,.6
 
     <!-- ===== 视图：待办 ===== -->
     <section class="view" id="view-todo">
-      <div class="card quick-add" id="todoAdd">
-        <input id="todoInput" placeholder="添加待办，回车即存" />
-        <button class="plus" data-act="addTodo">+</button>
-      </div>
       <div class="sec-head" id="todoDayBar" style="display:none">
         <span class="t">当天的待办</span>
         <button class="c-btn" data-act="clearDay">查看全部 ›</button>
@@ -3485,6 +3547,22 @@ body.dark .fcard.add .fic{background-color:transparent;color:rgba(255,255,255,.6
       <span class="lb">日历</span>
     </button>
   </nav>
+
+  <!-- ===== 待办：底部中间加号 / 键盘上方输入条 / 语音浮层 ===== -->
+  <button class="todo-fab" id="todoFab" aria-label="添加待办">
+    <svg viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13"/></svg>
+  </button>
+  <div class="todo-bar" id="todoBar">
+    <input id="todoBarInput" placeholder="记一条待办…" enterkeyhint="done" />
+    <button class="todo-bar-save" id="todoBarSave">存</button>
+  </div>
+  <div class="voice-mask" id="voiceMask">
+    <div class="voice-card">
+      <div class="voice-wave"><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="voice-tip" id="voiceTip">正在听，说完松手</div>
+      <div class="voice-txt" id="voiceTxt"></div>
+    </div>
+  </div>
 
   <!-- ===== 长按「记」：虚化 + 第一象限双球 ===== -->
   <div class="ji-pick" id="jiPick">
@@ -3992,6 +4070,8 @@ function switchTab(name){
   $('#qFab').classList.toggle('on',name==='quick');
   $('#billFab').classList.toggle('on',name==='money');
   $('#tripAdd').classList.toggle('on',name==='trip');
+  var tf=$('#todoFab'); if(tf) tf.classList.toggle('on',name==='todo');
+  if(name!=='todo') closeTodoBar();
   if(name!=='trip') setTripMode(false,true);
   if(name!=='calendar'&&calFocus){ calFocus=null; }
   $('#main').scrollTop=0;
@@ -4693,8 +4773,117 @@ window.addEventListener('pointercancel',function(){ if(fpOpen) closeFabPick(); }
 })();
 
 /* ================= 待办 ================= */
+/* 底部加号 → 键盘上方输入条；长按加号 → 系统语音，说完松手直接变成一条待办 */
+function pushTodoText(text){
+  const t=(text||'').trim(); if(!t) return false;
+  S.todos.unshift({id:uid(),text:t,done:false,createdAt:Date.now(),doneAt:null,fmt:null});
+  save(); renderTodo();
+  return true;
+}
+function openTodoBar(){
+  const bar=$('#todoBar'); if(!bar) return;
+  bar.classList.add('on');
+  const fab=$('#todoFab'); if(fab) fab.classList.remove('on');
+  const inp=$('#todoBarInput');
+  if(inp){ inp.value=''; setTimeout(function(){ try{ inp.focus(); }catch(e){} },60); }
+}
+function closeTodoBar(){
+  const bar=$('#todoBar'); if(!bar) return;
+  bar.classList.remove('on');
+  const inp=$('#todoBarInput'); if(inp){ try{ inp.blur(); }catch(e){} inp.value=''; }
+  const fab=$('#todoFab');
+  if(fab && S._tab==='todo' && !$('#voiceMask').classList.contains('on')) fab.classList.add('on');
+}
+function saveTodoBar(){
+  const inp=$('#todoBarInput'); if(!inp) return;
+  if(pushTodoText(inp.value)){ inp.value=''; try{ inp.focus(); }catch(e){} }
+}
+function voiceUI(on,tip,txt){
+  const m=$('#voiceMask');
+  if(m) m.classList.toggle('on',!!on);
+  if(tip&&$('#voiceTip')) $('#voiceTip').textContent=tip;
+  if(txt!==undefined&&$('#voiceTxt')) $('#voiceTxt').textContent=txt;
+  if($('#todoFab')) $('#todoFab').classList.toggle('rec',!!on);
+}
+let voiceFallback=null;
+function voiceStart(){
+  const A=window.AndroidNative;
+  if(A&&typeof A.startVoice==='function'){
+    voiceUI(true,'正在听，说完松手','');
+    try{ A.startVoice(); }catch(e){ voiceUI(false); toast('语音没起来'); }
+    return;
+  }
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(SR){
+    try{
+      voiceFallback=new SR();
+      voiceFallback.lang='zh-CN';
+      voiceFallback.interimResults=true;
+      voiceFallback.maxAlternatives=1;
+      voiceFallback.onresult=function(ev){
+        let t='';
+        for(let i=0;i<ev.results.length;i++) t+=ev.results[i][0].transcript;
+        if(ev.results[0].isFinal) window.__voiceResult(t); else window.__voicePartial(t);
+      };
+      voiceFallback.onerror=function(){ window.__voiceError('没听清，再说一次'); };
+      voiceUI(true,'正在听，说完松手','');
+      voiceFallback.start();
+      return;
+    }catch(e){}
+  }
+  voiceUI(true,'这里没有语音识别','装成 App 后长按可以用系统语音');
+  setTimeout(function(){ voiceUI(false); },1500);
+}
+function voiceStop(){
+  const A=window.AndroidNative;
+  if(A&&typeof A.stopVoice==='function'){ try{ A.stopVoice(); }catch(e){} return; }
+  if(voiceFallback){ try{ voiceFallback.stop(); }catch(e){} voiceFallback=null; }
+}
+window.__voicePartial=function(t){ voiceUI(true,'正在听，说完松手',t||''); };
+window.__voiceResult=function(t){
+  voiceUI(false);
+  if(pushTodoText(t)) toast('已添加');
+  else toast('没听清，再说一次');
+};
+window.__voiceError=function(msg){ voiceUI(false); toast(msg||'语音识别不可用'); };
+
+(function(){
+  const fab=$('#todoFab');
+  if(!fab) return;
+  let tm=0, fired=false, justVoice=0, x0=0, y0=0;
+  fab.addEventListener('pointerdown',function(e){
+    x0=e.clientX; y0=e.clientY; fired=false; clearTimeout(tm);
+    tm=setTimeout(function(){ fired=true; voiceStart(); },430);
+  },{passive:true});
+  fab.addEventListener('pointermove',function(e){
+    if(!tm) return;
+    if(Math.abs(e.clientX-x0)+Math.abs(e.clientY-y0)>16){ clearTimeout(tm); tm=0; }
+  },{passive:true});
+  ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
+    fab.addEventListener(ev,function(){
+      clearTimeout(tm); tm=0;
+      if(fired){ fired=false; justVoice=Date.now(); voiceStop(); }
+    },{passive:true});
+  });
+  fab.addEventListener('click',function(e){
+    if(Date.now()-justVoice<700){ e.preventDefault(); e.stopPropagation(); return; }
+    openTodoBar();
+  });
+  const inp=$('#todoBarInput');
+  if(inp) inp.addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); saveTodoBar(); } });
+  const sv=$('#todoBarSave');
+  if(sv) sv.addEventListener('click',saveTodoBar);
+  document.addEventListener('pointerdown',function(e){
+    const bar=$('#todoBar');
+    if(!bar||!bar.classList.contains('on')) return;
+    if(e.target.closest&&(e.target.closest('#todoBar')||e.target.closest('#todoFab'))) return;
+    closeTodoBar();
+  },true);
+})();
+
 function addTodo(){
   const el=$('#todoInput');
+  if(!el) return;
   const txt=el.value.trim();
   if(!txt) return;
   const f=fieldFmt.get(el)||null;
@@ -4764,7 +4953,7 @@ function renderTodo(){
     ? pending.map(t=>todoRow(t,'pending')).join('')
     : (day
         ? `<div class="empty" style="padding:30px 12px"><p>这天没有待办</p><span>换个日期看看</span></div>`
-        : `<div class="empty" style="padding:30px 12px"><p>暂时没有待办</p><span>在上面输入一条，回车即存</span></div>`);
+        : `<div class="empty" style="padding:30px 12px"><p>暂时没有待办</p><span>点下面的 ＋ 记一条，长按说话也能加</span></div>`);
   $('#doneHeadL').textContent=day?'当天已完成':'今天已办';
   $('#doneCount').textContent=done.length;
   $('#todoDoneRecent').innerHTML=done.length
