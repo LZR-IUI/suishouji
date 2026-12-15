@@ -3,6 +3,7 @@ package com.iui.suishouji
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.AppOpsManager
 import android.graphics.Color
 import android.app.AlertDialog
 import android.content.BroadcastReceiver
@@ -646,13 +647,18 @@ class MainActivity : Activity() {
 
     @SuppressLint("MissingPermission")
     private fun beginVoice() {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
-            ActivityCompat.requestPermissions(
-                this, arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC
-            )
-            js("window.__voiceError('先允许麦克风权限，再长按一次')")
+        /* 权限给了不等于能录：小米/ColorOS 的「隐私保护」会单独掐掉录音，这里一起查 */
+        if (!micAllowed()) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                ActivityCompat.requestPermissions(
+                    this, arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC
+                )
+                js("window.__voiceError('先允许麦克风权限，再长按一次')")
+            } else {
+                js("window.__voiceError('系统把录音权限拦住了：设置 → 应用 → W-IUI → 权限，把「录音」打开')")
+            }
             return
         }
         try {
@@ -717,6 +723,46 @@ class MainActivity : Activity() {
         try {
             speech?.stopListening()
         } catch (e: Exception) {
+        }
+    }
+
+    /** 授权了也可能被系统隐私开关拦住，两个都查一遍 */
+    private fun micAllowed(): Boolean {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+            != PackageManager.PERMISSION_GRANTED
+        ) return false
+        return try {
+            val ops = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+            val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+                ops.unsafeCheckOpNoThrow(
+                    AppOpsManager.OPSTR_RECORD_AUDIO,
+                    android.os.Process.myUid(), packageName
+                )
+            else
+                @Suppress("DEPRECATION")
+                ops.checkOpNoThrow(
+                    AppOpsManager.OPSTR_RECORD_AUDIO,
+                    android.os.Process.myUid(), packageName
+                )
+            mode == AppOpsManager.MODE_ALLOWED
+        } catch (e: Exception) {
+            true
+        }
+    }
+
+    /** 刚授权完手还按在加号上，直接接着听，用户不用再长按一次 */
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_MIC) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                beginVoice()
+            } else {
+                js("window.__voiceError('没有麦克风权限，说话听不到')")
+            }
         }
     }
 
