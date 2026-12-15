@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 240 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=240;</script>
+<script>/* PAGE_VER 241 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=241;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -3018,6 +3018,223 @@ body.glass:not(.dark) .gband-b{
 }
 .lk-frostv{font-size:10.5px;color:var(--sub);margin:4px 2px 0;letter-spacing:.2px;}
 .lk-frostv b{color:var(--ink2);font-size:12px;font-variant-numeric:tabular-nums;}
+/* ===================================================================== */
+/* ===== HyperOS 4 深色主题：中性分层、实色卡片、大圆角、无彩色玻璃 ===== */
+/* ===================================================================== */
+body.dark{
+  --bg:#0a0b0d;
+  --ink:#f3f5f5;
+  --ink2:#dfe3e4;
+  --sub:#8a9094;
+  --line:rgba(255,255,255,.07);
+  --accent:#4ed9a4;
+  --accent2:#7ee7bd;
+  --soft:rgba(78,217,164,.14);
+  --red:#ff7b73; --blue:#7cb2fb; --amber:#f0c17c; --green:#4ed9a4;
+  --card:#15171a; --glass:#15171a; --glass-2:#1b1e22;
+  --glass-line:rgba(255,255,255,.07);
+  --gs-bg:#15171a; --gs-rim:rgba(255,255,255,.07);
+  --gs-shadow:0 12px 28px -24px rgba(0,0,0,.9);
+  --r:22px;
+  --shadow:0 12px 28px -24px rgba(0,0,0,.9);
+  --blur:none;
+  background:#0a0b0d; color:var(--ink);
+}
+body.dark .phone{background:#0a0b0d;box-shadow:none;}
+body.dark .page{background:transparent;}
+
+/* 背景：中性极深灰 + 顶部一层几乎看不见的提亮，没有绿色、没有雾球 */
+body.dark .fog{background:#0a0b0d;}
+body.dark .fog i{display:none;}
+body.dark .fog::before{
+  background:
+    radial-gradient(130% 48% at 50% -6%, rgba(146,166,176,.09) 0%, rgba(146,166,176,0) 58%),
+    linear-gradient(180deg,#0e1012 0%,#0a0b0d 54%,#090a0b 100%);
+  animation:none;
+}
+body.dark .fog::after{opacity:.05;}
+
+/* 顶栏 */
+body.dark .topbar{
+  background:rgba(10,11,13,.72);
+  -webkit-backdrop-filter:blur(22px) saturate(1.2);backdrop-filter:blur(22px) saturate(1.2);
+  border-bottom:1px solid rgba(255,255,255,.045);
+}
+body.dark .tb-title h1{font-weight:600;letter-spacing:.2px;}
+body.dark .tb-title .sub{color:rgba(255,255,255,.42);}
+body.dark .sub-btn{border-color:rgba(255,255,255,.1);color:rgba(255,255,255,.6);}
+body.dark .sub-btn.pickable{color:var(--accent2);border-color:rgba(78,217,164,.32);}
+body.dark .icon-btn{
+  background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.08);
+  box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;
+}
+body.dark .icon-btn svg{stroke:var(--ink2);}
+body.dark #previewBack{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.1);color:var(--ink);}
+
+/* 卡片：实色分层 + 一线顶光，去掉玻璃与彩色 */
+body.dark .card,
+body.dark .memo,
+body.dark .note-card,
+body.dark .todo,
+body.dark .quick-add,
+body.dark .tool,
+body.dark .fd-day,
+body.dark .ty-month,
+body.dark .bk-list > a,
+body.dark .bk-list > span,
+body.dark .fgrid .fcard{
+  background-color:#15171a;
+  background-image:none;
+  border:1px solid rgba(255,255,255,.06);
+  box-shadow:0 1px 0 rgba(255,255,255,.035) inset, 0 10px 24px -22px rgba(0,0,0,.9);
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+}
+body.dark .entry{background-color:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.05);}
+body.dark .tool{background-color:rgba(255,255,255,.06);border-color:rgba(255,255,255,.08);border-radius:14px;color:var(--ink);}
+body.dark .tool:active{background-color:rgba(255,255,255,.12);}
+body.dark .tool svg{stroke:var(--ink2);}
+body.dark .fgrid .fcard{background-color:rgba(255,255,255,.045);border-radius:16px;}
+body.dark .fcard.add{background-color:transparent;border-style:dashed;box-shadow:none;}
+
+/* 当前余额：HyperOS 的首卡带一层极淡主色光 */
+body.dark .money-hero{
+  background-color:#131817;
+  background-image:linear-gradient(158deg, rgba(78,217,164,.15) 0%, rgba(78,217,164,.02) 48%, rgba(255,255,255,0) 74%);
+  border-color:rgba(78,217,164,.16);
+}
+body.dark .money-hero .mh-label,
+body.dark .money-hero .mh-note,
+body.dark .money-hero .mh-sub,
+body.dark .money-hero .mh-more,
+body.dark .money-hero .mh-hint{color:rgba(255,255,255,.56);}
+body.dark .money-hero .mh-value{color:#f4f8f6;text-shadow:none;}
+body.dark .money-hero .mh-tag{color:rgba(255,255,255,.42);border-color:rgba(255,255,255,.1);background:rgba(255,255,255,.05);}
+body.dark .mh-eye{color:rgba(255,255,255,.5);}
+
+/* 章节标题：小、淡、留白 */
+body.dark .sec-head .t{color:rgba(255,255,255,.52);font-weight:600;letter-spacing:.5px;}
+body.dark .sec-head .c{color:rgba(255,255,255,.34);}
+body.dark .link{color:var(--accent);}
+body.dark .empty,body.dark .empty span{color:rgba(255,255,255,.38);}
+body.dark .empty p{color:rgba(255,255,255,.62);}
+
+/* 芯片 / 输入框：一层浅灰 */
+body.dark .chip,body.dark .c-btn,body.dark .cal-nav button,body.dark .cal-lu,
+body.dark .cj-in,body.dark .yjump,body.dark .ynav,body.dark .seg,body.dark .seg button,
+body.dark .trip-type button,body.dark .trip-seg button,body.dark .lk-seg button,
+body.dark .sheet-input,body.dark .jump-input,body.dark .quick-add input,
+body.dark .composer textarea,body.dark .tn-box,body.dark .dt-in,body.dark .cj-btn{
+  background-color:rgba(255,255,255,.06);
+  border:1px solid rgba(255,255,255,.07);
+  color:var(--ink);
+  box-shadow:none;
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+}
+body.dark .chip.on,body.dark .seg button.on,body.dark .trip-type button.on,
+body.dark .trip-seg button.on,body.dark .lk-seg button.on,body.dark .cal-lu.on{
+  background-color:rgba(78,217,164,.18);
+  border-color:rgba(78,217,164,.36);
+  color:#d9f9ec;
+}
+
+/* 主要按钮 / 浮动键：主色实心 + 深字 */
+body.dark .btn-primary,body.dark .btn-solid,body.dark .tb-btn.solid{
+  background-color:var(--accent);border-color:transparent;color:#07110c;font-weight:650;
+}
+body.dark .fab,body.dark .q-fab,body.dark .bill-fab,body.dark .plus{
+  background-color:var(--accent);border-color:transparent;color:#07110c;
+  box-shadow:0 12px 26px -14px rgba(78,217,164,.55);
+}
+body.dark .fab svg,body.dark .q-fab svg,body.dark .bill-fab svg,body.dark .plus svg{stroke:#07110c;}
+
+/* 底栏：HyperOS 的悬浮 dock */
+body.dark .tabbar{
+  background:rgba(22,24,27,.88);
+  border:1px solid rgba(255,255,255,.07);
+  border-radius:24px;
+  margin:0 12px calc(10px + var(--safe-b));
+  padding:7px 6px;
+  box-shadow:0 18px 40px -24px rgba(0,0,0,.95), 0 1px 0 rgba(255,255,255,.05) inset;
+  -webkit-backdrop-filter:blur(28px) saturate(1.3);backdrop-filter:blur(28px) saturate(1.3);
+}
+body.dark .tab{color:rgba(255,255,255,.4);}
+body.dark .tab.on{color:var(--accent);}
+body.dark .tab.on svg{stroke-width:2.1;}
+
+/* 弹层 */
+body.dark .mask{background:rgba(0,0,0,.52);}
+body.dark .sheet{
+  background-color:#131518;
+  background-image:none;
+  border-top:1px solid rgba(255,255,255,.07);
+  -webkit-backdrop-filter:blur(30px) saturate(1.3);backdrop-filter:blur(30px) saturate(1.3);
+}
+body.dark .sheet.on{box-shadow:0 -18px 40px -24px rgba(0,0,0,.95);}
+body.dark .sheet.mid{background-color:#191c1f;border:1px solid rgba(255,255,255,.08);}
+body.dark .sheet-grip{background:rgba(255,255,255,.2);}
+body.dark .btn-ghost{background-color:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);color:var(--ink);}
+body.dark .btn-ghost:active{background-color:rgba(255,255,255,.12);}
+
+/* 笔记 / 涂鸦 里的浮层 */
+body.dark .note-paper{background-color:#0f1113;background-image:none;border-color:rgba(255,255,255,.055);box-shadow:0 1px 0 rgba(255,255,255,.03) inset;}
+body.dark .note-rich{color:#e9edee;}
+body.dark .nt-fab{background:#1c2023;border:1px solid rgba(255,255,255,.09);color:var(--ink);box-shadow:0 10px 24px -14px rgba(0,0,0,.9);}
+body.dark .nt-fab.on{background:var(--accent);color:#07110c;border-color:transparent;}
+body.dark .rt-panel{background-color:#1a1d20;border-color:rgba(255,255,255,.08);}
+body.dark .nt-b{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.08);color:var(--ink2);}
+body.dark .nt-c{box-shadow:0 0 0 1px rgba(255,255,255,.18) inset;}
+body.dark input::placeholder,body.dark textarea::placeholder{color:rgba(255,255,255,.34);}
+body.dark .nt-b.on{background:var(--accent);color:#07110c;border-color:transparent;}
+body.dark .nt-cam{background:#1c2023;border:1px solid rgba(255,255,255,.09);color:var(--ink);}
+body.dark .nt-cam .nc-ic{color:var(--accent);}
+body.dark .nt-sz{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.07);}
+body.dark .nt-sz-b{color:rgba(255,255,255,.7);}
+body.dark .nt-sz-b.on{background:var(--accent);color:#07110c;}
+body.dark .nt-ph{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.08);color:var(--ink);}
+body.dark #page-doodle,body.dark #page-pad{background:rgba(10,11,13,.92);}
+body.dark .dt-pop{background-color:#1a1d20;border-color:rgba(255,255,255,.08);}
+body.dark .dt-acts button{background:rgba(255,255,255,.06);color:var(--ink);}
+body.dark .pad-wrap{background:#121416;border-color:rgba(255,255,255,.07);}
+body.dark .pad-b{background:rgba(255,255,255,.07);color:var(--ink);}
+body.dark .tn-view,body.dark .tn-proj{color:var(--ink2);}
+body.dark .sr-pop{background-color:#1a1d20;border:1px solid rgba(255,255,255,.08);}
+body.dark .sr-field{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.08);}
+/* 日历：深色下的农历 / 节气 / 节假日 / 今天 / 选中 */
+body.dark .cal-cell .d{color:rgba(255,255,255,.9);}
+body.dark .cal-cell .lu{color:rgba(255,255,255,.4);}
+body.dark .cal-cell .lu.m{color:rgba(255,255,255,.55);}
+body.dark .cal-cell .lu.hol{color:#ff8b82;}
+body.dark .cal-cell .lu.gq{color:#f0c17c;}
+body.dark .cal-cell .lu.wk{color:rgba(255,255,255,.34);}
+body.dark .cal-cell.dim .d{color:rgba(255,255,255,.22);}
+body.dark .cal-cell.dim .lu{color:rgba(255,255,255,.16);}
+body.dark .cal-cell.today{background:rgba(78,217,164,.13);box-shadow:inset 0 0 0 1px rgba(78,217,164,.38);}
+body.dark .cal-cell.today .d{color:var(--accent);}
+body.dark .cal-cell.today .lu{color:#8fe9c6;}
+body.dark .cal-cell.focus{background:rgba(78,217,164,.08);box-shadow:inset 0 0 0 2px rgba(78,217,164,.55);}
+body.dark .cal-cell.focus .d{color:var(--accent);}
+body.dark .cal-cell.focus .lu{color:#8fe9c6;}
+body.dark .cal-cell.sel{background:var(--accent);}
+body.dark .cal-cell.sel .d,body.dark .cal-cell.sel .lu{color:#07110c;}
+body.dark .cal-cell.bd{background:linear-gradient(180deg,rgba(255,123,115,.18),rgba(255,123,115,.1));box-shadow:inset 0 0 0 1px rgba(255,123,115,.24);}
+body.dark .cal-cell.bd .d{color:#ff9a92;}
+body.dark .cal-cell.bd .lu{color:rgba(255,154,146,.72);}
+body.dark .cal-cell:active{background:rgba(255,255,255,.055);}
+
+/* 卡片里的小按钮（置顶 / 删除 之类）：压成中性灰，别在深底上发白 */
+body.dark .mini{background-color:rgba(255,255,255,.06);border-color:rgba(255,255,255,.07);color:rgba(255,255,255,.62);}
+body.dark .mini:active{background-color:rgba(255,255,255,.13);}
+body.dark .pin-flag{background:rgba(78,217,164,.16);color:#9ceecd;}
+
+/* 深色下把滚动条也收起来，HyperOS 里不该看见一条白条 */
+body.dark main::-webkit-scrollbar,
+body.dark .sheet::-webkit-scrollbar,
+body.dark .rt-panel::-webkit-scrollbar,
+body.dark .note-paper::-webkit-scrollbar{width:0;height:0;}
+
+/* 底栏选中：图标带一枚柔和的主色 pill，更接近 HyperOS 的选中反馈 */
+body.dark .tab.on .ic{background:rgba(78,217,164,.13);border-radius:11px;padding:2px 11px;box-sizing:content-box;}
+
 </style>
 </head>
 <body>
@@ -5328,6 +5545,13 @@ function rtCmd(c,btn){
 }
 function rtColor(v){
   rtRestore();
+  /* 第一档是「默认墨色」：跟着当前主题的正文色走，深色下写出来才不会看不见 */
+  if(v==='#1e2a24'){
+    try{
+      const c=getComputedStyle(document.body).getPropertyValue('--ink').trim();
+      if(c) v=c;
+    }catch(e){}
+  }
   try{ document.execCommand('styleWithCSS',false,true); document.execCommand('foreColor',false,v); }catch(e){}
 }
 /* 段落：¶ 段落标记开关 / • 项目符号 / 1. 编号 */
