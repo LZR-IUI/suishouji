@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 246 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=246;</script>
+<script>/* PAGE_VER 247 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=247;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -518,6 +518,8 @@ body.glassdark .nt-sz-b.on,body.dark .nt-sz-b.on{background:rgba(255,255,255,.28
   box-shadow:0 2px 6px -3px rgba(0,0,0,.45);}
 .note-rich{flex:1;min-height:120px;overflow-y:auto;padding:14px 16px calc(20px + var(--safe-b));
   font-size:15px;line-height:1.8;color:var(--ink2);outline:none;-webkit-user-select:text;user-select:text;}
+/* 只读态：正文只能看，不能选中、不能改，点「编辑」才放开 */
+#noteBody[contenteditable="false"]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}
 /* 正文外包一层，底部那颗拍照键就钉在它下沿，滚正文也不会跟着跑 */
 .note-body-wrap{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;}
 .note-body-wrap .note-rich{padding-bottom:calc(96px + var(--safe-b));}
@@ -1133,7 +1135,10 @@ body.glassdark .mh-eye,body.dark .mh-eye{color:rgba(255,255,255,.66);}
   background:transparent;
   border-top:0;
   box-shadow:none;
+  transition:transform .2s ease, opacity .16s ease;
 }
+/* 输入法弹起时整条底栏让位，不要跟着被顶到键盘上面 */
+body.kbup .tabbar{transform:translateY(120%);opacity:0;pointer-events:none;}
 .tab{
   flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;
   padding:4px 0;color:#a8a29a;transition:.15s;
@@ -3645,6 +3650,9 @@ body.dark .voice-card{background:rgba(30,35,39,.82);border-color:rgba(255,255,25
         <svg viewBox="0 0 24 24"><path d="M5 7h14"/><path d="M9 7V5h6v2"/><path d="M7 7l.9 12.2A2 2 0 0 0 9.9 21h4.2a2 2 0 0 0 2-1.8L17 7"/></svg>
       </button>
       <input id="noteTitle" class="nh-title" placeholder="标题" />
+      <button class="nh-ic" id="noteEditBtn" data-act="editNote" aria-label="编辑" style="display:none">
+        <svg viewBox="0 0 24 24"><path d="M4.5 19.5h4L19 9l-4-4L4.5 15.5z"/><path d="M13.6 6.4l4 4"/></svg>
+      </button>
       <button class="nh-ic ok" data-act="saveNoteEdit" aria-label="完成">
         <svg viewBox="0 0 24 24"><path d="M5 12.6l4.4 4.4L19 7.4"/></svg>
       </button>
@@ -4087,9 +4095,12 @@ function switchTab(name){
 function openPage(id){ $('#'+id).classList.add('on'); setTimeout(placeFontTool,120); }
 function closePage(id){
   if(id==='page-note'){
+    /* 返回上一级 = 自动存：只要在编辑态就把内容落盘，不用再点完成 */
+    try{ if(noteEditMode&&editingNote) commitNote(); }catch(e){}
     /* 退出笔记时收一收照片选区和格式面板 */
     try{ document.getSelection().removeAllRanges(); }catch(e){}
     try{ if(typeof window.__rtOpen==='function') window.__rtOpen(false); }catch(e){}
+    renderNotes();
   }
   $('#'+id).classList.remove('on'); setTimeout(placeFontTool,120);
 }
@@ -4781,6 +4792,8 @@ function pushTodoText(text){
 function openTodoBar(){
   const bar=$('#todoBar'); if(!bar) return;
   bar.classList.add('on');
+  /* 一旦要打字，先把底栏让开，避免键盘把它顶上来 */
+  document.body.classList.add('kbup');
   const fab=$('#todoFab'); if(fab) fab.classList.remove('on');
   const inp=$('#todoBarInput');
   if(inp){ inp.value=''; setTimeout(function(){ try{ inp.focus(); }catch(e){} },60); }
@@ -4788,6 +4801,8 @@ function openTodoBar(){
 function closeTodoBar(){
   const bar=$('#todoBar'); if(!bar) return;
   bar.classList.remove('on');
+  if(!(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kb'))>0))
+    document.body.classList.remove('kbup');
   const inp=$('#todoBarInput'); if(inp){ try{ inp.blur(); }catch(e){} inp.value=''; }
   const fab=$('#todoFab');
   if(fab && S._tab==='todo' && !$('#voiceMask').classList.contains('on')) fab.classList.add('on');
@@ -4796,12 +4811,16 @@ function saveTodoBar(){
   const inp=$('#todoBarInput'); if(!inp) return;
   if(pushTodoText(inp.value)){ inp.value=''; try{ inp.focus(); }catch(e){} }
 }
+let voiceWatch=0;
 function voiceUI(on,tip,txt){
   const m=$('#voiceMask');
   if(m) m.classList.toggle('on',!!on);
   if(tip&&$('#voiceTip')) $('#voiceTip').textContent=tip;
   if(txt!==undefined&&$('#voiceTxt')) $('#voiceTxt').textContent=txt;
   if($('#todoFab')) $('#todoFab').classList.toggle('rec',!!on);
+  clearTimeout(voiceWatch);
+  /* 兜个底：一直没结果就别让浮层卡在屏幕上 */
+  if(on) voiceWatch=setTimeout(function(){ voiceUI(false); toast('没听清，再说一次'); },12000);
 }
 let voiceFallback=null;
 function voiceStart(){
@@ -5204,6 +5223,28 @@ function cleanHtml(h){
     .replace(/\son[a-z]+\s*=\s*[^\s>]+/gi,'')
     .replace(/javascript:/gi,'');
 }
+let noteEditMode=true;
+/* 打开旧笔记先只读，右上角点「编辑」才放开改写；新建的笔记直接进编辑态 */
+function setNoteMode(on){
+  noteEditMode=!!on;
+  const body=$('#noteBody');
+  if(body) body.setAttribute('contenteditable',on?'true':'false');
+  const fab=$('#ntFab'); if(fab) fab.style.display=on?'':'none';
+  const panel=$('#rtPanel'); if(panel&&!on) panel.classList.remove('on');
+  const ok=document.querySelector('#page-note .nh-ic.ok'); if(ok) ok.style.display=on?'grid':'none';
+  const ed=$('#noteEditBtn'); if(ed) ed.style.display=on?'none':'grid';
+  const t=$('#noteTitle'); if(t) t.readOnly=!on;
+  if(!on){
+    try{ document.getSelection().removeAllRanges(); }catch(e){}
+    try{ if(typeof window.__rtOpen==='function') window.__rtOpen(false); }catch(e){}
+  }
+}
+function editNoteNow(){
+  setNoteMode(true);
+  setTimeout(function(){
+    const b=$('#noteBody'); if(b){ try{ b.focus(); }catch(e){} }
+  },160);
+}
 function openNoteEditor(id){
   const n=id?S.notes.find(x=>x.id===id):null;
   editingNote={id:id||null, folderId:(n&&folderById(n.folderId))?n.folderId:(activeFolder||null)};
@@ -5217,6 +5258,7 @@ function openNoteEditor(id){
   const pmB=$('#ntPm'); if(pmB) pmB.classList.toggle('on',$('#noteBody').classList.contains('pm'));
   rtSizeMark('m');
   noteSel=null;
+  setNoteMode(!id);
   openPage('page-note');
   if(!id) setTimeout(()=>$('#noteTitle').focus(),320);
 }
@@ -5528,17 +5570,38 @@ function doTxColor(v){
 (function bindDoodle(){
   const c=doInk(); if(!c) return;
   function pos(e){ const r=c.getBoundingClientRect(); return {x:e.clientX-r.left, y:e.clientY-r.top}; }
+  /* 笔触：按落笔速度分宽度，慢写饱满、快写收锋，再叠一点点自然的粗细抖动 */
   function stroke(g,from,to){
     g.lineCap='round'; g.lineJoin='round';
-    if(DO.eraser){ g.globalCompositeOperation='destination-out'; g.strokeStyle='rgba(0,0,0,1)'; g.lineWidth=Math.max(18,DO.w*2.6); }
-    else { g.globalCompositeOperation='source-over'; g.strokeStyle=DO.c; g.lineWidth=DO.w; }
-    g.beginPath(); g.moveTo(from.x,from.y); g.lineTo(to.x,to.y); g.stroke();
+    if(DO.eraser){
+      g.globalCompositeOperation='destination-out'; g.strokeStyle='rgba(0,0,0,1)';
+      g.lineWidth=Math.max(18,DO.w*2.6);
+      g.beginPath(); g.moveTo(from.x,from.y); g.lineTo(to.x,to.y); g.stroke();
+      return;
+    }
+    g.globalCompositeOperation='source-over'; g.strokeStyle=DO.c;
+    const dx=to.x-from.x, dy=to.y-from.y;
+    const dist=Math.sqrt(dx*dx+dy*dy);
+    const press=(DO.pr&&DO.pr>0&&DO.pr!==0.5)?DO.pr:0;      // 手写笔才有的压感
+    const sp=Math.max(0,Math.min(1,(DO.sp||0)/1.9));        // 0＝停笔，1＝飞快
+    const base=Math.max(0.8, DO.w*(1.16-sp*0.46)*(press?0.7+press*0.62:1));
+    const seg=Math.max(1,Math.min(18,Math.ceil(dist/Math.max(1.1,base*0.42))));
+    for(let i=0;i<seg;i++){
+      const t0=i/seg, t1=(i+1)/seg;
+      const x0=from.x+dx*t0, y0=from.y+dy*t0;
+      const x1=from.x+dx*t1, y1=from.y+dy*t1;
+      const wob=0.94+Math.random()*0.12;                    // 轻微抖动，像笔毫擦纸
+      g.lineWidth=Math.max(0.7, base*wob);
+      g.beginPath(); g.moveTo(x0,y0); g.lineTo(x1+0.01,y1); g.stroke();
+    }
   }
   c.addEventListener('pointerdown',function(e){
     if(!c.width) doLayout();
     doSnap();
     DO.drawing=true;
     const p=pos(e); DO.lx=p.x; DO.ly=p.y;
+    DO.pt=performance.now(); DO.sp=0;
+    DO.pr=(e.pointerType==='pen')?(e.pressure||0):0;
     const g=c.getContext('2d');
     g.setTransform(DO.dpr,0,0,DO.dpr,0,0);
     stroke(g,p,{x:p.x+0.01,y:p.y});
@@ -5548,6 +5611,12 @@ function doTxColor(v){
   c.addEventListener('pointermove',function(e){
     if(!DO.drawing) return;
     const p=pos(e);
+    const now=performance.now();
+    const dt=Math.max(2,now-(DO.pt||now));
+    const d=Math.sqrt((p.x-DO.lx)*(p.x-DO.lx)+(p.y-DO.ly)*(p.y-DO.ly));
+    DO.sp=(DO.sp||0)*0.55+(d/dt)*0.45;
+    DO.pt=now;
+    if(e.pointerType==='pen') DO.pr=e.pressure||0;
     const g=c.getContext('2d');
     g.setTransform(DO.dpr,0,0,DO.dpr,0,0);
     stroke(g,{x:DO.lx,y:DO.ly},p);
@@ -5555,7 +5624,7 @@ function doTxColor(v){
     e.preventDefault();
   },{passive:false});
   ['pointerup','pointercancel'].forEach(function(ev){
-    c.addEventListener(ev,function(){ DO.drawing=false; },{passive:true});
+    c.addEventListener(ev,function(){ DO.drawing=false; DO.sp=0; },{passive:true});
   });
   window.addEventListener('resize',function(){
     if($('#page-doodle')&&$('#page-doodle').classList.contains('on')) doLayout();
@@ -5592,17 +5661,20 @@ function doTxColor(v){
   btn.addEventListener('pointercancel',reset,{passive:true});
   btn.addEventListener('contextmenu',function(e){ e.preventDefault(); });
 })();
-function saveNoteEdit(){
-  if(!editingNote) return;
+/* 把当前编辑器内容落盘（不关页面、不提示），返回/完成/手势退出都靠它 */
+function commitNote(){
+  if(!editingNote) return false;
   const bodyEl=$('#noteBody');
-  const title=$('#noteTitle').value.trim();
+  if(!bodyEl){ editingNote=null; return false; }
+  const title=($('#noteTitle').value||'').trim();
   const html=cleanHtml(noteHtmlSnapshot(bodyEl));
   let body=bodyEl.innerText.replace(/\u00a0/g,' ').trim();
   const imgs=bodyEl.querySelectorAll('img[data-img]').length;
   if(!body&&imgs) body='[照片]';   // 只有照片的笔记，卡片上也得有个说明
   if(!title&&!body&&!imgs){
+    /* 空笔记：新建的直接丢掉，打开的是旧的就删掉 */
     if(editingNote.id){ S.notes=S.notes.filter(x=>x.id!==editingNote.id); detachTripRefs(editingNote.id); save(); }
-    editingNote=null; closePage('page-note'); renderNotes(); return;
+    editingNote=null; return false;
   }
   const folderId=editingNote.folderId||null;   // 默认就落在当前这一层，不再中间选
   if(editingNote.id){
@@ -5611,7 +5683,13 @@ function saveNoteEdit(){
   }else{
     S.notes.unshift({id:uid(),title:title||'无标题',body,html,folderId,fmt:null,createdAt:Date.now(),updatedAt:Date.now()});
   }
-  save(); editingNote=null; closePage('page-note'); renderNotes(); toast('已保存');
+  save(); editingNote=null; return true;
+}
+function saveNoteEdit(){
+  if(!editingNote){ closePage('page-note'); return; }
+  const ok=commitNote();
+  closePage('page-note'); renderNotes();
+  if(ok) toast('已保存');
 }
 
 /* ---- 富文本工具条：点按钮前先把选区留住，否则一失焦就没了 ---- */
@@ -5682,6 +5760,9 @@ let ntCaretOn=false;   // 用户是否真的把光标点进了正文（没点过
       const cur=document.documentElement.style.getPropertyValue('--kb');
       if(cur!==kb+'px'){
         document.documentElement.style.setProperty('--kb',kb+'px');
+        const tbar=$('#todoBar');
+        const typing=!!(tbar&&tbar.classList.contains('on'));
+        document.body.classList.toggle('kbup',kb>0||typing);
         if(kb>0 && panel && panel.classList.contains('on')) rtOpen(false); // 键盘起来时先收起面板
       }
     }catch(err){}
@@ -9365,6 +9446,7 @@ document.addEventListener('click',function(e){
     case 'openNote': openNoteEditor(id); break;
     case 'newNote': openNoteEditor(null); break;
     case 'saveNoteEdit': saveNoteEdit(); break;
+    case 'editNote': editNoteNow(); break;
     case 'delNote': askDeleteNote(); break;
     case 'noteDelYes': doDeleteNote(); break;
     case 'folderRen': renameFolder(window.__fMenu); break;
@@ -10033,7 +10115,7 @@ function uiBack(){
   for(let i=0;i<pages.length;i++){
     const el=$('#'+pages[i]);
     if(el&&el.classList.contains('on')){
-      if(pages[i]==='page-note'){ editingNote=null; renderNotes(); }
+      if(pages[i]==='page-note'){ if(noteEditMode&&editingNote){ try{ commitNote(); }catch(e){} } editingNote=null; renderNotes(); }
       if(pages[i]==='page-memo'){ editingMemo=null; renderQuick(); }
       if(pages[i]==='page-pad'){ padClosePad(); return true; }
       if(pages[i]==='page-doodle'){ doCancel(); return true; }
