@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 238 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=238;</script>
+<script>/* PAGE_VER 239 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=239;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -476,10 +476,35 @@ body.dark .sr-t b,body.dark .sr-s b{color:#e2a473;}
   box-shadow:0 18px 40px -26px rgba(20,34,28,.6), inset 0 1px 0 rgba(255,255,255,.9);
   -webkit-backdrop-filter:blur(22px) saturate(1.5);backdrop-filter:blur(22px) saturate(1.5);
   overflow:hidden;}
-.nt-tools{display:flex;align-items:center;gap:6px;padding:8px 12px;border-bottom:1px solid rgba(0,0,0,.045);flex:none;
-  overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none;}
-.nt-tools::-webkit-scrollbar{display:none;}
-.nt-tools>*{flex:none;}
+/* 右下角「Aa」圆球：点一下或长按，展开富文本面板 */
+.nt-fab{position:absolute;right:14px;bottom:calc(15px + var(--safe-b));z-index:9;
+  width:50px;height:50px;border-radius:50%;display:grid;place-items:center;font-weight:700;
+  color:var(--ink);background:rgba(255,255,255,.66);border:1px solid rgba(255,255,255,.9);
+  -webkit-backdrop-filter:blur(20px) saturate(1.7);backdrop-filter:blur(20px) saturate(1.7);
+  box-shadow:0 12px 28px -14px rgba(20,40,32,.55),0 1px 0 rgba(255,255,255,.7) inset;
+  transition:transform .16s ease,background .16s ease,color .16s ease;}
+.nt-fab .fab-tx{font-size:14.5px;letter-spacing:.3px;font-family:Georgia,'Times New Roman',serif;}
+.nt-fab:active{transform:scale(.93);}
+.nt-fab.on{background:rgba(47,106,81,.92);color:#fff;border-color:transparent;}
+body.glassdark .nt-fab,body.dark .nt-fab{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.28);color:#eef5f0;}
+body.glassdark .nt-fab.on,body.dark .nt-fab.on{background:rgba(47,106,81,.9);color:#fff;}
+.rt-panel{position:absolute;right:12px;bottom:calc(75px + var(--safe-b));z-index:9;
+  display:none;flex-direction:column;gap:8px;padding:11px 12px;border-radius:18px;
+  max-width:calc(100% - 24px);
+  background:rgba(255,255,255,.86);border:1px solid rgba(255,255,255,.94);
+  -webkit-backdrop-filter:blur(24px) saturate(1.8);backdrop-filter:blur(24px) saturate(1.8);
+  box-shadow:0 18px 40px -20px rgba(20,34,28,.6),0 1px 0 rgba(255,255,255,.9) inset;}
+.rt-panel.on{display:flex;}
+.rp-row{display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none;}
+.rp-row::-webkit-scrollbar{display:none;}
+.rp-row>*{flex:none;}
+.rp-wide{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 12px;border-radius:11px;
+  font-size:12.5px;font-weight:600;color:var(--ink2);
+  background:rgba(255,255,255,.62);border:1px solid rgba(255,255,255,.9);}
+.rp-wide svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
+.rp-wide:active{transform:scale(.96);}
+body.glassdark .rt-panel,body.dark .rt-panel{background:rgba(32,38,35,.9);border-color:rgba(255,255,255,.18);}
+body.glassdark .rp-wide,body.dark .rp-wide{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.2);color:#e7efe9;}
 .nt-b{width:30px;height:30px;border-radius:9px;font-size:14px;font-weight:700;color:var(--ink2);
   background:rgba(255,255,255,.5);border:1px solid rgba(255,255,255,.72);}
 .nt-b.on{background:rgba(47,106,81,.9);color:#fff;border-color:transparent;}
@@ -3262,33 +3287,42 @@ body.glass:not(.dark) .gband-b{
       </button>
     </header>
     <div class="note-paper">
-      <div class="nt-tools">
-        <button class="nt-b" data-act="rtCmd" data-c="bold">B</button>
-        <button class="nt-b" data-act="rtCmd" data-c="italic" style="font-style:italic">I</button>
-        <button class="nt-b" data-act="rtCmd" data-c="underline" style="text-decoration:underline">U</button>
-        <span class="nt-sep"></span>
-        <button class="nt-b" id="ntPm" data-act="rtPara" data-k="mark" aria-label="显示段落标记" title="显示段落标记">¶</button>
-        <button class="nt-b" data-act="rtPara" data-k="ul" aria-label="项目符号" title="项目符号">•</button>
-        <button class="nt-b" data-act="rtPara" data-k="ol" aria-label="编号" title="编号">1.</button>
-        <span class="nt-sep"></span>
-        <button class="nt-b nt-paste" data-act="ntPaste" aria-label="粘贴图片" title="粘贴图片" onpointerdown="event.preventDefault()">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="3.6" width="8" height="3.6" rx="1.4"/><path d="M16 5.2h2.4A1.6 1.6 0 0 1 20 6.8v12.6a1.6 1.6 0 0 1-1.6 1.6H5.6A1.6 1.6 0 0 1 4 19.4V6.8a1.6 1.6 0 0 1 1.6-1.6H8"/><path d="M12 11.4v5.4"/><path d="M9.6 13.8 12 11.4l2.4 2.4"/></svg>
-        </button>
-        <span class="nt-sep"></span>
-        <span class="nt-sz" id="ntSize">
-          <button class="nt-sz-b" data-act="rtSize" data-k="s">小</button>
-          <button class="nt-sz-b on" data-act="rtSize" data-k="m">中</button>
-          <button class="nt-sz-b" data-act="rtSize" data-k="l">大</button>
-        </span>
-        <span class="nt-sep"></span>
-        <button class="nt-c" data-act="rtColor" data-v="#1e2a24" style="background:#1e2a24" aria-label="黑色"></button>
-        <button class="nt-c" data-act="rtColor" data-v="#2f6a51" style="background:#2f6a51" aria-label="绿色"></button>
-        <button class="nt-c" data-act="rtColor" data-v="#a8433c" style="background:#a8433c" aria-label="红色"></button>
-        <button class="nt-c" data-act="rtColor" data-v="#2f6b9a" style="background:#2f6b9a" aria-label="蓝色"></button>
-        <button class="nt-c" data-act="rtColor" data-v="#8a6a1f" style="background:#8a6a1f" aria-label="褐色"></button>
-      </div>
       <div class="note-body-wrap">
         <div id="noteBody" class="note-rich" contenteditable="true" data-ph="开始写…"></div>
+        <!-- 右下角一颗圆球，点一下或长按展开富文本面板 -->
+        <button class="nt-fab" id="ntFab" aria-label="文字格式">
+          <span class="fab-tx">Aa</span>
+        </button>
+        <div class="rt-panel" id="rtPanel">
+          <div class="rp-row">
+            <button class="nt-b" data-act="rtCmd" data-c="bold">B</button>
+            <button class="nt-b" data-act="rtCmd" data-c="italic" style="font-style:italic">I</button>
+            <button class="nt-b" data-act="rtCmd" data-c="underline" style="text-decoration:underline">U</button>
+            <span class="nt-sep"></span>
+            <button class="nt-b" id="ntPm" data-act="rtPara" data-k="mark" aria-label="显示段落标记" title="显示段落标记">¶</button>
+            <button class="nt-b" data-act="rtPara" data-k="ul" aria-label="项目符号" title="项目符号">•</button>
+            <button class="nt-b" data-act="rtPara" data-k="ol" aria-label="编号" title="编号">1.</button>
+          </div>
+          <div class="rp-row">
+            <span class="nt-sz" id="ntSize">
+              <button class="nt-sz-b" data-act="rtSize" data-k="s">小</button>
+              <button class="nt-sz-b on" data-act="rtSize" data-k="m">中</button>
+              <button class="nt-sz-b" data-act="rtSize" data-k="l">大</button>
+            </span>
+            <span class="nt-sep"></span>
+            <button class="nt-c" data-act="rtColor" data-v="#1e2a24" style="background:#1e2a24" aria-label="黑色"></button>
+            <button class="nt-c" data-act="rtColor" data-v="#2f6a51" style="background:#2f6a51" aria-label="绿色"></button>
+            <button class="nt-c" data-act="rtColor" data-v="#a8433c" style="background:#a8433c" aria-label="红色"></button>
+            <button class="nt-c" data-act="rtColor" data-v="#2f6b9a" style="background:#2f6b9a" aria-label="蓝色"></button>
+            <button class="nt-c" data-act="rtColor" data-v="#8a6a1f" style="background:#8a6a1f" aria-label="褐色"></button>
+          </div>
+          <div class="rp-row">
+            <button class="rp-wide" data-act="ntPaste" onpointerdown="event.preventDefault()" aria-label="粘贴图片">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="3.6" width="8" height="3.6" rx="1.4"/><path d="M16 5.2h2.4A1.6 1.6 0 0 1 20 6.8v12.6a1.6 1.6 0 0 1-1.6 1.6H5.6A1.6 1.6 0 0 1 4 19.4V6.8a1.6 1.6 0 0 1 1.6-1.6H8"/><path d="M12 11.4v5.4"/><path d="M9.6 13.8 12 11.4l2.4 2.4"/></svg>
+              <span>粘贴图片</span>
+            </button>
+          </div>
+        </div>
         <button class="nt-cam" id="ntCamBtn" aria-label="拍照，长按进相册">
           <span class="nc-ic">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3.6 8.4h3.2l1.5-2.2h7.4l1.5 2.2h3.2v11H3.6z"/><circle cx="12" cy="13.4" r="3.4"/></svg>
@@ -3693,7 +3727,11 @@ function switchTab(name){
 }
 function openPage(id){ $('#'+id).classList.add('on'); setTimeout(placeFontTool,120); }
 function closePage(id){
-  if(id==='page-note'){ /* 退出笔记时收一收照片选区 */ try{ document.getSelection().removeAllRanges(); }catch(e){} }
+  if(id==='page-note'){
+    /* 退出笔记时收一收照片选区和格式面板 */
+    try{ document.getSelection().removeAllRanges(); }catch(e){}
+    try{ if(typeof window.__rtOpen==='function') window.__rtOpen(false); }catch(e){}
+  }
   $('#'+id).classList.remove('on'); setTimeout(placeFontTool,120);
 }
 
@@ -4887,6 +4925,20 @@ document.addEventListener('paste',async function(e){
     (ids||[]).forEach(function(id){ ntInsertPhoto(id); });
     return;
   }
+  /* 有的环境把图塞在 text/html 里（<img src="data:...">），先捞一把 */
+  let htmlSrc='';
+  try{
+    const h=cd&&cd.getData?cd.getData('text/html'):'';
+    if(h){
+      const m=h.match(/<img[^>]+src=["'](data:image\/[^"']+)["']/i)||h.match(/<img[^>]+src=["']([^"']+)["']/i);
+      if(m&&m[1]&&m[1].indexOf('data:image/')===0) htmlSrc=m[1];
+    }
+  }catch(err){}
+  if(htmlSrc){
+    e.preventDefault();
+    const small0=await ntPasteShrink(htmlSrc);
+    const i0='img_'+uid(); putImg(i0,small0); ntInsertPhoto(i0); return;
+  }
   /* WebView 里剪贴板的图通常不在 files 里，回头向原生桥要一次 */
   let data='';
   try{ if(window.AndroidNative&&typeof AndroidNative.readClipImage==='function') data=AndroidNative.readClipImage()||''; }catch(err){ data=''; }
@@ -5208,8 +5260,50 @@ let ntCaretOn=false;   // 用户是否真的把光标点进了正文（没点过
   body.addEventListener('input',keep);
   body.addEventListener('touchend',keep,{passive:true});
   body.addEventListener('mouseup',keep);
-  const tools=document.querySelector('#page-note .nt-tools');
-  if(tools) tools.addEventListener('pointerdown',function(e){ if(e.target.closest('.nt-b,.nt-c,.nt-sz-b,.nt-ph')) e.preventDefault(); });
+  /* 拖动选择的过程中也一直更新，免得工具栏拿到的是半截选区 */
+  let selTimer=0;
+  document.addEventListener('selectionchange',function(){
+    if(selTimer) return;
+    selTimer=setTimeout(function(){ selTimer=0; keep(); },70);
+  });
+
+  /* 右下角圆球：点一下或长按展开格式面板 */
+  const fab=$('#ntFab'), panel=$('#rtPanel');
+  function rtOpen(open){
+    if(!panel) return;
+    const on = (open===undefined) ? !panel.classList.contains('on') : !!open;
+    panel.classList.toggle('on',on);
+    if(fab) fab.classList.toggle('on',on);
+  }
+  window.__rtOpen=rtOpen;
+  if(panel) panel.addEventListener('pointerdown',function(e){
+    /* 点面板上的按钮别把正文选区弄丢 */
+    if(e.target.closest('.nt-b,.nt-c,.nt-sz-b,.rp-wide')) e.preventDefault();
+  });
+  if(fab){
+    let t=0, fired=false;
+    fab.addEventListener('pointerdown',function(e){
+      e.preventDefault();
+      fired=false; clearTimeout(t);
+      t=setTimeout(function(){
+        fired=true; rtOpen(true);
+        try{ navigator.vibrate&&navigator.vibrate(12); }catch(err){}
+      },360);
+    });
+    fab.addEventListener('pointerup',function(e){
+      e.preventDefault();
+      clearTimeout(t);
+      if(!fired) rtOpen(true);
+    });
+    fab.addEventListener('pointercancel',function(){ clearTimeout(t); });
+    fab.addEventListener('contextmenu',function(e){ e.preventDefault(); });
+  }
+  document.addEventListener('pointerdown',function(e){
+    if(!panel||!panel.classList.contains('on')) return;
+    if(e.target.closest&&(e.target.closest('#rtPanel')||e.target.closest('#ntFab'))) return;
+    rtOpen(false);
+  },true);
+
   bindNotePhotoGesture(body);
 })();
 let ntAskImg=null;
@@ -5370,9 +5464,16 @@ function ntCopyBySelection(data){
   return ok;
 }
 function rtRestore(){
-  const body=$('#noteBody');
+  const body=$('#noteBody'); if(!body) return;
+  /* 选区还在正文里就别动它：拿旧位置去覆盖，会把选中的一大段缩成一个字 */
+  let s=document.getSelection();
+  const live=!!(s&&s.rangeCount&&s.anchorNode&&body.contains(s.anchorNode)&&(!s.focusNode||body.contains(s.focusNode)));
   try{ body.focus(); }catch(e){}
-  if(noteSel){ const s=document.getSelection(); try{ s.removeAllRanges(); s.addRange(noteSel); }catch(e){} }
+  if(live) return;
+  s=document.getSelection();
+  if(noteSel&&noteSel.startContainer&&body.contains(noteSel.startContainer)){
+    try{ s.removeAllRanges(); s.addRange(noteSel); }catch(e){}
+  }
 }
 function rtCmd(c,btn){
   rtRestore();
