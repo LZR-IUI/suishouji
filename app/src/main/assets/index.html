@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 248 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=248;</script>
+<script>/* PAGE_VER 249 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=249;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -4820,15 +4820,20 @@ function voiceUI(on,tip,txt){
   if(txt!==undefined&&$('#voiceTxt')) $('#voiceTxt').textContent=txt;
   if($('#todoFab')) $('#todoFab').classList.toggle('rec',!!on);
   clearTimeout(voiceWatch);
-  /* 兜个底：一直没结果就别让浮层卡在屏幕上 */
-  if(on) voiceWatch=setTimeout(function(){ voiceUI(false); toast('没听清，再说一次'); },12000);
+  /* 兜个底：手松开后一直没结果，别让浮层卡在屏幕上；手还按着就一直等 */
+  if(on) voiceWatch=setTimeout(function(){
+    if(voiceHeld){ voiceUI(true,'正在听，说完松手',voiceAcc); return; }
+    voiceUI(false); toast('没听清，再说一次');
+  },12000);
 }
 let voiceFallback=null;
+let voiceHeld=false, voiceAcc='';
 function voiceStart(){
+  voiceHeld=true; voiceAcc='';
   const A=window.AndroidNative;
   if(A&&typeof A.startVoice==='function'){
     voiceUI(true,'正在听，说完松手','');
-    try{ A.startVoice(); }catch(e){ voiceUI(false); toast('语音没起来'); }
+    try{ A.startVoice(); }catch(e){ voiceHeld=false; voiceUI(false); toast('语音没起来'); }
     return;
   }
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -4837,33 +4842,58 @@ function voiceStart(){
       voiceFallback=new SR();
       voiceFallback.lang='zh-CN';
       voiceFallback.interimResults=true;
+      voiceFallback.continuous=true;   // 手不松就一直听
       voiceFallback.maxAlternatives=1;
+      let restarts=0;
       voiceFallback.onresult=function(ev){
-        let t='';
-        for(let i=0;i<ev.results.length;i++) t+=ev.results[i][0].transcript;
-        if(ev.results[0].isFinal) window.__voiceResult(t); else window.__voicePartial(t);
+        let fin='', mid='';
+        for(let i=0;i<ev.results.length;i++){
+          const r=ev.results[i];
+          if(r.isFinal) fin+=r[0].transcript; else mid+=r[0].transcript;
+        }
+        if(fin) voiceAcc=((voiceAcc?voiceAcc+' ':'')+fin.trim()).trim();
+        window.__voicePartial((voiceAcc+' '+mid).trim());
       };
-      voiceFallback.onerror=function(){ window.__voiceError('没听清，再说一次'); };
+      voiceFallback.onerror=function(){ if(!voiceHeld) window.__voiceError('没听清，再说一次'); };
+      voiceFallback.onend=function(){
+        /* 手还按着就再开一轮，别自己收工 */
+        if(voiceHeld&&restarts<8){ restarts++; try{ voiceFallback.start(); return; }catch(e){} }
+        if(voiceHeld){ voiceHeld=false; window.__voiceDone(voiceAcc); }
+      };
       voiceUI(true,'正在听，说完松手','');
       voiceFallback.start();
       return;
     }catch(e){}
   }
+  voiceHeld=false;
   voiceUI(true,'这里没有语音识别','装成 App 后长按可以用系统语音');
   setTimeout(function(){ voiceUI(false); },1500);
 }
 function voiceStop(){
+  voiceHeld=false;
   const A=window.AndroidNative;
-  if(A&&typeof A.stopVoice==='function'){ try{ A.stopVoice(); }catch(e){} return; }
-  if(voiceFallback){ try{ voiceFallback.stop(); }catch(e){} voiceFallback=null; }
+  if(A&&typeof A.stopVoice==='function'){
+    /* 松手到出结果之间还得让用户看到进度，别一闪就没了 */
+    voiceUI(true,'正在识别…',voiceAcc);
+    try{ A.stopVoice(); }catch(e){}
+    return;
+  }
+  if(voiceFallback){ try{ voiceFallback.stop(); }catch(e){} }
 }
-window.__voicePartial=function(t){ voiceUI(true,'正在听，说完松手',t||''); };
-window.__voiceResult=function(t){
-  voiceUI(false);
-  if(pushTodoText(t)) toast('已添加');
+window.__voicePartial=function(t){
+  if(t) voiceAcc=t;
+  voiceUI(true, voiceHeld?'正在听，说完松手':'正在识别…', voiceAcc);
+};
+/* 原生松手后给的最终文本 */
+window.__voiceDone=function(t){
+  const txt=((t||voiceAcc||'')+'').trim();
+  voiceHeld=false; voiceUI(false);
+  if(txt){ if(pushTodoText(txt)) toast('已添加'); }
   else toast('没听清，再说一次');
 };
-window.__voiceError=function(msg){ voiceUI(false); toast(msg||'语音识别不可用'); };
+/* 兼容旧回调 */
+window.__voiceResult=function(t){ window.__voiceDone(t); };
+window.__voiceError=function(msg){ voiceHeld=false; voiceUI(false); toast(msg||'语音识别不可用'); };
 
 (function(){
   const fab=$('#todoFab');
@@ -4873,12 +4903,11 @@ window.__voiceError=function(msg){ voiceUI(false); toast(msg||'语音识别不�
     x0=e.clientX; y0=e.clientY; fired=false; clearTimeout(tm);
     tm=setTimeout(function(){ fired=true; voiceStart(); },430);
   },{passive:true});
-  fab.addEventListener('pointermove',function(e){
-    if(!tm) return;
-    if(Math.abs(e.clientX-x0)+Math.abs(e.clientY-y0)>16){ clearTimeout(tm); tm=0; }
-  },{passive:true});
-  ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
-    fab.addEventListener(ev,function(){
+  /* 手指抖一下不算离开：按住说话期间不做任何取消判断 */
+  fab.addEventListener('contextmenu',function(e){ e.preventDefault(); });
+  /* 松手要挂在 window 上：手指滑出圆球再抬，也得收到停止 */
+  ['pointerup','pointercancel'].forEach(function(ev){
+    window.addEventListener(ev,function(){
       clearTimeout(tm); tm=0;
       if(fired){ fired=false; justVoice=Date.now(); voiceStop(); }
     },{passive:true});
