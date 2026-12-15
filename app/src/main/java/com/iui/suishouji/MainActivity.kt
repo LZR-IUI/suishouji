@@ -314,6 +314,15 @@ class MainActivity : Activity() {
             cb.onReceiveValue(result ?: arrayOf())
             return
         }
+        if (requestCode == REQ_VOICE_SHEET) {
+            if (resultCode == RESULT_OK && data != null) {
+                val list = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                js("window.__voiceDone(${jsStr(list?.firstOrNull().orEmpty())})")
+            } else {
+                js("window.__voiceCancel()")
+            }
+            return
+        }
         super.onActivityResult(requestCode, resultCode, data)
     }
 
@@ -628,6 +637,12 @@ class MainActivity : Activity() {
             runOnUiThread { beginVoice() }
         }
 
+        /** 兜底：直接调起系统自己的语音输入面板 */
+        @JavascriptInterface
+        fun startVoiceSheet() {
+            runOnUiThread { openVoiceSheet() }
+        }
+
         @JavascriptInterface
         fun stopVoice() {
             runOnUiThread { endVoice() }
@@ -656,26 +671,25 @@ class MainActivity : Activity() {
 
     @SuppressLint("MissingPermission")
     private fun beginVoice() {
-        /* 权限给了不等于能录：小米/ColorOS 的「隐私保护」会单独掐掉录音，这里一起查 */
+        /* 页面那边自己会录音，这里只顺手试一下能不能把话转成字，失败不打扰用户 */
         if (!micAllowed()) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
                 != PackageManager.PERMISSION_GRANTED
             ) {
+                /* 录音本身也要这个权限，顺手要一次，但不弹提示打断录音 */
                 ActivityCompat.requestPermissions(
                     this, arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC
                 )
-                js("window.__voiceError('先允许麦克风权限，再长按一次')")
-            } else {
-                js("window.__voiceError('系统把录音权限拦住了：设置 → 应用 → W-IUI → 权限，把「录音」打开')")
             }
+            js("window.__voiceQuiet()")
             return
         }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            js("window.__voiceError('这台手机没有语音识别服务，先去应用商店装一个「语音服务」再试')")
+            js("window.__voiceQuiet()")
             return
         }
         if (!ensureSpeech()) {
-            js("window.__voiceError('语音识别起不来，重启一下 App 再试')")
+            js("window.__voiceQuiet()")
             return
         }
         cancelStopTask()
@@ -732,10 +746,7 @@ class MainActivity : Activity() {
                 }
                 when (error) {
                     SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> onMicRefused()
-                    SpeechRecognizer.ERROR_NETWORK,
-                    SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> errorOut("语音服务没联网")
-                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> errorOut("语音正忙，稍后再试")
-                    else -> errorOut("没听清，再说一次")
+                    else -> onMicRefused()
                 }
             }
 
@@ -792,20 +803,40 @@ class MainActivity : Activity() {
         try {
             sp.startListening(it)
         } catch (e: Exception) {
-            errorOut("语音没起来，松手再长按一次")
+            /* 起不来就算了，录音那段页面自己在跑，不打断 */
+            js("window.__voiceQuiet()")
         }
     }
 
-    /** 引擎说没权限：先摸一下麦克风究竟能不能录，再判断是谁拦的 */
+    /** 识别这边失败就静默收工：录音由页面自己负责，别弹提示打断用户 */
     private fun onMicRefused() {
-        if (!micAllowed()) {
-            errorOut("系统没放开录音权限：设置 → 应用 → W-IUI → 权限 → 麦克风，选「仅在使用中允许」")
-            return
-        }
-        if (micReallyWorks()) {
-            errorOut("麦克风本身能用，是系统语音服务被拦了：到设置里允许「语音服务」使用麦克风")
-        } else {
-            errorOut("系统把麦克风掐了：设置 → 应用 → W-IUI → 权限 → 麦克风，重新允许一次")
+        vClosed = true
+        vHolding = false
+        cancelStopTask()
+        vBuf.setLength(0)
+        js("window.__voiceQuiet()")
+    }
+
+    /** 调起系统语音输入面板，说完回传文字 */
+    private fun openVoiceSheet() {
+        vClosed = true
+        vHolding = false
+        cancelStopTask()
+        vBuf.setLength(0)
+        try { speech?.cancel() } catch (e: Exception) {}
+        resetSpeech()
+        js("window.__voiceSheetStart()")
+        val it = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        it.putExtra(
+            RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+            RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+        )
+        it.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN")
+        it.putExtra(RecognizerIntent.EXTRA_PROMPT, "说完点完成")
+        try {
+            startActivityForResult(it, REQ_VOICE_SHEET)
+        } catch (e: Exception) {
+            js("window.__voiceError('这台手机没有语音输入面板，用键盘上的麦克风也行')")
         }
     }
 
