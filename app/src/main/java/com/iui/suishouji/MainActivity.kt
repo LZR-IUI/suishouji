@@ -662,8 +662,16 @@ class MainActivity : Activity() {
             return
         }
         try {
+            if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+                js("window.__voiceError('这台手机没有语音识别服务，先去应用商店装一个「语音服务」再试')")
+                return
+            }
             if (speech == null) {
                 speech = SpeechRecognizer.createSpeechRecognizer(this)
+                if (speech == null) {
+                    js("window.__voiceError('语音识别起不来，重启一下 App 再试')")
+                    return
+                }
                 speech!!.setRecognitionListener(object : RecognitionListener {
                     override fun onReadyForSpeech(params: Bundle?) {
                         js("window.__voicePartial('')")
