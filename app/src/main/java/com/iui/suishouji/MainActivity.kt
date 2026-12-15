@@ -5,6 +5,9 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AppOpsManager
 import android.graphics.Color
+import android.media.MediaRecorder
+import android.os.Handler
+import android.os.Looper
 import android.app.AlertDialog
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -633,6 +636,12 @@ class MainActivity : Activity() {
 
     /* ================= 语音转待办 ================= */
     private var speech: SpeechRecognizer? = null
+    private val vUi = Handler(Looper.getMainLooper())
+    private var vHolding = false        // 手指按着 = 一直录，松手才算说完
+    private val vBuf = StringBuilder()  // 引擎每识别出一段就攒起来，边录边显示
+    private var vClosed = false
+    private var vFails = 0
+    private var vStopTask: Runnable? = null
 
     private fun js(code: String) {
         try {
@@ -661,77 +670,210 @@ class MainActivity : Activity() {
             }
             return
         }
-        try {
-            if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-                js("window.__voiceError('这台手机没有语音识别服务，先去应用商店装一个「语音服务」再试')")
-                return
-            }
-            if (speech == null) {
-                speech = SpeechRecognizer.createSpeechRecognizer(this)
-                if (speech == null) {
-                    js("window.__voiceError('语音识别起不来，重启一下 App 再试')")
-                    return
-                }
-                speech!!.setRecognitionListener(object : RecognitionListener {
-                    override fun onReadyForSpeech(params: Bundle?) {
-                        js("window.__voicePartial('')")
-                    }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            js("window.__voiceError('这台手机没有语音识别服务，先去应用商店装一个「语音服务」再试')")
+            return
+        }
+        if (!ensureSpeech()) {
+            js("window.__voiceError('语音识别起不来，重启一下 App 再试')")
+            return
+        }
+        cancelStopTask()
+        vClosed = false
+        vHolding = true
+        vFails = 0
+        vBuf.setLength(0)
+        launchVoice()
+    }
 
-                    override fun onBeginningOfSpeech() {}
-                    override fun onRmsChanged(rmsdB: Float) {}
-                    override fun onBufferReceived(buffer: ByteArray?) {}
-
-                    override fun onEndOfSpeech() {}
-
-                    override fun onError(error: Int) {
-                        val msg = when (error) {
-                            SpeechRecognizer.ERROR_NO_MATCH -> "没听清，再说一次"
-                            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "没听到声音"
-                            SpeechRecognizer.ERROR_NETWORK,
-                            SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "语音服务没联网"
-                            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "缺少麦克风权限"
-                            SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "语音正忙，稍后再试"
-                            else -> "没听清，再说一次"
-                        }
-                        js("window.__voiceError(${jsStr(msg)})")
-                    }
-
-                    override fun onResults(results: Bundle?) {
-                        val list = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                        val text = list?.firstOrNull() ?: ""
-                        js("window.__voiceResult(${jsStr(text)})")
-                    }
-
-                    override fun onPartialResults(partialResults: Bundle?) {
-                        val list = partialResults
-                            ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                        val text = list?.firstOrNull() ?: ""
-                        if (text.isNotEmpty()) js("window.__voicePartial(${jsStr(text)})")
-                    }
-
-                    override fun onEvent(eventType: Int, params: Bundle?) {}
-                })
-            }
-            val it = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-            it.putExtra(
-                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-            )
-            it.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN")
-            it.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            it.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-            it.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
-            speech!!.startListening(it)
+    /** 没有实例才建；重建时会换上新的监听器 */
+    private fun ensureSpeech(): Boolean {
+        if (speech != null) return true
+        val s = try {
+            SpeechRecognizer.createSpeechRecognizer(this)
         } catch (e: Exception) {
-            js("window.__voiceError(${jsStr("这台手机没有可用的语音识别")})")
+            null
+        } ?: return false
+        s.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) {
+                js("window.__voicePartial(${jsStr(vBuf.toString())})")
+            }
+
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() {}
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+
+            override fun onError(error: Int) {
+                if (vClosed) return
+                /* 手没松就一直听：静音超时、没匹配、网络抖一下，都自动接着录 */
+                if (vHolding) {
+                    if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
+                        resetSpeech()
+                        vUi.postDelayed({
+                            if (vHolding && !vClosed && ensureSpeech()) launchVoice()
+                        }, 420)
+                        return
+                    }
+                    if (error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
+                        error == SpeechRecognizer.ERROR_NO_MATCH ||
+                        error == SpeechRecognizer.ERROR_CLIENT ||
+                        error == SpeechRecognizer.ERROR_SERVER ||
+                        error == SpeechRecognizer.ERROR_NETWORK ||
+                        error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT
+                    ) {
+                        vFails++
+                        if (vFails <= 60) {
+                            vUi.postDelayed({ if (vHolding && !vClosed) launchVoice() }, 200)
+                            return
+                        }
+                    }
+                }
+                when (error) {
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> onMicRefused()
+                    SpeechRecognizer.ERROR_NETWORK,
+                    SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> errorOut("语音服务没联网")
+                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> errorOut("语音正忙，稍后再试")
+                    else -> errorOut("没听清，再说一次")
+                }
+            }
+
+            override fun onResults(results: Bundle?) {
+                if (vClosed) return
+                val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull().orEmpty().trim()
+                if (vHolding) {
+                    /* 引擎自己判了一句说完，不停，攒起来继续录 */
+                    if (text.isNotEmpty()) {
+                        if (vBuf.isNotEmpty()) vBuf.append(' ')
+                        vBuf.append(text)
+                    }
+                    vFails = 0
+                    js("window.__voicePartial(${jsStr(vBuf.toString())})")
+                    vUi.postDelayed({ if (vHolding && !vClosed) launchVoice() }, 140)
+                } else {
+                    finishVoice(text)
+                }
+            }
+
+            override fun onPartialResults(partialResults: Bundle?) {
+                if (vClosed) return
+                val text = partialResults
+                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull().orEmpty()
+                if (text.isEmpty()) return
+                val all = if (vBuf.isEmpty()) text else vBuf.toString() + " " + text
+                js("window.__voicePartial(${jsStr(all)})")
+            }
+        })
+        speech = s
+        return true
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun launchVoice() {
+        val sp = speech ?: return
+        val it = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        it.putExtra(
+            RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+            RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+        )
+        it.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN")
+        it.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+        it.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        it.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+        /* 默认一两秒不出声就收摊，按住说话会被它偷偷掐断；拉到很长，只在松手时才停 */
+        it.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 600000L)
+        it.putExtra(
+            RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS,
+            600000L
+        )
+        try {
+            sp.startListening(it)
+        } catch (e: Exception) {
+            errorOut("语音没起来，松手再长按一次")
         }
     }
 
-    private fun endVoice() {
-        try {
-            speech?.stopListening()
-        } catch (e: Exception) {
+    /** 引擎说没权限：先摸一下麦克风究竟能不能录，再判断是谁拦的 */
+    private fun onMicRefused() {
+        if (!micAllowed()) {
+            errorOut("系统没放开录音权限：设置 → 应用 → W-IUI → 权限 → 麦克风，选「仅在使用中允许」")
+            return
         }
+        if (micReallyWorks()) {
+            errorOut("麦克风本身能用，是系统语音服务被拦了：到设置里允许「语音服务」使用麦克风")
+        } else {
+            errorOut("系统把麦克风掐了：设置 → 应用 → W-IUI → 权限 → 麦克风，重新允许一次")
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun micReallyWorks(): Boolean {
+        val f = File(cacheDir, "mic_probe.3gp")
+        val r = MediaRecorder()
+        return try {
+            r.setAudioSource(MediaRecorder.AudioSource.MIC)
+            r.setOutputFormat(MediaRecorder.OutputFormat.THREE_GPP)
+            r.setAudioEncoder(MediaRecorder.AudioEncoder.AMR_NB)
+            r.setOutputFile(f.absolutePath)
+            r.prepare()
+            r.start()
+            Thread.sleep(90)
+            r.stop()
+            r.release()
+            true
+        } catch (e: Exception) {
+            try { r.release() } catch (e2: Exception) {}
+            false
+        } finally {
+            try { f.delete() } catch (e3: Exception) {}
+        }
+    }
+
+    private fun resetSpeech() {
+        try { speech?.destroy() } catch (e: Exception) {}
+        speech = null
+    }
+
+    private fun finishVoice(tail: String) {
+        if (vClosed) return
+        vClosed = true
+        cancelStopTask()
+        vHolding = false
+        val extra = tail.trim()
+        val all = when {
+            vBuf.isEmpty() -> extra
+            extra.isEmpty() -> vBuf.toString()
+            else -> vBuf.toString() + " " + extra
+        }
+        vBuf.setLength(0)
+        js("window.__voiceDone(${jsStr(all.trim())})")
+    }
+
+    private fun errorOut(msg: String) {
+        if (vClosed) return
+        vClosed = true
+        vHolding = false
+        cancelStopTask()
+        vBuf.setLength(0)
+        js("window.__voiceError(${jsStr(msg)})")
+    }
+
+    private fun cancelStopTask() {
+        vStopTask?.let { vUi.removeCallbacks(it) }
+        vStopTask = null
+    }
+
+    private fun endVoice() {
+        if (vClosed) return
+        vHolding = false
+        try { speech?.stopListening() } catch (e: Exception) {}
+        /* 有的机型 stopListening 不回结果，1.6 秒没动静就拿已经攒下的文字收尾 */
+        val t = Runnable { finishVoice("") }
+        vStopTask = t
+        vUi.postDelayed(t, 1600)
     }
 
     /** 授权了也可能被系统隐私开关拦住，两个都查一遍 */
@@ -752,7 +894,7 @@ class MainActivity : Activity() {
                     AppOpsManager.OPSTR_RECORD_AUDIO,
                     android.os.Process.myUid(), packageName
                 )
-            mode == AppOpsManager.MODE_ALLOWED
+            mode == AppOpsManager.MODE_ALLOWED || mode == AppOpsManager.MODE_FOREGROUND
         } catch (e: Exception) {
             true
         }
@@ -767,7 +909,9 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQ_MIC) {
             if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                beginVoice()
+                /* 旧实例可能还带着「没权限」的坏状态，重建一个再听，别让用户再长按一次 */
+                resetSpeech()
+                vUi.postDelayed({ beginVoice() }, 450)
             } else {
                 js("window.__voiceError('没有麦克风权限，说话听不到')")
             }
