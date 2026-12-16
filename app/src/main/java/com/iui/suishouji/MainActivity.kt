@@ -730,8 +730,9 @@ class MainActivity : Activity() {
                 null
             }
             vOnDevice = false
-        } ?: return false
-        s.setRecognitionListener(object : RecognitionListener {
+        }
+        val sr = s ?: return false
+        sr.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) {
                 js("window.__voicePartial(${jsStr(vBuf.toString())})")
             }
@@ -801,7 +802,7 @@ class MainActivity : Activity() {
                 js("window.__voicePartial(${jsStr(all)})")
             }
         })
-        speech = s
+        speech = sr
         return true
     }
 
