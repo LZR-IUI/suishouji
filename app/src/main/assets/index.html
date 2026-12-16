@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 253 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=253;</script>
+<script>/* PAGE_VER 254 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=254;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -1714,6 +1714,22 @@ body.dark .td-voice .vd{color:rgba(255,255,255,.55);}
 body.dark .td-voice.playing{background:rgba(255,255,255,.2);}
 .tv-miss{color:var(--sub);font-size:13px;}
 body.dark .tv-miss{color:rgba(255,255,255,.5);}
+/* 录音卡片上那个「转文字」小按钮：录完先存，想要字的时候再点 */
+.td-tr{
+  display:inline-flex;align-items:center;flex:none;vertical-align:middle;
+  height:24px;padding:0 10px;margin:1px 0 0 2px;border-radius:12px;
+  background:rgba(47,106,81,.12);color:var(--ink2);border:1px solid rgba(47,106,81,.2);
+  font:inherit;font-size:11.5px;line-height:1;white-space:nowrap;
+  -webkit-tap-highlight-color:transparent;
+}
+.td-tr.on{color:var(--sub);background:rgba(47,106,81,.06);border-color:rgba(47,106,81,.14);}
+.td-tr.on::after{content:'';width:9px;height:9px;margin-left:6px;border-radius:50%;
+  border:1.6px solid rgba(47,106,81,.5);border-top-color:transparent;animation:trspin .8s linear infinite;}
+@keyframes trspin{to{transform:rotate(360deg);}}
+body.glass .td-tr{background:rgba(255,255,255,.46);border-color:rgba(255,255,255,.62);}
+body.dark .td-tr{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.18);color:rgba(255,255,255,.86);}
+body.dark .td-tr.on{background:rgba(255,255,255,.07);color:rgba(255,255,255,.55);}
+body.dark .td-tr.on::after{border-color:rgba(255,255,255,.5);border-top-color:transparent;}
 
 /* 备忘编辑页：全屏正文 */
 #page-memo .page-body{display:flex;flex-direction:column;padding:12px 14px calc(12px + var(--safe-b));}
@@ -4943,35 +4959,35 @@ function voiceUI(on,tip,txt){
   if(txt!==undefined&&$('#voiceTxt')) $('#voiceTxt').textContent=txt;
   if($('#todoFab')) $('#todoFab').classList.toggle('rec',!!on);
   clearTimeout(voiceWatch);
-  /* 兜个底：手松开后一直没结果，别让浮层卡在屏幕上；手还按着就一直等 */
+  /* 兜个底：录音起不来时别让浮层卡在屏幕上；手还按着就一直等 */
   if(on) voiceWatch=setTimeout(function(){
     if(voiceHeld||tRec){ voiceUI(true,'正在录音，松开结束',undefined); return; }
-    voiceUI(false); toast('没听清，再说一次');
+    voiceUI(false);
   },12000);
 }
-/* ===== 待办语音：先把声音真正录下来存住，转文字只是顺带看一眼能不能成功 ===== */
-let voiceHeld=false, voiceAcc='';
+/* ===== 待办语音：长按只负责把声音录下来存好，卡片出现后再点「转文字」慢慢转 ===== */
+let voiceHeld=false;
 let tRec=null, tRecChunks=[], tRecStream=null, tRecStartAt=0, tRecTicker=null;
-let todoRecPending=null, todoCommitTimer=0, vDoneFlag=false;
-let lastRecTodoId='', lastRecAt=0, voiceWhy='';
+/* 一次只转一条：trId 是正在转的那条待办，会话没结束就一直留着 */
+let trId='', trOn=false, trBuf='', trDeadline=0, trAudio=null, trStopT=0;
 /* 转不出文字时给个看得懂的原因，别让人猜 */
 const VOICE_WHY={
   perm:'麦克风还没放开',
   noservice:'手机上没有语音服务',
   net:'语音服务没联网',
-  silence:'没听到说话声',
+  silence:'没听出内容',
   busy:'语音服务正忙',
-  audio:'录音占着麦克风',
+  audio:'麦克风和播放打架了',
   init:'识别引擎没起来',
   listen:'识别没能启动',
   short:'按得太短了',
+  noaudio:'录音文件丢了',
   deny:'系统把语音服务拦了'
 };
 
 function voiceStart(){
   if(tRec) return;
-  voiceHeld=true; voiceAcc=''; vDoneFlag=false;
-  todoRecPending=null;
+  voiceHeld=true;
   if(!navigator.mediaDevices||!window.MediaRecorder){
     voiceHeld=false; toast('这个环境不支持录音'); return;
   }
@@ -4995,95 +5011,126 @@ function voiceStart(){
       const s=Math.floor((Date.now()-tRecStartAt)/1000);
       const t=$('#voiceTxt'); if(t) t.textContent=fmtDur(s);
     },300);
-    /* 顺带试一下系统识别：能出字就顺手用，出不来也不耽误录音 */
-    const A=window.AndroidNative;
-    if(A&&typeof A.startVoice==='function'){ try{ A.startVoice(); }catch(e){} }  }).catch(function(){ voiceHeld=false; toast('麦克风打不开，检查权限'); });
+    /* 录音期间不碰系统识别：麦克风只给我们一家用，音频先稳稳存下来 */
+  }).catch(function(){ voiceHeld=false; toast('麦克风打不开，检查权限'); });
 }
 
 function voiceStop(){
   voiceHeld=false;
   clearInterval(tRecTicker); tRecTicker=null;
-  const A=window.AndroidNative;
-  if(A&&typeof A.stopVoice==='function'){ try{ A.stopVoice(); }catch(e){} }
   if(tRec&&tRec.state!=='inactive'){ try{ tRec.stop(); }catch(e){} }
   if(tRecStream){ try{ tRecStream.getTracks().forEach(function(t){ t.stop(); }); }catch(e){} tRecStream=null; }
-  voiceUI(true,'正在保存…',voiceAcc);
+  voiceUI(true,'正在保存…',undefined);
 }
 
+/* 松手就地落库：卡片马上出来，文字留到点「转文字」时再说 */
 function finishTodoRec(){
   const dur=Math.max(1,Math.round((Date.now()-tRecStartAt)/1000));
   const blob=new Blob(tRecChunks,{type:(tRecChunks[0]&&tRecChunks[0].type)||'audio/webm'});
   tRecChunks=[]; tRec=null;
-  const done=function(audio){
-    todoRecPending={audio:audio,dur:dur};
-    if(vDoneFlag) commitTodoRec();
-    else{
-      clearTimeout(todoCommitTimer);
-      /* 识别回来得慢是常事，多等一会儿再落库，别把文字丢了 */
-      todoCommitTimer=setTimeout(commitTodoRec,4500);
-    }
-  };
-  if(blob.size>120) blobToDataURL(blob).then(function(data){
-    if(!data) return done(null);
-    const id='aud_'+uid();
-    putImg(id,data);
-    done({id:id,dur:dur});
-  });
-  else done(null);
-}
-
-function commitTodoRec(){
-  const p=todoRecPending; if(!p) return;
-  clearTimeout(todoCommitTimer); todoCommitTimer=0;
-  todoRecPending=null;
-  const txt=(voiceAcc||'').trim();
-  voiceAcc=''; vDoneFlag=false;
   voiceUI(false);
-  if(!txt&&!p.audio) voiceWhy=voiceWhy||'short';
   const id=uid();
-  S.todos.unshift({
-    id:id, text:txt, done:false, why:txt?'':(voiceWhy||''),
-    createdAt:Date.now(), doneAt:null, fmt:null, audio:p.audio||null
-  });
-  lastRecTodoId=id; lastRecAt=Date.now();
-  save(); renderTodo();
-  toast(txt?'已转成文字':'录音已保存');
+  const base={id:id,text:'',done:false,why:'',createdAt:Date.now(),doneAt:null,fmt:null};
+  if(blob.size>120){
+    blobToDataURL(blob).then(function(data){
+      const aid='aud_'+id;
+      if(data) putImg(aid,data);
+      S.todos.unshift(Object.assign({},base,{
+        audio:{id:aid,dur:dur}, pending:!!data, why:data?'':'noaudio'
+      }));
+      save(); renderTodo();
+      toast(data?'录音存好了，点「转文字」就出字':'录音太短，没存下来');
+    });
+  }else{
+    S.todos.unshift(Object.assign({},base,{audio:null,why:'short'}));
+    save(); renderTodo();
+    toast('按得太短了，按住多说一会儿');
+  }
 }
 
-/* 识别结果迟到了（比兜底提交还晚）：把文字补回刚那条卡片上 */
-function voiceLateFill(text){
-  const s=String(text||'').trim();
-  if(!s||!lastRecTodoId) return false;
-  if(Date.now()-lastRecAt>25000) return false;
-  const td=S.todos.find(function(x){ return x.id===lastRecTodoId; });
-  if(!td||(td.text||'').trim()) return false;
-  td.text=s; delete td.why;
+/* ===== 卡片上点「转文字」：把这条录音放出来，让系统识别听着它转 ===== */
+function tdTransFail(code){
+  const id=trId; if(!id) return;
+  const td=S.todos.find(function(x){ return x.id===id; });
+  if(td){ td.transcribing=false; if(!(td.text||'').trim()){ td.pending=true; td.why=code||td.why||'silence'; } }
+  clearTimeout(trDeadline); trDeadline=0; clearTimeout(trStopT); trStopT=0;
+  if(trAudio){ try{ trAudio.pause(); trAudio.onended=null; }catch(e){} trAudio=null; }
+  trId=''; trOn=false; trBuf='';
   save(); renderTodo();
-  return true;
 }
 
+function tdTransSettle(){
+  const A=window.AndroidNative;
+  if(A&&typeof A.stopVoice==='function'){ try{ A.stopVoice(); }catch(e){} }
+  /* 让识别器把最后一段吐完，1.2 秒还没结果就按失败收摊 */
+  clearTimeout(trStopT);
+  trStopT=setTimeout(function(){ if(trId) tdTransFail('silence'); },1600);
+}
+
+function tdTranscribe(id){
+  if(trId) return;                       /* 一次只转一条，别抢麦克风 */
+  const td=S.todos.find(function(x){ return x.id===id; });
+  if(!td||!td.audio){ return; }
+  const A=window.AndroidNative;
+  if(!A||typeof A.startVoice!=='function'){ toast('这里没有系统语音服务'); return; }
+  trId=id; trOn=true; trBuf='';
+  td.pending=false; td.transcribing=true; td.draft=''; td.why='';
+  save(); renderTodo();
+  clearTimeout(trDeadline);
+  trDeadline=setTimeout(function(){ if(trId) tdTransSettle(); }, 40000);
+  const src=imgCache[td.audio.id];
+  if(!src){ tdTransFail('noaudio'); toast('这条录音的文件找不到了'); return; }
+  try{
+    if(!trAudio) trAudio=new Audio();
+    trAudio.src=src;
+  }catch(e){ tdTransFail('noaudio'); return; }
+  try{ if(typeof A.startVoiceLoop==='function') A.startVoiceLoop(); else A.startVoice(); }catch(e){}
+  /* 先让识别器就位，再把录音放出来：不然开头两个字会被吞掉 */
+  setTimeout(function(){
+    if(trId!==id||!trAudio) return;
+    trAudio.onended=function(){
+      if(!trId) return;
+      setTimeout(function(){ if(trId) tdTransSettle(); },700);
+    };
+    trAudio.play().catch(function(){
+      /* 放不出来就别干等，收摊让人重试 */
+      setTimeout(function(){ if(trId){ tdTransFail('audio'); toast('录音放不出来'); } },500);
+    });
+  },450);
+}
+
+/* 识别结果迟到了也认：只要这条还在转，就填进去 */
 window.__voicePartial=function(t){
-  if(t) voiceAcc=t;
-  if(voiceHeld) return;                 // 录音中只显示计时，别来回跳
-  if(todoRecPending){ voiceUI(true,'正在识别…',voiceAcc); return; }
-  if(t) voiceLateFill(t);
+  if(!trId) return;
+  trBuf=String(t||'');
+  const td=S.todos.find(function(x){ return x.id===trId; }); if(!td) return;
+  td.draft=trBuf;
+  const cell=document.querySelector('.todo[data-id="'+trId+'"] .txt');
+  if(cell) cell.textContent=trBuf||'正在听录音…';
 };
 window.__voiceDone=function(t){
   const s=String(t||'').trim();
-  if(todoRecPending){
-    if(s) voiceAcc=s;
-    vDoneFlag=true;
-    commitTodoRec();
-    return;
+  if(!trId) return;
+  const id=trId;
+  const td=S.todos.find(function(x){ return x.id===id; });
+  clearTimeout(trDeadline); trDeadline=0; clearTimeout(trStopT); trStopT=0;
+  if(trAudio){ try{ trAudio.pause(); trAudio.onended=null; }catch(e){} trAudio=null; }
+  trId=''; trOn=false; trBuf='';
+  if(td){
+    td.transcribing=false; delete td.draft;
+    if(s){ td.text=s; td.pending=false; delete td.why; }
+    else{ td.pending=true; td.why=td.why||'silence'; }
   }
-  if(s){ if(voiceLateFill(s)) toast('已经补上文字'); }
+  save(); renderTodo();
+  toast(s?'转成文字了':'没听出内容，点「重试」再说一次');
 };
 window.__voiceResult=function(t){ window.__voiceDone(t); };
-/* 识别那边出问题就直接闭嘴：录音还在，不打扰用户；但把原因记下来，卡片上能看到 */
-window.__voiceError=function(code){ if(code) voiceWhy=code; };
+window.__voiceError=function(code){ if(trId) tdTransFail(code||'deny'); };
 window.__voiceSheetStart=function(){ };
 window.__voiceCancel=function(){ };
-window.__voiceQuiet=function(code){ if(code) voiceWhy=code; };
+window.__voiceQuiet=function(code){
+  if(trId){ const c=code||'deny'; tdTransFail(c); toast('转文字失败：'+(VOICE_WHY[c]||'系统语音服务不可用')); }
+};
 
 (function(){
   const fab=$('#todoFab');
@@ -5160,9 +5207,20 @@ function todoRow(t,mode){
       </svg><span class="vd">${dt}</span>
     </button>`;
   }
-  const words=String(t.text||'').trim();
-  const miss=(!words&&t.audio)?`<span class="tv-miss">（没转出文字${t.why&&VOICE_WHY[t.why]?'：'+VOICE_WHY[t.why]:''}）</span>`:'';
-  const bodyHtml=`${au}<span class="txt"${ts?` style="${ts}"`:''}>${esc(words)}${miss}</span>`;
+  const words=String(t.text||t.draft||'').trim();
+  /* 只有录音、还没文字的：后面跟一个「转文字」小按钮，点了才去转 */
+  let tail='';
+  if(t.audio){
+    if(t.transcribing){
+      tail=`<button class="td-tr on" type="button" data-act="tdTrans" data-id="${t.id}">转文字中</button>`;
+    }else if(!words){
+      tail=(t.why?`<span class="tv-miss">（${VOICE_WHY[t.why]||'没转出文字'}）</span>`:'')
+        +`<button class="td-tr" type="button" data-act="tdTrans" data-id="${t.id}">${t.why?'重试':'转文字'}</button>`;
+    }
+  }else if(!words&&t.why){
+    tail=`<span class="tv-miss">（${VOICE_WHY[t.why]||'没转出文字'}）</span>`;
+  }
+  const bodyHtml=`${au}<span class="txt"${ts?` style="${ts}"`:''}>${esc(words)}${(t.transcribing&&!words)?'正在听录音…':''}</span>${tail}`;
   if(mode==='archived'){
     const mk=t.mistake?`<span class="mini-tag">手误</span>`:'';
     return `<div class="todo done" data-id="${t.id}">
@@ -9606,6 +9664,7 @@ document.addEventListener('click',function(e){
       closeSheet(); toast('已换颜色');
     } break;
     case 'playAudio': playAudio(el.dataset.id); break;
+    case 'tdTrans': tdTranscribe(el.dataset.id); break;
 
     case 'openMemo': { const m=S.memos.find(x=>x.id===id); if(m&&m.pad){ openPad(m.id); } else openMemoEditor(id); } break;
   case 'openSearch': openSearch(); break;
