@@ -654,7 +654,7 @@ class MainActivity : Activity() {
             }
             Thread {
                 val text = try {
-                    OfflineAsr.transcribe(this, dataUrl)
+                    OfflineAsr.transcribe(this@MainActivity, dataUrl)
                 } catch (e: Throwable) {
                     null
                 }
