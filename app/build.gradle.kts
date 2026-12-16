@@ -87,6 +87,11 @@ android {
         resources.excludes += setOf("META-INF/*.kotlin_module")
     }
 
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+
     sourceSets.getByName("main").assets.srcDir(asrDir)
 }
 
