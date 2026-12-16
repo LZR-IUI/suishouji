@@ -656,6 +656,8 @@ class MainActivity : Activity() {
     private val vBuf = StringBuilder()  // 引擎每识别出一段就攒起来，边录边显示
     private var vClosed = false
     private var vFails = 0
+    private var vOnDevice = false   // 当前实例是不是离线识别器
+    private var vDevBroken = false  // 离线引擎试过不行就不再试
     private var vStopTask: Runnable? = null
 
     private fun js(code: String) {
@@ -684,7 +686,11 @@ class MainActivity : Activity() {
             js("window.__voiceQuiet()")
             return
         }
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+        var devOn = false
+        if (Build.VERSION.SDK_INT >= 33) {
+            devOn = try { SpeechRecognizer.isOnDeviceRecognitionAvailable(this) } catch (e: Exception) { false }
+        }
+        if (!devOn && !SpeechRecognizer.isRecognitionAvailable(this)) {
             js("window.__voiceQuiet()")
             return
         }
@@ -703,10 +709,27 @@ class MainActivity : Activity() {
     /** 没有实例才建；重建时会换上新的监听器 */
     private fun ensureSpeech(): Boolean {
         if (speech != null) return true
-        val s = try {
-            SpeechRecognizer.createSpeechRecognizer(this)
-        } catch (e: Exception) {
-            null
+        /* 先试离线识别：不经过在线语音服务，国产 ROM 上被拦的概率低得多 */
+        var s: SpeechRecognizer? = null
+        if (Build.VERSION.SDK_INT >= 33) {
+            try {
+                if (!vDevBroken && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+                    s = SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+                    vOnDevice = true
+                }
+            } catch (e: Exception) {
+                s = null
+                vOnDevice = false
+                vDevBroken = true
+            }
+        }
+        if (s == null) {
+            s = try {
+                SpeechRecognizer.createSpeechRecognizer(this)
+            } catch (e: Exception) {
+                null
+            }
+            vOnDevice = false
         } ?: return false
         s.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) {
@@ -803,8 +826,19 @@ class MainActivity : Activity() {
         try {
             sp.startListening(it)
         } catch (e: Exception) {
-            /* 起不来就算了，录音那段页面自己在跑，不打断 */
-            js("window.__voiceQuiet()")
+            /* 离线引擎可能不认这套参数：退回在线识别再试一次，仍不行就静默让录音照旧 */
+            if (vOnDevice) {
+                vDevBroken = true
+                vOnDevice = false
+                resetSpeech()
+                vUi.postDelayed({
+                    if (vHolding && !vClosed) {
+                        if (ensureSpeech()) launchVoice() else js("window.__voiceQuiet()")
+                    }
+                }, 160)
+            } else {
+                js("window.__voiceQuiet()")
+            }
         }
     }
 
