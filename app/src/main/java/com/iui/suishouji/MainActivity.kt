@@ -14,6 +14,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -344,6 +345,7 @@ class MainActivity : Activity() {
             speech = null
         } catch (e: Exception) {
         }
+        restoreVolume()
         super.onDestroy()
     }
 
@@ -634,7 +636,13 @@ class MainActivity : Activity() {
         /** 待办页长按说话：起系统语音识别，边听边把中间结果推回页面 */
         @JavascriptInterface
         fun startVoice() {
-            runOnUiThread { beginVoice() }
+            runOnUiThread { beginVoice(false) }
+        }
+
+        /** 卡片上点「转文字」：页面把这段录音放出来，这边用麦克风听着它转 */
+        @JavascriptInterface
+        fun startVoiceLoop() {
+            runOnUiThread { beginVoice(true) }
         }
 
         /** 兜底：直接调起系统自己的语音输入面板 */
@@ -659,6 +667,8 @@ class MainActivity : Activity() {
     private var vOnDevice = false   // 当前实例是不是离线识别器
     private var vDevBroken = false  // 离线引擎试过不行就不再试
     private var vStopTask: Runnable? = null
+    private var vLoop = false       // true：听的是页面放出来的录音，不是真人说话
+    private var vVolSaved = -1      // 回放识别时临时把媒体音量顶上去，完事恢复
 
     private fun js(code: String) {
         try {
@@ -672,8 +682,8 @@ class MainActivity : Activity() {
             .replace("\n", " ").replace("\r", " ") + "'"
 
     @SuppressLint("MissingPermission")
-    private fun beginVoice() {
-        /* 页面那边自己会录音，这里只顺手试一下能不能把话转成字，失败不打扰用户 */
+    private fun beginVoice(loop: Boolean = false) {
+        vLoop = loop
         if (!micAllowed()) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
                 != PackageManager.PERMISSION_GRANTED
@@ -703,6 +713,8 @@ class MainActivity : Activity() {
         vHolding = true
         vFails = 0
         vBuf.setLength(0)
+        /* 听录音时把外放音量顶上去，麦克风才拾得到；说话时不动用户的音量 */
+        if (vLoop) boostVolume()
         launchVoice()
     }
 
@@ -825,6 +837,13 @@ class MainActivity : Activity() {
         it.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
         it.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         it.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+        /* 听录音时改用原始 MIC 源：默认那套会开回声消除，把我们自己放出来的声音当回声抹掉 */
+        if (vLoop) {
+            try {
+                it.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, MediaRecorder.AudioSource.MIC)
+            } catch (e: Exception) {
+            }
+        }
         /* 默认一两秒不出声就收摊，按住说话会被它偷偷掐断；拉到很长，只在松手时才停 */
         it.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 600000L)
         it.putExtra(
@@ -855,6 +874,7 @@ class MainActivity : Activity() {
         vClosed = true
         vHolding = false
         cancelStopTask()
+        restoreVolume()
         vBuf.setLength(0)
         js("window.__voiceQuiet(${jsStr(code)})")
     }
@@ -910,11 +930,35 @@ class MainActivity : Activity() {
         speech = null
     }
 
+    /** 临时把媒体音量顶到 85%：太小声麦克风拾不到放出来的录音 */
+    private fun boostVolume() {
+        try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            if (vVolSaved < 0) vVolSaved = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+            val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            val want = Math.max(vVolSaved, (max * 0.85f).toInt())
+            if (want > vVolSaved) am.setStreamVolume(AudioManager.STREAM_MUSIC, want, 0)
+        } catch (e: Exception) {
+        }
+    }
+
+    private fun restoreVolume() {
+        try {
+            if (vVolSaved < 0) return
+            val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            am.setStreamVolume(AudioManager.STREAM_MUSIC, vVolSaved, 0)
+        } catch (e: Exception) {
+        } finally {
+            vVolSaved = -1
+        }
+    }
+
     private fun finishVoice(tail: String) {
         if (vClosed) return
         vClosed = true
         cancelStopTask()
         vHolding = false
+        restoreVolume()
         val extra = tail.trim()
         val all = when {
             vBuf.isEmpty() -> extra
@@ -930,6 +974,7 @@ class MainActivity : Activity() {
         vClosed = true
         vHolding = false
         cancelStopTask()
+        restoreVolume()
         vBuf.setLength(0)
         js("window.__voiceError(${jsStr(msg)})")
     }
