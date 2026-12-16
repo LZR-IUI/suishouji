@@ -1,3 +1,5 @@
+import java.net.URL
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -17,8 +19,8 @@ val fetchAsrModel = tasks.register("fetchAsrModel") {
         val work = File(temporaryDir, "cn")
         work.mkdirs()
         val zip = File(work, "model.zip")
-        java.net.URL("https://alphacephei.com/vosk/models/vosk-model-small-cn-0.22.zip")
-            .openStream().use { input -> zip.outputStream().use { input.copyTo(it) } }
+        URL("https://alphacephei.com/vosk/models/vosk-model-small-cn-0.22.zip")
+            .openStream().use { input -> zip.outputStream().use { out -> input.copyTo(out) } }
         project.copy {
             from(project.zipTree(zip))
             into(work)
