@@ -24,12 +24,39 @@ object OfflineAsr {
     private fun model(ctx: Context): Model? {
         model?.let { return it }
         return try {
-            /* 把 assets/model 里的模型解到应用私有目录，第一次会慢一点，之后就快了 */
-            val m = Model(ctx.assets, "model")
+            /* 先把 assets/model 整棵拷到私有目录，Vosk 只认文件路径 */
+            val dir = unpack(ctx)
+            if (dir == null) return null
+            val m = Model(dir.absolutePath)
             model = m
             m
         } catch (e: Throwable) {
             null
+        }
+    }
+
+    /** assets/model -> files/vosk_model，拷过一次就不再拷 */
+    private fun unpack(ctx: Context): File? {
+        val dir = File(ctx.filesDir, "vosk_model")
+        if (File(dir, "am/final.mdl").exists()) return dir
+        try {
+            val am = ctx.assets
+            val stack = ArrayDeque<String>()
+            stack.add("model")
+            while (stack.isNotEmpty()) {
+                val path = stack.removeLast()
+                val children = am.list(path) ?: continue
+                if (children.isEmpty()) {
+                    val target = File(dir, path.removePrefix("model"))
+                    target.parentFile?.mkdirs()
+                    am.open(path).use { input -> target.outputStream().use { out -> input.copyTo(out) } }
+                } else {
+                    for (c in children) stack.add("$path/$c")
+                }
+            }
+            return if (File(dir, "am/final.mdl").exists()) dir else null
+        } catch (e: Throwable) {
+            return null
         }
     }
 
