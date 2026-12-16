@@ -65,4 +65,6 @@ android {
 dependencies {
     implementation("androidx.core:core-ktx:1.12.0")
     implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
+    // 本地离线语音识别：录音存下来之后自己在后台认字，不放声音也不联网
+    implementation("com.alphacephei:vosk-android:0.3.47")
 }
