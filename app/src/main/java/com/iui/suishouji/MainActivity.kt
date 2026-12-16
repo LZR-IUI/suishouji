@@ -645,6 +645,29 @@ class MainActivity : Activity() {
             runOnUiThread { beginVoice(true) }
         }
 
+        /** 卡片上点「转文字」：录音交给本地离线引擎认字，不放声音、不占麦克风、不联网 */
+        @JavascriptInterface
+        fun transcribe(dataUrl: String?) {
+            if (dataUrl.isNullOrEmpty()) {
+                js("window.__voiceQuiet('noaudio')")
+                return
+            }
+            Thread {
+                val text = try {
+                    OfflineAsr.transcribe(this, dataUrl)
+                } catch (e: Throwable) {
+                    null
+                }
+                runOnUiThread {
+                    when {
+                        text == null -> js("window.__voiceQuiet('asr')")
+                        text.isEmpty() -> js("window.__voiceQuiet('silence')")
+                        else -> js("window.__voiceDone(${jsStr(text)})")
+                    }
+                }
+            }.start()
+        }
+
         /** 兜底：直接调起系统自己的语音输入面板 */
         @JavascriptInterface
         fun startVoiceSheet() {
