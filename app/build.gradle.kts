@@ -6,6 +6,30 @@ plugins {
 val relCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
 val relName = (project.findProperty("versionName") as String?) ?: "1.0.0"
 
+/* 中文离线识别模型不进仓库：构建时下到 build 目录，再作为 assets 打进去 */
+val asrDir = layout.buildDirectory.dir("asrAssets")
+val fetchAsrModel = tasks.register("fetchAsrModel") {
+    outputs.dir(asrDir.get().asFile.resolve("model"))
+    doLast {
+        val out = asrDir.get().asFile
+        val target = File(out, "model")
+        if (target.isDirectory && (target.list()?.isNotEmpty() == true)) return@doLast
+        val work = File(temporaryDir, "cn")
+        work.mkdirs()
+        val zip = File(work, "model.zip")
+        java.net.URL("https://alphacephei.com/vosk/models/vosk-model-small-cn-0.22.zip")
+            .openStream().use { input -> zip.outputStream().use { input.copyTo(it) } }
+        project.copy {
+            from(project.zipTree(zip))
+            into(work)
+        }
+        val src = File(work, "vosk-model-small-cn-0.22")
+        if (!src.isDirectory) throw GradleException("asr model unzip failed")
+        if (target.exists()) target.deleteRecursively()
+        src.copyRecursively(target, overwrite = true)
+    }
+}
+
 android {
     namespace = "com.iui.suishouji"
     compileSdk = 34
@@ -60,6 +84,12 @@ android {
     packaging {
         resources.excludes += setOf("META-INF/*.kotlin_module")
     }
+
+    sourceSets.getByName("main").assets.srcDir(asrDir)
+}
+
+tasks.configureEach {
+    if (name.startsWith("merge") && name.endsWith("Assets")) dependsOn(fetchAsrModel)
 }
 
 dependencies {
