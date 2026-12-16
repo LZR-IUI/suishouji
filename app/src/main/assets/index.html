@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 252 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=252;</script>
+<script>/* PAGE_VER 253 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=253;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -1712,6 +1712,8 @@ body.glass .td-voice{background:rgba(255,255,255,.42);border-color:rgba(255,255,
 body.dark .td-voice{background:rgba(255,255,255,.11);border-color:rgba(255,255,255,.15);color:rgba(255,255,255,.86);}
 body.dark .td-voice .vd{color:rgba(255,255,255,.55);}
 body.dark .td-voice.playing{background:rgba(255,255,255,.2);}
+.tv-miss{color:var(--sub);font-size:13px;}
+body.dark .tv-miss{color:rgba(255,255,255,.5);}
 
 /* 备忘编辑页：全屏正文 */
 #page-memo .page-body{display:flex;flex-direction:column;padding:12px 14px calc(12px + var(--safe-b));}
@@ -4951,6 +4953,20 @@ function voiceUI(on,tip,txt){
 let voiceHeld=false, voiceAcc='';
 let tRec=null, tRecChunks=[], tRecStream=null, tRecStartAt=0, tRecTicker=null;
 let todoRecPending=null, todoCommitTimer=0, vDoneFlag=false;
+let lastRecTodoId='', lastRecAt=0, voiceWhy='';
+/* 转不出文字时给个看得懂的原因，别让人猜 */
+const VOICE_WHY={
+  perm:'麦克风还没放开',
+  noservice:'手机上没有语音服务',
+  net:'语音服务没联网',
+  silence:'没听到说话声',
+  busy:'语音服务正忙',
+  audio:'录音占着麦克风',
+  init:'识别引擎没起来',
+  listen:'识别没能启动',
+  short:'按得太短了',
+  deny:'系统把语音服务拦了'
+};
 
 function voiceStart(){
   if(tRec) return;
@@ -4981,8 +4997,7 @@ function voiceStart(){
     },300);
     /* 顺带试一下系统识别：能出字就顺手用，出不来也不耽误录音 */
     const A=window.AndroidNative;
-    if(A&&typeof A.startVoice==='function'){ try{ A.startVoice(); }catch(e){} }
-  }).catch(function(){ voiceHeld=false; toast('麦克风打不开，检查权限'); });
+    if(A&&typeof A.startVoice==='function'){ try{ A.startVoice(); }catch(e){} }  }).catch(function(){ voiceHeld=false; toast('麦克风打不开，检查权限'); });
 }
 
 function voiceStop(){
@@ -5004,10 +5019,11 @@ function finishTodoRec(){
     if(vDoneFlag) commitTodoRec();
     else{
       clearTimeout(todoCommitTimer);
-      todoCommitTimer=setTimeout(commitTodoRec,1800);  // 识别没回音就只存录音
+      /* 识别回来得慢是常事，多等一会儿再落库，别把文字丢了 */
+      todoCommitTimer=setTimeout(commitTodoRec,4500);
     }
   };
-  if(blob.size>600) blobToDataURL(blob).then(function(data){
+  if(blob.size>120) blobToDataURL(blob).then(function(data){
     if(!data) return done(null);
     const id='aud_'+uid();
     putImg(id,data);
@@ -5023,31 +5039,51 @@ function commitTodoRec(){
   const txt=(voiceAcc||'').trim();
   voiceAcc=''; vDoneFlag=false;
   voiceUI(false);
-  if(!txt&&!p.audio){ toast('没录到声音'); return; }
+  if(!txt&&!p.audio) voiceWhy=voiceWhy||'short';
+  const id=uid();
   S.todos.unshift({
-    id:uid(), text:txt, done:false,
+    id:id, text:txt, done:false, why:txt?'':(voiceWhy||''),
     createdAt:Date.now(), doneAt:null, fmt:null, audio:p.audio||null
   });
+  lastRecTodoId=id; lastRecAt=Date.now();
   save(); renderTodo();
   toast(txt?'已转成文字':'录音已保存');
+}
+
+/* 识别结果迟到了（比兜底提交还晚）：把文字补回刚那条卡片上 */
+function voiceLateFill(text){
+  const s=String(text||'').trim();
+  if(!s||!lastRecTodoId) return false;
+  if(Date.now()-lastRecAt>25000) return false;
+  const td=S.todos.find(function(x){ return x.id===lastRecTodoId; });
+  if(!td||(td.text||'').trim()) return false;
+  td.text=s; delete td.why;
+  save(); renderTodo();
+  return true;
 }
 
 window.__voicePartial=function(t){
   if(t) voiceAcc=t;
   if(voiceHeld) return;                 // 录音中只显示计时，别来回跳
-  if(!tRec) voiceUI(true,'正在识别…',voiceAcc);
+  if(todoRecPending){ voiceUI(true,'正在识别…',voiceAcc); return; }
+  if(t) voiceLateFill(t);
 };
 window.__voiceDone=function(t){
-  if(t) voiceAcc=t;
-  vDoneFlag=true;
-  if(todoRecPending) commitTodoRec();
+  const s=String(t||'').trim();
+  if(todoRecPending){
+    if(s) voiceAcc=s;
+    vDoneFlag=true;
+    commitTodoRec();
+    return;
+  }
+  if(s){ if(voiceLateFill(s)) toast('已经补上文字'); }
 };
 window.__voiceResult=function(t){ window.__voiceDone(t); };
-/* 识别那边出问题就直接闭嘴：录音还在，不用打扰用户 */
-window.__voiceError=function(){ };
+/* 识别那边出问题就直接闭嘴：录音还在，不打扰用户；但把原因记下来，卡片上能看到 */
+window.__voiceError=function(code){ if(code) voiceWhy=code; };
 window.__voiceSheetStart=function(){ };
 window.__voiceCancel=function(){ };
-window.__voiceQuiet=function(){ };
+window.__voiceQuiet=function(code){ if(code) voiceWhy=code; };
 
 (function(){
   const fab=$('#todoFab');
@@ -5124,8 +5160,9 @@ function todoRow(t,mode){
       </svg><span class="vd">${dt}</span>
     </button>`;
   }
-  const words=String(t.text||'').trim()||(t.audio?'（没转出文字）':'');
-  const bodyHtml=`${au}<span class="txt"${ts?` style="${ts}"`:''}>${esc(words)}</span>`;
+  const words=String(t.text||'').trim();
+  const miss=(!words&&t.audio)?`<span class="tv-miss">（没转出文字${t.why&&VOICE_WHY[t.why]?'：'+VOICE_WHY[t.why]:''}）</span>`:'';
+  const bodyHtml=`${au}<span class="txt"${ts?` style="${ts}"`:''}>${esc(words)}${miss}</span>`;
   if(mode==='archived'){
     const mk=t.mistake?`<span class="mini-tag">手误</span>`:'';
     return `<div class="todo done" data-id="${t.id}">
