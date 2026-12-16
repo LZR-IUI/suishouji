@@ -683,7 +683,7 @@ class MainActivity : Activity() {
                     this, arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC
                 )
             }
-            js("window.__voiceQuiet()")
+            js("window.__voiceQuiet('perm')")
             return
         }
         var devOn = false
@@ -691,11 +691,11 @@ class MainActivity : Activity() {
             devOn = try { SpeechRecognizer.isOnDeviceRecognitionAvailable(this) } catch (e: Exception) { false }
         }
         if (!devOn && !SpeechRecognizer.isRecognitionAvailable(this)) {
-            js("window.__voiceQuiet()")
+            js("window.__voiceQuiet('noservice')")
             return
         }
         if (!ensureSpeech()) {
-            js("window.__voiceQuiet()")
+            js("window.__voiceQuiet('init')")
             return
         }
         cancelStopTask()
@@ -769,8 +769,15 @@ class MainActivity : Activity() {
                     }
                 }
                 when (error) {
-                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> onMicRefused()
-                    else -> onMicRefused()
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> onMicRefused("perm")
+                    SpeechRecognizer.ERROR_NETWORK,
+                    SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> onMicRefused("net")
+                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
+                    SpeechRecognizer.ERROR_NO_MATCH -> onMicRefused("silence")
+                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> onMicRefused("busy")
+                    SpeechRecognizer.ERROR_AUDIO,
+                    SpeechRecognizer.ERROR_CLIENT -> onMicRefused("audio")
+                    else -> onMicRefused("deny")
                 }
             }
 
@@ -834,22 +841,22 @@ class MainActivity : Activity() {
                 resetSpeech()
                 vUi.postDelayed({
                     if (vHolding && !vClosed) {
-                        if (ensureSpeech()) launchVoice() else js("window.__voiceQuiet()")
+                        if (ensureSpeech()) launchVoice() else js("window.__voiceQuiet('init')")
                     }
                 }, 160)
             } else {
-                js("window.__voiceQuiet()")
+                js("window.__voiceQuiet('listen')")
             }
         }
     }
 
-    /** 识别这边失败就静默收工：录音由页面自己负责，别弹提示打断用户 */
-    private fun onMicRefused() {
+    /** 识别这边失败就静默收工：录音由页面自己负责，别弹提示打断用户；原因捎给页面显示 */
+    private fun onMicRefused(code: String) {
         vClosed = true
         vHolding = false
         cancelStopTask()
         vBuf.setLength(0)
-        js("window.__voiceQuiet()")
+        js("window.__voiceQuiet(${jsStr(code)})")
     }
 
     /** 调起系统语音输入面板，说完回传文字 */
