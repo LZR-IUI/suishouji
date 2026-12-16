@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 250 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=250;</script>
+<script>/* PAGE_VER 251 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=251;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -4031,21 +4031,101 @@ function delImg(id){
   try{ idb.transaction('img','readwrite').objectStore('img').delete(id); }catch(e){}
 }
 
-/* 图片压缩 */
-function compress(file,maxSide,quality){
-  maxSide=maxSide||1400; quality=quality||0.82;
+/* ===== 旧照片瘦身：老版本存下的原图/大 PNG 就地重压一遍，只做一次 ===== */
+function slimOneImg(data,maxSide,targetKB){
+  maxSide=maxSide||1280; targetKB=targetKB||240;
+  return new Promise(function(res){
+    if(typeof data!=='string'||data.indexOf('data:image')!==0){ res(null); return; }
+    /* 已经是小 jpeg 就别动了，省得一遍遍反复压 */
+    if(data.indexOf('data:image/jpeg')===0 && data.length*0.75<=targetKB*1024){ res(null); return; }
+    const im=new Image();
+    im.onload=function(){
+      try{
+        let w=im.naturalWidth||im.width, h=im.naturalHeight||im.height;
+        if(!w||!h){ res(null); return; }
+        const sc=Math.min(1,maxSide/Math.max(w,h));
+        w=Math.max(1,Math.round(w*sc)); h=Math.max(1,Math.round(h*sc));
+        const cv=document.createElement('canvas');
+        cv.width=w; cv.height=h;
+        const cx=cv.getContext('2d');
+        cx.fillStyle='#fff'; cx.fillRect(0,0,w,h);
+        cx.drawImage(im,0,0,w,h);
+        let q=0.8, out=cv.toDataURL('image/jpeg',q), n=0;
+        while(out.length*0.75>targetKB*1024 && q>0.45 && n<4){ q-=0.1; out=cv.toDataURL('image/jpeg',q); n++; }
+        /* 压完反而更大就不换，宁可不瘦身也不让图变差 */
+        res(out.length<data.length*0.88?out:null);
+      }catch(e){ res(null); }
+    };
+    im.onerror=function(){ res(null); };
+    im.src=data;
+  });
+}
+function slimAllImages(){
+  if(!S||S.imgSlim===1||!idb) return;
+  let keys=[];
+  try{
+    const rq=idb.transaction('img','readonly').objectStore('img').getAllKeys();
+    rq.onsuccess=function(){
+      keys=(rq.result||[]).filter(function(k){ return k!=='padDraft'; });
+      slimStep(keys,0,0,0);
+    };
+    rq.onerror=function(){ S.imgSlim=1; save(); };
+  }catch(e){}
+}
+function slimStep(keys,i,changed,savedBytes){
+  if(i>=keys.length){
+    S.imgSlim=1; save();
+    if(changed){
+      try{ renderNotes(); }catch(e){}
+      try{ renderQuick(); }catch(e){}
+      toast('已把 '+changed+' 张旧照片压小，省下 '+fmtSize(savedBytes));
+    }
+    return;
+  }
+  const k=keys[i];
+  let val=null;
+  try{
+    const rq=idb.transaction('img','readonly').objectStore('img').get(k);
+    rq.onsuccess=function(){ val=rq.result; go(); };
+    rq.onerror=function(){ setTimeout(function(){ slimStep(keys,i+1,changed,savedBytes); },0); };
+  }catch(e){ setTimeout(function(){ slimStep(keys,i+1,changed,savedBytes); },0); return; }
+  function go(){
+    slimOneImg(val,1280,240).then(function(out){
+      if(out){
+        const before=Math.round((val||'').length*0.75), after=Math.round(out.length*0.75);
+        try{ putImg(k,out); changed++; savedBytes+=Math.max(0,before-after); }catch(e){}
+      }
+      setTimeout(function(){ slimStep(keys,i+1,changed,savedBytes); },0);
+    });
+  }
+}
+
+/* 图片压缩：长边先缩到 1280，再把体积压进 240KB 以内（不够小就继续降质） */
+function compress(file,maxSide,quality,targetKB){
+  maxSide=maxSide||1280; quality=quality||0.74; targetKB=targetKB||240;
   return new Promise(res=>{
     const url=URL.createObjectURL(file);
     const im=new Image();
     im.onload=()=>{
-      let w=im.naturalWidth,h=im.naturalHeight;
-      const sc=Math.min(1,maxSide/Math.max(w,h));
-      w=Math.round(w*sc); h=Math.round(h*sc);
-      const cv=document.createElement('canvas');
-      cv.width=w; cv.height=h;
-      cv.getContext('2d').drawImage(im,0,0,w,h);
-      URL.revokeObjectURL(url);
-      try{ res(cv.toDataURL('image/jpeg',quality)); }catch(e){ res(null); }
+      try{
+        let w=im.naturalWidth,h=im.naturalHeight;
+        let sc=Math.min(1,maxSide/Math.max(w,h));
+        w=Math.max(1,Math.round(w*sc)); h=Math.max(1,Math.round(h*sc));
+        const cv=document.createElement('canvas');
+        cv.width=w; cv.height=h;
+        const cx=cv.getContext('2d');
+        /* jpeg 没有透明通道，先铺白底，否则透明 PNG 会变黑 */
+        cx.fillStyle='#fff'; cx.fillRect(0,0,w,h);
+        cx.drawImage(im,0,0,w,h);
+        let q=quality, data=cv.toDataURL('image/jpeg',q), guard=0;
+        while(data.length*0.75>targetKB*1024 && q>0.42 && guard<4){
+          q=Math.max(0.42,q-0.1);
+          data=cv.toDataURL('image/jpeg',q);
+          guard++;
+        }
+        URL.revokeObjectURL(url);
+        res(data);
+      }catch(e){ URL.revokeObjectURL(url); res(null); }
     };
     im.onerror=()=>{ URL.revokeObjectURL(url); res(null); };
     im.src=url;
@@ -4057,7 +4137,7 @@ async function handleFiles(files,target){
   const list=Array.from(files).slice(0,9);
   for(const f of list){
     if(!/^image\//.test(f.type)) continue;
-    const data=await compress(f);
+    const data=await compress(f,1280,0.74,240);
     if(!data) continue;
     const id='img_'+uid();
     putImg(id,data);
@@ -4590,9 +4670,28 @@ function padClear(){
   g.setTransform(padDpr(),0,0,padDpr(),0,0);
   PAD.hist=[];
 }
+/* 画板导出：原来存 PNG，一屏画下来两三 MB；改成缩到 1400 长边的 jpeg，体积只剩一成 */
+function padExport(c){
+  try{
+    const max=1400;
+    let w=c.width||1, h=c.height||1;
+    const k=Math.min(1,max/Math.max(w,h));
+    w=Math.max(1,Math.round(w*k)); h=Math.max(1,Math.round(h*k));
+    const cv=document.createElement('canvas');
+    cv.width=w; cv.height=h;
+    const cx=cv.getContext('2d');
+    cx.fillStyle='#fff'; cx.fillRect(0,0,w,h);
+    cx.drawImage(c,0,0,w,h);
+    let q=0.84, out=cv.toDataURL('image/jpeg',q), n=0;
+    while(out.length*0.75>320*1024 && q>0.5 && n<4){ q-=0.1; out=cv.toDataURL('image/jpeg',q); n++; }
+    return out;
+  }catch(e){
+    try{ return c.toDataURL('image/jpeg',0.82); }catch(err){ return ''; }
+  }
+}
 function padSaveDraft(){
   const c=padCanvas(); if(!c||!c.width) return;
-  putImg('padDraft',c.toDataURL('image/png'));
+  putImg('padDraft',padExport(c));
   S.padAt=Date.now(); save();
 }
 function padDone(){
@@ -4604,7 +4703,7 @@ function padDone(){
 /* 存到速记：变成一条速记记录，画板这一轮结束；再点这条速记还能接着画 */
 function padSaveMemo(){
   const c=padCanvas(); if(!c||!c.width){ toast('先画点什么'); return; }
-  const url=c.toDataURL('image/png');
+  const url=padExport(c);
   const imgId=uid();
   putImg(imgId,url);
   const old=PAD.memoId?S.memos.find(function(x){ return x.id===PAD.memoId; }):null;
@@ -5519,8 +5618,11 @@ function doCancel(){
 }
 function doSave(){
   if(!DO.photo||!DO.box){ doCancel(); return; }
-  const W=DO.photo.naturalWidth, H=DO.photo.naturalHeight;
-  if(!W||!H){ doCancel(); return; }
+  /* 导出也别按原图尺寸来，超过 1280 长边就缩下来，免得一张图又几 MB */
+  const PW=DO.photo.naturalWidth, PH=DO.photo.naturalHeight;
+  if(!PW||!PH){ doCancel(); return; }
+  const dk=Math.min(1,1280/Math.max(PW,PH));
+  const W=Math.max(1,Math.round(PW*dk)), H=Math.max(1,Math.round(PH*dk));
   const isNew=DO.target==='new';
   const out=document.createElement('canvas'); out.width=W; out.height=H;
   const g=out.getContext('2d');
@@ -5542,7 +5644,7 @@ function doSave(){
       });
     }
   }catch(e){ toast('合成失败，再试一次'); return; }
-  const url=out.toDataURL('image/jpeg',0.92);
+  const url=out.toDataURL('image/jpeg',0.85);
   putImg(DO.imgId, url);
   closePage('page-doodle');
   const tx=$('#doTx'); if(tx){ tx.classList.remove('on'); tx.innerHTML=''; }
@@ -10109,6 +10211,8 @@ function setSubtitle(){
   autoArchive();
   renderAll();
   switchTab(S._tab&&TITLES[S._tab]?S._tab:'quick');
+  /* 老版本存下来的大图在空闲时统一瘦身一次 */
+  setTimeout(function(){ try{ slimAllImages(); }catch(e){} }, 2600);
   // 首次使用引导
   if(!localStorage.getItem('sj_note_intro')){
     localStorage.setItem('sj_note_intro','1');
