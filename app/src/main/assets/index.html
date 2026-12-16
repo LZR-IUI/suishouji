@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 254 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=254;</script>
+<script>/* PAGE_VER 255 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=255;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -4969,7 +4969,7 @@ function voiceUI(on,tip,txt){
 let voiceHeld=false;
 let tRec=null, tRecChunks=[], tRecStream=null, tRecStartAt=0, tRecTicker=null;
 /* 一次只转一条：trId 是正在转的那条待办，会话没结束就一直留着 */
-let trId='', trOn=false, trBuf='', trDeadline=0, trAudio=null, trStopT=0;
+let trId='', trOn=false, trBuf='', trDeadline=0, trStopT=0;
 /* 转不出文字时给个看得懂的原因，别让人猜 */
 const VOICE_WHY={
   perm:'麦克风还没放开',
@@ -4982,6 +4982,7 @@ const VOICE_WHY={
   listen:'识别没能启动',
   short:'按得太短了',
   noaudio:'录音文件丢了',
+  asr:'本地识别引擎没起来',
   deny:'系统把语音服务拦了'
 };
 
@@ -5048,55 +5049,31 @@ function finishTodoRec(){
   }
 }
 
-/* ===== 卡片上点「转文字」：把这条录音放出来，让系统识别听着它转 ===== */
+/* ===== 卡片上点「转文字」：录音交给本地引擎在后台认字，不放声音、不占麦克风 ===== */
 function tdTransFail(code){
   const id=trId; if(!id) return;
   const td=S.todos.find(function(x){ return x.id===id; });
   if(td){ td.transcribing=false; if(!(td.text||'').trim()){ td.pending=true; td.why=code||td.why||'silence'; } }
   clearTimeout(trDeadline); trDeadline=0; clearTimeout(trStopT); trStopT=0;
-  if(trAudio){ try{ trAudio.pause(); trAudio.onended=null; }catch(e){} trAudio=null; }
   trId=''; trOn=false; trBuf='';
   save(); renderTodo();
 }
 
-function tdTransSettle(){
-  const A=window.AndroidNative;
-  if(A&&typeof A.stopVoice==='function'){ try{ A.stopVoice(); }catch(e){} }
-  /* 让识别器把最后一段吐完，1.2 秒还没结果就按失败收摊 */
-  clearTimeout(trStopT);
-  trStopT=setTimeout(function(){ if(trId) tdTransFail('silence'); },1600);
-}
-
 function tdTranscribe(id){
-  if(trId) return;                       /* 一次只转一条，别抢麦克风 */
+  if(trId) return;                       /* 一次只转一条 */
   const td=S.todos.find(function(x){ return x.id===id; });
-  if(!td||!td.audio){ return; }
+  if(!td||!td.audio) return;
   const A=window.AndroidNative;
-  if(!A||typeof A.startVoice!=='function'){ toast('这里没有系统语音服务'); return; }
+  if(!A||typeof A.transcribe!=='function'){ toast('这个版本还不支持识别，装一下最新安装包'); return; }
+  const src=imgCache[td.audio.id];
+  if(!src){ toast('这条录音的文件找不到了'); return; }
   trId=id; trOn=true; trBuf='';
   td.pending=false; td.transcribing=true; td.draft=''; td.why='';
   save(); renderTodo();
   clearTimeout(trDeadline);
-  trDeadline=setTimeout(function(){ if(trId) tdTransSettle(); }, 40000);
-  const src=imgCache[td.audio.id];
-  if(!src){ tdTransFail('noaudio'); toast('这条录音的文件找不到了'); return; }
-  try{
-    if(!trAudio) trAudio=new Audio();
-    trAudio.src=src;
-  }catch(e){ tdTransFail('noaudio'); return; }
-  try{ if(typeof A.startVoiceLoop==='function') A.startVoiceLoop(); else A.startVoice(); }catch(e){}
-  /* 先让识别器就位，再把录音放出来：不然开头两个字会被吞掉 */
-  setTimeout(function(){
-    if(trId!==id||!trAudio) return;
-    trAudio.onended=function(){
-      if(!trId) return;
-      setTimeout(function(){ if(trId) tdTransSettle(); },700);
-    };
-    trAudio.play().catch(function(){
-      /* 放不出来就别干等，收摊让人重试 */
-      setTimeout(function(){ if(trId){ tdTransFail('audio'); toast('录音放不出来'); } },500);
-    });
-  },450);
+  /* 首次要加载模型，给足时间；真卡住了也别让卡片一直转圈 */
+  trDeadline=setTimeout(function(){ if(trId){ tdTransFail('silence'); toast('识别超时，可以再点一次'); } }, 90000);
+  try{ A.transcribe(src); }catch(e){ tdTransFail('asr'); toast('识别引擎没起来'); }
 }
 
 /* 识别结果迟到了也认：只要这条还在转，就填进去 */
@@ -5114,7 +5091,6 @@ window.__voiceDone=function(t){
   const id=trId;
   const td=S.todos.find(function(x){ return x.id===id; });
   clearTimeout(trDeadline); trDeadline=0; clearTimeout(trStopT); trStopT=0;
-  if(trAudio){ try{ trAudio.pause(); trAudio.onended=null; }catch(e){} trAudio=null; }
   trId=''; trOn=false; trBuf='';
   if(td){
     td.transcribing=false; delete td.draft;
@@ -5122,7 +5098,7 @@ window.__voiceDone=function(t){
     else{ td.pending=true; td.why=td.why||'silence'; }
   }
   save(); renderTodo();
-  toast(s?'转成文字了':'没听出内容，点「重试」再说一次');
+  toast(s?'转成文字了':'没听出内容，可以再点一次');
 };
 window.__voiceResult=function(t){ window.__voiceDone(t); };
 window.__voiceError=function(code){ if(trId) tdTransFail(code||'deny'); };
