@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 251 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=251;</script>
+<script>/* PAGE_VER 252 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=252;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -1693,15 +1693,25 @@ body.recording .rec-preview{display:block;}
 .memo-audio .pa-dur{font-size:11px;color:var(--sub);font-variant-numeric:tabular-nums;flex:none;}
 @keyframes wave{0%,100%{height:28%;}50%{height:100%;}}
 
-/* 待办里挂的录音：一小条，点一下就能听 */
-.td-aud{
-  display:inline-flex;align-items:center;gap:5px;margin-top:6px;
-  font-size:11px;line-height:1;padding:6px 10px;border-radius:12px;
-  background:rgba(47,106,81,.10);color:var(--sub);font-variant-numeric:tabular-nums;
-  border:1px solid rgba(47,106,81,.12);
+/* 待办里的录音：微信那种播放小图标，后面跟转出来的文字 */
+.td-voice{
+  display:inline-flex;align-items:center;gap:7px;flex:none;vertical-align:middle;
+  height:26px;padding:0 9px;margin-top:1px;margin-right:9px;border-radius:13px;
+  background:rgba(47,106,81,.10);color:var(--ink2);font:inherit;
+  border:1px solid rgba(47,106,81,.14);
 }
-body.glass .td-aud{background:rgba(255,255,255,.34);border-color:rgba(255,255,255,.5);}
-body.dark .td-aud{background:rgba(255,255,255,.10);border-color:rgba(255,255,255,.14);color:rgba(255,255,255,.72);}
+.td-voice .wi{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;}
+.td-voice .wi path{opacity:.9;}
+.td-voice .vd{font-size:10.5px;line-height:1;color:var(--sub);font-variant-numeric:tabular-nums;}
+.td-voice.playing{background:rgba(47,106,81,.18);border-color:rgba(47,106,81,.28);}
+.td-voice.playing .wi path{animation:vw .72s ease-in-out infinite;}
+.td-voice.playing .wi path:nth-child(2){animation-delay:.12s;}
+.td-voice.playing .wi path:nth-child(3){animation-delay:.24s;}
+@keyframes vw{0%,100%{opacity:.28;}50%{opacity:1;}}
+body.glass .td-voice{background:rgba(255,255,255,.42);border-color:rgba(255,255,255,.6);}
+body.dark .td-voice{background:rgba(255,255,255,.11);border-color:rgba(255,255,255,.15);color:rgba(255,255,255,.86);}
+body.dark .td-voice .vd{color:rgba(255,255,255,.55);}
+body.dark .td-voice.playing{background:rgba(255,255,255,.2);}
 
 /* 备忘编辑页：全屏正文 */
 #page-memo .page-body{display:flex;flex-direction:column;padding:12px 14px calc(12px + var(--safe-b));}
@@ -4436,6 +4446,8 @@ function paintAudio(){
     el.classList.toggle('playing',on);
     const ic=el.querySelector('.pa-ic'); if(ic) ic.textContent=on?'Ⅱ':'▶';
   });
+  /* 待办里那个小喇叭也跟着亮 */
+  $$('.td-voice').forEach(el=>el.classList.toggle('playing', el.dataset.id===playingId));
 }
 
 let recMedia=null, recChunks=[], recStream=null, recStartAt=0, recTicker=null, recSR=null;
@@ -5013,7 +5025,7 @@ function commitTodoRec(){
   voiceUI(false);
   if(!txt&&!p.audio){ toast('没录到声音'); return; }
   S.todos.unshift({
-    id:uid(), text:txt||('语音 '+fmtDur(p.dur)), done:false,
+    id:uid(), text:txt, done:false,
     createdAt:Date.now(), doneAt:null, fmt:null, audio:p.audio||null
   });
   save(); renderTodo();
@@ -5099,16 +5111,28 @@ function isArchived(t){
 /* mode: 'pending' 待办 / 'today' 今天已办（可强制转入已办）/ 'archived' 已办（只能标手误） */
 function todoRow(t,mode){
   const ts=t.fmt?`${t.fmt.b?'font-weight:700;':''}${t.fmt.big?'font-size:16.5px;':''}${t.fmt.color?'color:'+t.fmt.color+';':''}`:'';
-  /* 录过音的，文字下面挂一条能点开听的音频条 */
-  const au=t.audio?`<span class="td-aud" data-act="playAudio" data-id="${t.audio.id}">🎙 ${fmtDur(t.audio.dur)}</span>`:'';
-  const bodyHtml=`<span class="txt"${ts?` style="${ts}"`:''}>${esc(t.text)}${au}</span>`;
+  /* 录过音的：前面一个微信那样的播放小图标，后面跟转出来的那句话 */
+  let au='';
+  if(t.audio){
+    const d=Math.max(1,Math.round(t.audio.dur||1));
+    const dt=d<60?d+'"':(Math.floor(d/60)+"'" + String(d%60).padStart(2,'0')+'"');
+    au=`<button class="td-voice" type="button" data-act="playAudio" data-id="${t.audio.id}" aria-label="播放录音">
+      <svg class="wi" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4.5 9.6a5.2 5.2 0 0 1 0 4.8"/>
+        <path d="M9.6 6.8a9.2 9.2 0 0 1 0 10.4"/>
+        <path d="M14.7 4a13.2 13.2 0 0 1 0 16"/>
+      </svg><span class="vd">${dt}</span>
+    </button>`;
+  }
+  const words=String(t.text||'').trim()||(t.audio?'（没转出文字）':'');
+  const bodyHtml=`${au}<span class="txt"${ts?` style="${ts}"`:''}>${esc(words)}</span>`;
   if(mode==='archived'){
     const mk=t.mistake?`<span class="mini-tag">手误</span>`:'';
     return `<div class="todo done" data-id="${t.id}">
       <span class="check todo-check-static">
         <svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></svg>
       </span>
-      <span class="txt"${ts?` style="${ts}"`:''}>${esc(t.text)}${au}${mk}</span>
+      ${bodyHtml}${mk}
       <button class="mistake ${t.mistake?'on':''}" data-act="markMistake" data-id="${t.id}">${t.mistake?'撤销':'手误'}</button>
       <button class="del" data-act="delDoneAsk" data-id="${t.id}" aria-label="删除">×</button>
     </div>`;
