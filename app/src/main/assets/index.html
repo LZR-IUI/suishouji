@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 261 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=261;</script>
+<script>/* PAGE_VER 262 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=262;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -38,6 +38,7 @@
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-t: env(safe-area-inset-top, 0px);
 }
+
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
 html,body{height:100%;}
 body{
@@ -2479,8 +2480,7 @@ body.glass .fab::after{display:none;}
 /* ===================================================================== */
 
 /* —— 1. 底色：不管当前用的是哪张壁纸/哪个预设，都在雾层上盖一层深色玻璃，
-       壁纸的颜色会从下面透出来一点，成为「柔光」的色源 —— */
-body.dark{background:#1b2422;}
+       壁纸的颜色会从下面透出来一点，成为「柔光」的色源（色板见文件顶部 body.dark） —— */
 body.dark .fog::before{
   background:linear-gradient(166deg,
     rgba(10,16,15,.90) 0%,
@@ -2491,30 +2491,9 @@ body.dark .fog::before{
 }
 body.dark .fog::after{opacity:.13;}
 
-/* —— 2. 深色调色板 —— */
-body.dark{
-  color:#eaf2ee;
-  --ink:#eaf2ee;
-  --ink2:#cfdad4;
-  --sub:#9aa7a1;
-  --line:rgba(255,255,255,.13);
-  --accent:#ffffff;
-  --accent2:#cdd5da;
-  --soft:rgba(255,255,255,.12);
-  --red:#f0998f;
-  --blue:#94b9e2;
-  --amber:#e6bd82;
-  --green:#d5dde1;
-  --card:rgba(255,255,255,.075);
-  --shadow:0 18px 40px -28px rgba(0,0,0,.9), 0 2px 10px -6px rgba(0,0,0,.6);
-}
+/* —— 2. 深色调色板：已统一提到文件顶部 body.dark{…}，这里不再重复定义 —— */
 
 /* —— 3. 卡片：薄薄一层浅玻璃浮在深底上 —— */
-body.dark{
-  --gs-bg:rgba(255,255,255,.075);
-  --gs-rim:rgba(255,255,255,.14);
-  --gs-shadow:0 12px 28px -24px rgba(0,0,0,.95);
-}
 body.dark .card,
 body.dark .memo,
 body.dark .note-card,
@@ -2802,11 +2781,7 @@ body.dark .ji-pick.open .ji-ball.sel{
 /* —— 14. 收口：深色下把还偏亮/偏暗的旧组件收回深玻璃 —— */
 /* ===================================================================== */
 
-/* 旧的 --glass / --glass-line 是奶白高光，深色下直接把变量改成薄玻璃 */
-body.dark{
-  --glass:rgba(255,255,255,.075);
-  --glass-line:rgba(255,255,255,.13);
-}
+/* 旧的 --glass / --glass-line 深色值统一在顶部色板里，这里只留组件级修正 */
 
 /* 流水行：原来 46% 白 + 62% 白渐变，看着像灰塑料块，改成深玻璃 + 一点点顶部柔光 */
 body.dark .entry{
@@ -2883,10 +2858,7 @@ body.dark .money-hero .mh-label,
 body.dark .money-hero .mh-note,
 body.dark .money-hero .mh-sub{color:#a7b4ae;}
 
-/* 卡片统一：稍厚一点的填充 + 顶边一丝高光，才不会看着像灰饼 */
-body.dark{
-  --gs-bg:rgba(255,255,255,.085);
-}
+/* 卡片统一：稍厚一点的填充 + 顶边一丝高光，才不会看着像灰饼（填充值见顶部色板 --gs-bg） */
 body.dark .card,
 body.dark .memo,
 body.dark .note-card,
@@ -2913,26 +2885,14 @@ body.dark textarea::placeholder{color:rgba(234,242,238,.5);}
 /* ===================================================================== */
 /* —— 16. 关键：.phone 原来写死 #ededea 的浅底，卡片 backdrop 一直在糊这块亮面 —— */
 /* ===================================================================== */
-body.dark{--bg:#0b1211;}
 body.dark .phone{
   background:#1b2422;
   box-shadow:inset 0 0 0 1px rgba(255,255,255,.10), 0 40px 100px -50px rgba(0,0,0,.9);
 }
 body.dark .page{background:transparent;}
 /* ===================================================================== */
-/* —— 17. 深色玻璃整体调浅：不是纯黑，是一层压暗的雾面玻璃 —— */
+/* —— 17. 深色玻璃整体调浅：不是纯黑，是一层压暗的雾面玻璃（色板见顶部 body.dark） —— */
 /* ===================================================================== */
-body.dark{
-  --bg:#1b2422;
-  --gs-bg:rgba(255,255,255,.115);
-  --gs-rim:rgba(255,255,255,.20);
-  --card:rgba(255,255,255,.115);
-  --glass:rgba(255,255,255,.115);
-  --glass-line:rgba(255,255,255,.19);
-  --ink:#eef5f1;
-  --ink2:#d8e2dc;
-  --sub:#b6c2bc;
-}
 body.dark .fog::after{opacity:.14;}
 body.dark .fog::before{
   background:linear-gradient(166deg,
@@ -2948,7 +2908,6 @@ body.dark .q-fab,
 body.dark .bill-fab{background-color:rgba(255,255,255,.20);}
 /* 深色下四团彩色雾球太亮，把整片底色提灰了：只留很淡一层柔光 */
 body.dark .fog i{opacity:.26;filter:blur(64px) saturate(.85);}
-body.dark{--gs-bg:rgba(255,255,255,.125);--card:rgba(255,255,255,.125);--glass:rgba(255,255,255,.125);}
 /* 深色下正文以外的说明字再提一档亮度 */
 body.dark .money-hero .mh-label,
 body.dark .money-hero .mh-note,
@@ -3161,25 +3120,6 @@ body.glass:not(.dark) .gband-b{
 
 /* ===== HyperOS 4 深色主题：中性分层、实色卡片、大圆角、无彩色玻璃 ===== */
 /* ===================================================================== */
-body.dark{
-  --bg:#0f1215;
-  --ink:#f3f5f5;
-  --ink2:#dfe3e4;
-  --sub:#8a9094;
-  --line:rgba(255,255,255,.07);
-  --accent:#ffffff;
-  --accent2:#c9d1d6;
-  --soft:rgba(255,255,255,.12);
-  --red:#ff8078; --blue:#9dc0ee; --amber:#e8c995; --green:#cfd7dc;
-  --card:rgba(255,255,255,.055); --glass:rgba(255,255,255,.055); --glass-2:rgba(255,255,255,.09);
-  --glass-line:rgba(255,255,255,.075);
-  --gs-bg:rgba(255,255,255,.055); --gs-rim:rgba(255,255,255,.075);
-  --gs-shadow:0 12px 28px -24px rgba(0,0,0,.9);
-  --r:22px;
-  --shadow:0 12px 28px -24px rgba(0,0,0,.9);
-  --blur:none;
-  background:#0f1215; color:var(--ink);
-}
 body.dark .phone{background:#0f1215;box-shadow:none;}
 body.dark .page{background:transparent;}
 
@@ -3459,6 +3399,37 @@ body.dark .todo-bar input::placeholder{color:rgba(255,255,255,.5);}
 body.dark .todo-bar-save{color:#14181b;}
 body.dark .voice-card{background:rgba(30,35,39,.82);border-color:rgba(255,255,255,.16);}
 
+/* =====================================================================
+   深色（液态玻璃·深色 / HyperOS 4 风格）——唯一一份色板，改深色只改这里
+   ---------------------------------------------------------------------
+   --bg        整屏底色（深灰，不是纯黑）        --ink/--ink2/--sub  三级文字
+   --card/--glass/--gs-bg  卡片与玻璃层填充       --glass-line/--gs-rim/--line  描边
+   --soft      选中态/浅色块                      --accent  强调（深色下走白）
+   语义色 --red/--blue/--amber/--green
+   其它 --r 圆角、--shadow 投影、--blur 额外模糊（深色关掉，避免雾成一片）
+   注意：这里出现的值就是最终生效值，后面不要再写第二份 body.dark{--x:…}，
+   否则两处打架，改一处另一处还在盖——之前「上部黑条」「白底白字」都是这么来的。
+   ===================================================================== */
+body.dark{
+  --bg:#0f1215;
+  --ink:#f3f5f5;
+  --ink2:#dfe3e4;
+  --sub:#8a9094;
+  --line:rgba(255,255,255,.07);
+  --accent:#ffffff;
+  --accent2:#c9d1d6;
+  --soft:rgba(255,255,255,.12);
+  --red:#ff8078; --blue:#9dc0ee; --amber:#e8c995; --green:#cfd7dc;
+  --card:rgba(255,255,255,.055); --glass:rgba(255,255,255,.055); --glass-2:rgba(255,255,255,.09);
+  --glass-line:rgba(255,255,255,.075);
+  --gs-bg:rgba(255,255,255,.055); --gs-rim:rgba(255,255,255,.075);
+  --gs-shadow:0 12px 28px -24px rgba(0,0,0,.9);
+  --r:22px;
+  --shadow:0 12px 28px -24px rgba(0,0,0,.9);
+  --blur:none;
+  background:var(--bg);
+  color:var(--ink);
+}
 </style>
 </head>
 <body>
@@ -4075,27 +4046,101 @@ function openDB(){
     }catch(e){ res(); }
   });
 }
-function loadImages(){
+/* ---- 图片内存：不再开机全量读进内存，改成按需读 + LRU 上限 ----
+   以前是 openCursor 把 IndexedDB 里所有图片 base64 一次性灌进 imgCache，
+   图片攒到几百张时光字符串就上百 MB，启动也慢。现在只有真正要显示的图才读，
+   内存里最多留 IMG_BUDGET 的 base64（约 12 MB 图），超了就把最久没用的挤出去。 */
+const IMG_BUDGET=16*1024*1024;
+let imgBytes=0;
+const imgLRU=new Map();      // 按最近使用排序（Map 天然保持插入顺序）
+const imgPins=new Set();     // 正在当壁纸用、不能被挤掉的
+const imgLoading=new Map();  // 正在从 IndexedDB 读的，避免同一张读两遍
+
+function imgTouch(id){ if(imgLRU.has(id)) imgLRU.delete(id); imgLRU.set(id,1); }
+/* 同步取：命中了就返回，没命中返回空串（调用方再用 imgLoad 补） */
+function imgPeek(id){
+  if(!id) return '';
+  const v=imgCache[id];
+  if(v){ imgTouch(id); return v; }
+  return '';
+}
+function imgStore(id,data){
+  if(!id||!data) return;
+  if(imgCache[id]!==data) imgBytes+=data.length;
+  imgCache[id]=data; imgTouch(id); imgEvict();
+}
+function imgEvict(){
+  if(imgBytes<=IMG_BUDGET) return;
+  for(const id of imgLRU.keys()){
+    if(imgBytes<=IMG_BUDGET) break;
+    if(imgPins.has(id)) continue;
+    const v=imgCache[id];
+    if(v===undefined) continue;
+    imgBytes-=v.length; delete imgCache[id]; imgLRU.delete(id);
+  }
+}
+function imgClear(){
+  imgCache={}; imgBytes=0; imgLRU.clear(); imgLoading.clear();
+}
+function idbGet(id){
   return new Promise(res=>{
-    if(!idb) return res();
+    if(!idb||!id) return res('');
+    try{
+      const rq=idb.transaction('img','readonly').objectStore('img').get(id);
+      rq.onsuccess=()=>res(rq.result||'');
+      rq.onerror=()=>res('');
+    }catch(e){ res(''); }
+  });
+}
+function idbAll(){
+  return new Promise(res=>{
+    const out={};
+    if(!idb) return res(out);
     try{
       const st=idb.transaction('img','readonly').objectStore('img');
       const rq=st.openCursor();
       rq.onsuccess=e=>{
         const c=e.target.result;
-        if(c){ imgCache[c.key]=c.value; c.continue(); } else res();
+        if(c){ out[c.key]=c.value; c.continue(); } else res(out);
       };
-      rq.onerror=()=>res();
-    }catch(e){ res(); }
+      rq.onerror=()=>res(out);
+    }catch(e){ res(out); }
   });
 }
+/* 异步取一张：内存没有就去 IndexedDB 读，读到了顺手放进 LRU */
+function imgLoad(id){
+  if(!id) return Promise.resolve('');
+  if(imgCache[id]){ imgTouch(id); return Promise.resolve(imgCache[id]); }
+  if(imgLoading.has(id)) return imgLoading.get(id);
+  const p=idbGet(id).then(v=>{
+    if(v) imgStore(id,v);
+    imgLoading.delete(id);
+    return v;
+  }).catch(()=>{ imgLoading.delete(id); return ''; });
+  imgLoading.set(id,p);
+  return p;
+}
+/* 把 root 里所有还没 src 的 <img data-imgid> 按顺序补上（一屏几十张也就几十毫秒） */
+async function hydrateImgs(root){
+  if(!root) return;
+  const list=Array.prototype.slice.call(root.querySelectorAll('img[data-imgid]'));
+  for(let i=0;i<list.length;i++){
+    const im=list[i];
+    if(!im.isConnected) continue;
+    const id=im.getAttribute('data-imgid');
+    if(!id||im.getAttribute('src')) continue;
+    const v=await imgLoad(id);
+    if(v&&im.isConnected){ im.src=v; im.classList.remove('miss'); }
+  }
+}
 function putImg(id,data){
-  imgCache[id]=data;
+  imgStore(id,data);
   if(!idb) return;
   try{ idb.transaction('img','readwrite').objectStore('img').put(data,id); }catch(e){ console.warn(e); }
 }
 function delImg(id){
-  delete imgCache[id];
+  if(imgCache[id]) imgBytes-=imgCache[id].length;
+  delete imgCache[id]; imgLRU.delete(id);
   if(!idb) return;
   try{ idb.transaction('img','readwrite').objectStore('img').delete(id); }catch(e){}
 }
@@ -4321,11 +4366,11 @@ function renderQuick(){
 
   const sorted=[].concat(items).sort((a,b)=>(b.pinned?1:0)-(a.pinned?1:0)||b.createdAt-a.createdAt);
   list.innerHTML=sorted.map(m=>{
-    const ids=(m.images||[]).filter(id=>imgCache[id]);
-    const imgs=ids.map(id=>`<img src="${imgCache[id]}" ${m.pad?'':'data-act="zoom"'} data-id="${id}" alt="">`).join('');
+    const ids=(m.images||[]).slice();
+    const imgs=ids.map(id=>`<img src="${imgPeek(id)}" data-imgid="${id}" ${m.pad?'':'data-act="zoom"'} data-id="${id}" alt="">`).join('');
     const pinned=m.pinned?`<span class="pin-flag">置顶</span>`:'';
     const tag=m.pad?`<span class="pad-tag">手写画板</span>`:'';
-    const aud=m.audio&&imgCache[m.audio.id]?audioRow(m.audio.id,m.audio.dur):'';
+    const aud=m.audio?audioRow(m.audio.id,m.audio.dur):'';
     const fst=m.fmt?`${m.fmt.b?'font-weight:700;':''}${m.fmt.big?'font-size:18px;':''}${m.fmt.color?'color:'+m.fmt.color+';':''}`:'';
     return `<article class="card memo" data-act="openMemo" data-id="${m.id}">
       ${m.text?`<p class="memo-txt"${fst?` style="${fst}"`:''}>${esc(m.text)}</p>`:''}
@@ -4340,8 +4385,8 @@ function renderQuick(){
       </div>
     </article>`;
   }).join('');
+  hydrateImgs(list);
 }
-
 /* 按日期查看（顶部日期弹窗） */
 let pickYM=null;
 function openDayPicker(){
@@ -4472,9 +4517,11 @@ function clearDay(){
 }
 
 function renderQuickThumbs(){
-  $('#qThumbs').innerHTML=quickImages.map((id,i)=>
-    `<div class="thumb"><img src="${imgCache[id]||''}" alt=""><span class="x" data-act="rmQuickImg" data-i="${i}">×</span></div>`
+  const box=$('#qThumbs');
+  box.innerHTML=quickImages.map((id,i)=>
+    `<div class="thumb"><img src="${imgPeek(id)}" data-imgid="${id}" alt=""><span class="x" data-act="rmQuickImg" data-i="${i}">×</span></div>`
   ).join('');
+  hydrateImgs(box);
 }
 
 /* ================= 语音 ================= */
@@ -4490,10 +4537,10 @@ function audioRow(id,dur){
 }
 
 let player=null, playingId=null;
-function playAudio(id){
+async function playAudio(id){
   if(!player) player=new Audio();
   if(playingId===id){ try{player.pause();}catch(e){} playingId=null; paintAudio(); return; }
-  const src=imgCache[id];
+  const src=imgPeek(id)||await imgLoad(id);
   if(!src){ toast('音频文件丢失'); return; }
   player.src=src;
   player.onended=()=>{ playingId=null; paintAudio(); };
@@ -4639,14 +4686,16 @@ function openMemoEditor(id){
   const ed=$('#memoEditText');
   ed.value=m.text||'';
   applyFmt(ed,m.fmt?{b:!!m.fmt.b,big:!!m.fmt.big,color:m.fmt.color||null}:DEFAULT_FMT);
-  $('#memoEditAudio').innerHTML=(m.audio&&imgCache[m.audio.id])?audioRow(m.audio.id,m.audio.dur):'';
+  $('#memoEditAudio').innerHTML=m.audio?audioRow(m.audio.id,m.audio.dur):'';
   renderMemoEditThumbs();
   openPage('page-memo');
 }
 function renderMemoEditThumbs(){
-  $('#memoEditThumbs').innerHTML=(editingMemo?editingMemo.images:[]).map((id,i)=>
-    `<div class="thumb"><img src="${imgCache[id]||''}" alt=""><span class="x" data-act="rmEditImg" data-i="${i}">×</span></div>`
+  const box=$('#memoEditThumbs');
+  box.innerHTML=(editingMemo?editingMemo.images:[]).map((id,i)=>
+    `<div class="thumb"><img src="${imgPeek(id)}" data-imgid="${id}" alt=""><span class="x" data-act="rmEditImg" data-i="${i}">×</span></div>`
   ).join('');
+  hydrateImgs(box);
 }
 function saveMemoEdit(){
   if(!editingMemo) return;
@@ -4709,15 +4758,18 @@ function openPad(memoId){
 function padLoadMemo(){
   const c=padCanvas(); if(!c||!c.width) return;
   const m=S.memos.find(x=>x.id===PAD.memoId); if(!m) return;
-  const id=(m.images||[]).filter(function(x){ return imgCache[x]; })[0];
-  const url=id?imgCache[id]:null; if(!url) return;
-  const im=new Image();
-  im.onload=function(){
-    const g=padCtx(); const r=c.getBoundingClientRect();
-    try{ g.drawImage(im,0,0,r.width,r.height); }catch(e){}
-    PAD.hist=[];
-  };
-  im.src=url;
+  const id=(m.images||[])[0];
+  if(!id) return;
+  imgLoad(id).then(function(url){
+    if(!url) return;
+    const im=new Image();
+    im.onload=function(){
+      const g=padCtx(); const r=c.getBoundingClientRect();
+      try{ g.drawImage(im,0,0,r.width,r.height); }catch(e){}
+      PAD.hist=[];
+    };
+    im.src=url;
+  });
 }
 function padUndo(){
   const c=padCanvas(); if(!c||!PAD.hist.length) return;
@@ -4798,13 +4850,15 @@ function padClosePad(){
 }
 function padRestore(){
   const c=padCanvas(); if(!c||!c.width) return;
-  const url=imgCache['padDraft']; if(!url) return;
-  const im=new Image();
-  im.onload=function(){
-    const g=padCtx(); const r=c.getBoundingClientRect();
-    try{ g.drawImage(im,0,0,r.width,r.height); }catch(e){}
-  };
-  im.src=url;
+  imgLoad('padDraft').then(function(url){
+    if(!url) return;
+    const im=new Image();
+    im.onload=function(){
+      const g=padCtx(); const r=c.getBoundingClientRect();
+      try{ g.drawImage(im,0,0,r.width,r.height); }catch(e){}
+    };
+    im.src=url;
+  });
 }
 (function bindPad(){
   const c=$('#padCanvas'); if(!c) return;
@@ -5541,13 +5595,18 @@ function openNoteEditor(id){
 }
 
 /* ---- 笔记照片：正文只存 <img data-img="id">，像素在 IndexedDB 里 ---- */
-function hydrateNoteImgs(){
+async function hydrateNoteImgs(){
   const body=$('#noteBody'); if(!body) return;
-  body.querySelectorAll('img[data-img]').forEach(function(im){
-    const d=imgCache[im.getAttribute('data-img')];
+  const list=Array.prototype.slice.call(body.querySelectorAll('img[data-img]'));
+  for(let i=0;i<list.length;i++){
+    const im=list[i];
+    if(!im.isConnected) continue;
+    const id=im.getAttribute('data-img');
+    const d=imgPeek(id)||await imgLoad(id);
+    if(!im.isConnected) continue;
     if(d){ im.src=d; im.classList.remove('miss'); }
     else { im.removeAttribute('src'); im.classList.add('miss'); }
-  });
+  }
 }
 /** 存盘时把图片 src 摘掉，只留占位 id，正文不会把 base64 塞进 localStorage */
 function noteHtmlSnapshot(el){
@@ -5556,7 +5615,7 @@ function noteHtmlSnapshot(el){
   return c.innerHTML;
 }
 function ntInsertPhoto(id){
-  const body=$('#noteBody'); const data=imgCache[id]; if(!body||!data) return;
+  const body=$('#noteBody'); const data=imgPeek(id); if(!body||!data) return;
   body.focus();
   /* 点工具条按钮、走系统「粘贴」都会把选区弄丢：先把刚才记下的光标位置找回来 */
   let s=document.getSelection();
@@ -5689,8 +5748,8 @@ function doRenderTexts(){
       style="left:${t.x}%;top:${t.y}%;font-size:${t.s}px;color:${t.c}">${esc(t.t)}<span class="do-tx-x" data-act="doTxDel" data-ti="${i}">✕</span></div>`;
   }).join('');
 }
-function openShotEditor(id,target){
-  const data=id?imgCache[id]:null;
+async function openShotEditor(id,target){
+  const data=id?(imgPeek(id)||await imgLoad(id)):null;
   if(!id||!data){ toast('这张图打不开，可能被清过'); return; }
   DO.imgId=id; DO.target=target||'edit';
   DO.c='#c0392b'; DO.w=7; DO.eraser=false; DO.hist=[]; DO.drawing=false;
@@ -9115,17 +9174,37 @@ function fmtSize(b){
   if(b<1048576) return (b/1024).toFixed(1)+' KB';
   return (b/1048576).toFixed(2)+' MB';
 }
+function imgCount(){
+  return new Promise(res=>{
+    if(!idb) return res(0);
+    try{
+      const rq=idb.transaction('img','readonly').objectStore('img').getAllKeys();
+      rq.onsuccess=()=>res((rq.result||[]).length);
+      rq.onerror=()=>res(0);
+    }catch(e){ res(0); }
+  });
+}
 function renderBackup(){
   const count=S.memos.length+S.todos.length+S.notes.length+S.finance.length+S.tables.length;
   $('#bkStat').textContent=`备忘 ${S.memos.length} · 待办 ${S.todos.length} · 笔记 ${S.notes.length} · 流水 ${S.finance.length} · 表格 ${S.tables.length}`;
   $('#bkLast').textContent=S.lastBackup?fmtTime(S.lastBackup):'从未导出';
-  $('#bkSize').textContent=fmtSize(byteSize(JSON.stringify(S)))+' + 图片 '+(Object.keys(imgCache).length?fmtSize(byteSize(JSON.stringify(imgCache))):'0 B');
+  /* 图片不再常驻内存，这里只报「库里有多少张」，不去把像素读出来算体积 */
+  const el=$('#bkSize');
+  el.textContent=fmtSize(byteSize(JSON.stringify(S)))+' + 图片统计中…';
+  imgCount().then(function(n){
+    el.textContent=fmtSize(byteSize(JSON.stringify(S)))+' + 图片 '+n+' 张';
+  });
 }
-function exportBackup(withImages){
+async function exportBackup(withImages){
+  let images={};
+  if(withImages){
+    toast('正在打包图片…');
+    images=await idbAll();   // 完整备份必须从库里全读一遍，不能只拿内存缓存
+  }
   const data={
     app:'随手记',version:1,exportedAt:Date.now(),
     state:S,
-    images: withImages?imgCache:{}
+    images:images
   };
   const name=`W-IUI备份_${dkey(new Date()).replace(/-/g,'')}.json`;
   downloadFile(name,JSON.stringify(data),'application/json');
@@ -9161,7 +9240,7 @@ function wipeAll(){
   if(!confirm('确定清空所有本地数据？此操作不可撤销。')) return;
   if(!confirm('再次确认：所有备忘、待办、笔记、账目都会被删除。')) return;
   try{ idb && idb.transaction('img','readwrite').objectStore('img').clear(); }catch(e){}
-  imgCache={};
+  imgClear();
   S={memos:[],todos:[],notes:[],folders:[{id:'f_default',name:'默认',color:'#3d6a55'}],finance:[],snapshots:{},marks:{},tables:[],lastBackup:null};
   save(); renderAll(); toast('已清空');
 }
@@ -9294,12 +9373,20 @@ function applyLook(){
   fog.style.backgroundColor='';
   fog.style.backgroundSize='';
   fog.style.backgroundPosition='';
-  if(b.t==='img'&&b.v&&imgCache[b.v]){
-    fog.classList.add('custom','veil','bgset');
-    fog.style.backgroundImage='url("'+imgCache[b.v]+'")';
-    fog.style.backgroundSize='cover';
-    fog.style.backgroundPosition='center';
-    fog.style.backgroundColor='#e6e7e4';
+  if(b.t==='img'&&b.v){
+    const url=imgPeek(b.v);
+    if(url){
+      fog.classList.add('custom','veil','bgset');
+      fog.style.backgroundImage='url("'+url+'")';
+      fog.style.backgroundSize='cover';
+      fog.style.backgroundPosition='center';
+      fog.style.backgroundColor='#e6e7e4';
+    }else{
+      /* 壁纸是懒加载的：先垫一层默认雾底，等图从 IndexedDB 读出来再重画一次 */
+      imgPins.add(b.v);
+      fog.style.background=(BG_PRESETS.find(x=>x.id===BG_PRESETS[0].id)||BG_PRESETS[0]).css;
+      imgLoad(b.v).then(function(v){ if(v) applyLook(); });
+    }
   }else if(b.t==='color'&&b.v){
     fog.classList.add('custom','bgset');
     fog.style.backgroundImage='none';   // 底色是纯色，必须撤掉雾层自带的浅色渐变，否则被它盖住
@@ -9341,7 +9428,7 @@ function openLook(){
         <span>自选色</span>
         <input type="color" id="lkColor" value="${isColor?b.v:'#e8efec'}">
       </label>
-      <button class="lk-sw lk-img${isImg?' on':''}" data-act="lookImg"${isImg&&imgCache[b.v]?' style="background-image:url('+imgCache[b.v]+');background-size:cover;background-position:center"':''}><span>${isImg?'换一张':'照片'}</span></button>
+      <button class="lk-sw lk-img${isImg?' on':''}" data-act="lookImg"${isImg&&imgPeek(b.v)?' style="background-image:url('+imgPeek(b.v)+');background-size:cover;background-position:center"':''}><span>${isImg?'换一张':'照片'}</span></button>
     </div>
     <p class="lk-note">液态玻璃会把卡片、按钮、弹窗都换成磨砂玻璃，背景越有色彩或层次，折射感越明显。照片会先柔化再压一层白纱，颜色选得太深会自动提亮一档，保证正文看得清。</p>
     <div class="lk-l">背景雾化</div>
@@ -9929,7 +10016,14 @@ document.addEventListener('click',function(e){
     } break;
     case 'closeSheet': closeSheet(); if($('#quickSheet').classList.contains('on')) closeQuickSheet(); break;
     case 'closePage': closePage(el.dataset.page); break;
-    case 'zoom': $('#lightboxImg').src=imgCache[id]; $('#lightbox').classList.add('on'); break;
+    case 'zoom': {
+      const lim=$('#lightboxImg');
+      const lv=imgPeek(id);
+      lim.removeAttribute('src');
+      if(lv) lim.src=lv;
+      $('#lightbox').classList.add('on');
+      if(!lv) imgLoad(id).then(function(u){ if(u) lim.src=u; });
+    } break;
     case 'closeLightbox': $('#lightbox').classList.remove('on'); break;
   }
 });
@@ -10335,7 +10429,11 @@ function setSubtitle(){
   bindSearchInput();
   setSubtitle();
   await openDB();
-  await loadImages();
+  /* 只预读「当前壁纸」这一张（开机第一帧就要用），其余图片等真正上屏时再按需读 */
+  if(S.bg&&S.bg.t==='img'&&S.bg.v){
+    imgPins.add(S.bg.v);
+    try{ await imgLoad(S.bg.v); }catch(e){}
+  }
   applyLook();
   autoArchive();
   renderAll();
@@ -10474,6 +10572,29 @@ window.__ui={
     return {ver:PAGE_VER, tab:S._tab, folder:activeFolder, folders:S.folders.length, notes:S.notes.length,
       memos:S.memos.length, note:S.notes[0]?{id:S.notes[0].id,title:S.notes[0].title,body:S.notes[0].body,html:S.notes[0].html,folder:S.notes[0].folderId}:null,
       memo:S.memos[0]?{imgs:(S.memos[0].images||[]).length,text:S.memos[0].text}:null};
+  },
+  /* 深色体检：把当前屏幕上「底色偏白」的元素揪出来。
+     配合顶部唯一一份 body.dark 色板用——新加组件忘了配深色，跑一下就能看见是谁。 */
+  darkAudit:function(){
+    if(!document.body.classList.contains('dark')) return {ok:false,msg:'先切到深色主题'};
+    const bad=[];
+    const nodes=document.querySelectorAll('#app *');
+    for(const el of nodes){
+      const r=el.getBoundingClientRect();
+      if(!r.width||!r.height||r.bottom<0||r.top>innerHeight) continue;
+      const cs=getComputedStyle(el);
+      const bg=cs.backgroundColor;
+      const m=bg.match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/);
+      if(!m) continue;
+      const a=m[4]===undefined?1:parseFloat(m[4]);
+      if(a<0.5) continue;
+      const lum=(parseFloat(m[1])*0.299+parseFloat(m[2])*0.587+parseFloat(m[3])*0.114)/255;
+      if(lum>0.72){
+        bad.push({sel:(el.tagName.toLowerCase()+(el.id?('#'+el.id):'')+(el.className&&typeof el.className==='string'?('.'+el.className.trim().split(/\s+/).join('.')):'')).slice(0,70), bg:bg, w:Math.round(r.width), h:Math.round(r.height)});
+        if(bad.length>=30) break;
+      }
+    }
+    return {ok:true,count:bad.length,items:bad};
   }
 };
 
