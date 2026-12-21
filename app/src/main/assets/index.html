@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 264 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=265;</script>
+<script>/* PAGE_VER 264 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=270;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -707,18 +707,19 @@ body.glassdark .fnav .cr,body.dark .fnav .cr{color:#d9e5df;}
 .list-more .arw{font-size:11px;opacity:.75;margin-left:4px;}
 .list-tip{text-align:center;font-size:11px;color:#b3aea3;padding:10px 0 2px;letter-spacing:.3px;}
 
-/* 记账页圆加号（识别账单截图） */
+/* 记账页圆加号（识别账单截图）：跟速记/待办一样居中、同尺寸 */
 .bill-fab{
-  position:absolute;right:18px;bottom:calc(84px + var(--safe-b));z-index:32;
-  width:64px;height:64px;border-radius:50%;display:none;place-items:center;
-  background:#2f6a51;
-  box-shadow:0 20px 34px -14px rgba(24,60,44,.8);
+  position:absolute;left:50%;bottom:calc(78px + var(--safe-b));z-index:32;
+  width:72px;height:72px;border-radius:50%;display:none;place-items:center;
+  background:#15171a;
+  box-shadow:0 18px 32px -14px rgba(0,0,0,.55);
+  transform:translateX(-50%);
   -webkit-tap-highlight-color:transparent;
   transition:transform .26s cubic-bezier(.34,1.35,.5,1), opacity .18s ease;
 }
 .bill-fab.on{display:grid;}
-.bill-fab svg{width:32px;height:32px;fill:none;stroke:#fff;stroke-width:3.4;stroke-linecap:round;}
-.bill-fab:active{transform:scale(.9);}
+.bill-fab svg{width:34px;height:34px;fill:none;stroke:#fff;stroke-width:3.4;stroke-linecap:round;}
+.bill-fab:active{transform:translateX(-50%) scale(.9);}
 .mh-hint{opacity:.62;}
 
 /* 流水详情 */
@@ -1576,6 +1577,14 @@ table.grid td:last-child,table.grid th:last-child{border-right:0;}
 .bk-row .k{font-size:14px;}
 .bk-row .v{font-size:12.5px;color:var(--sub);}
 .bk-desc{font-size:12px;color:var(--sub);line-height:1.7;margin:4px 0 12px;}
+.sy-in{width:100%;box-sizing:border-box;padding:11px 12px;border-radius:12px;border:1px solid rgba(0,0,0,.10);
+  background:rgba(255,255,255,.72);font-size:13.5px;color:var(--ink);font-family:inherit;outline:none;-webkit-appearance:none;}
+.sy-in::placeholder{color:var(--sub);}
+.sy-in:focus{border-color:rgba(0,0,0,.26);}
+body.dark .sy-in{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.13);}
+body.dark .sy-in:focus{border-color:rgba(255,255,255,.3);}
+/* 二级页面铺满时，底部的加号要退场，别从卡片缝里钻出来 */
+body.pageopen .q-fab,body.pageopen .bill-fab{opacity:0!important;pointer-events:none!important;transform:translateX(-50%) scale(.7)!important;}
 .bk-list > a,.bk-list > span{
   display:flex;align-items:center;justify-content:space-between;
   padding:12px 14px;border-radius:15px;
@@ -1607,8 +1616,8 @@ table.grid td:last-child,table.grid th:last-child{border-right:0;}
   position:absolute;left:50%;bottom:calc(78px + var(--safe-b));z-index:32;
   width:72px;height:72px;border-radius:50%;
   display:none;place-items:center;
-  background:#2f6a51;
-  box-shadow:0 20px 34px -14px rgba(24,60,44,.8);
+  background:#15171a;
+  box-shadow:0 18px 32px -14px rgba(0,0,0,.55);
   transform:translateX(-50%);
   transition:transform .26s cubic-bezier(.34,1.35,.5,1), opacity .18s ease;
   -webkit-tap-highlight-color:transparent;
@@ -2984,20 +2993,18 @@ body.glass:not(.dark) .gband-b{
 .lk-frostv{font-size:10.5px;color:var(--sub);margin:4px 2px 0;letter-spacing:.2px;}
 .lk-frostv b{color:var(--ink2);font-size:12px;font-variant-numeric:tabular-nums;}
 /* ===================================================================== */
-/* ===== 待办：底部中间加号 / 键盘上方输入条 / 语音浮层 ===== */
-.todo-fab{
-  position:absolute;left:50%;bottom:calc(76px + var(--safe-b));
-  width:54px;height:54px;border-radius:50%;border:0;padding:0;
-  display:grid;place-items:center;z-index:8;
-  background:var(--accent);color:#fff;
-  box-shadow:0 14px 30px -16px rgba(0,0,0,.55);
+/* ===== 底部中间加号（速记 / 待办 / 记账 / 笔记共用一顆） ===== */
+/* 形状、玻璃、深色都直接复用速记的 .q-fab（markup 里两个类一起挂），
+   .mid-fab 只管居中后的显隐与缩放，保证四页那颗一模一样 */
+.mid-fab{
+  display:grid;
   opacity:0;pointer-events:none;
   transform:translateX(-50%) scale(.62);
-  transition:opacity .2s ease, transform .26s cubic-bezier(.2,1.1,.3,1), background-color .2s;
+  transition:opacity .2s ease, transform .26s cubic-bezier(.34,1.35,.5,1), background-color .2s;
 }
-.todo-fab.on{opacity:1;pointer-events:auto;transform:translateX(-50%) scale(1);}
-.todo-fab svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;}
-.todo-fab.rec{background:#a8433c;box-shadow:0 0 0 8px rgba(168,67,60,.18), 0 14px 30px -16px rgba(0,0,0,.6);}
+.mid-fab.on{opacity:1;pointer-events:auto;transform:translateX(-50%) scale(1);}
+.mid-fab:active{transform:translateX(-50%) scale(.9);}
+#todoFab.rec{background:#a8433c;box-shadow:0 0 0 10px rgba(168,67,60,.18), 0 20px 34px -14px rgba(0,0,0,.5);}
 
 .todo-bar{
   position:absolute;left:12px;right:12px;z-index:12;
@@ -3294,9 +3301,8 @@ body.dark .fcard .fcv{color:rgba(255,255,255,.42);}
 body.dark .fcard .fic{background-color:var(--s3);color:#e9edef;}
 body.dark .fcard.add .fic{background-color:transparent;color:rgba(255,255,255,.6);}
 
-/* 待办加号 / 输入条 / 语音卡 */
-body.dark .todo-fab{color:#14181b;box-shadow:0 16px 34px -18px rgba(0,0,0,.95);}
-body.dark .todo-fab.rec{background:#a8433c;color:#ffffff;box-shadow:0 0 0 8px rgba(168,67,60,.22), 0 16px 34px -18px rgba(0,0,0,.95);}
+/* 待办加号沿用 .q-fab 的深色/玻璃外观，这里只补录音态 */
+#todoFab.rec{background:#a8433c;color:#ffffff;box-shadow:0 0 0 10px rgba(168,67,60,.22), 0 20px 34px -14px rgba(0,0,0,.6);}
 body.dark .todo-bar{background:rgba(38,44,49,.96);border-color:var(--s4);box-shadow:0 22px 46px -22px rgba(0,0,0,.95);}
 body.dark .todo-bar input{color:#f3f6f7;}
 body.dark .todo-bar input::placeholder{color:rgba(255,255,255,.5);}
@@ -3539,8 +3545,8 @@ body.dark{
   </nav>
 
   <!-- ===== 待办：底部中间加号 / 键盘上方输入条 / 语音浮层 ===== -->
-  <button class="todo-fab" id="todoFab" aria-label="添加待办">
-    <svg viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13"/></svg>
+  <button class="q-fab mid-fab" id="todoFab" aria-label="添加待办">
+    <svg viewBox="0 0 24 24"><path d="M12 5.4v13.2M5.4 12h13.2"/></svg>
   </button>
   <div class="todo-bar" id="todoBar">
     <input id="todoBarInput" placeholder="记一条待办…" enterkeyhint="done" />
@@ -3767,19 +3773,25 @@ body.dark{
         <button class="tool" style="flex:1;justify-content:center;padding:12px" data-act="exportLight">仅文字数据</button>
       </div>
 
-      <div class="sec-head"><span class="t">手动上传网盘</span></div>
-      <p class="bk-desc">备份存成 .json 文件，可放网盘；恢复用下面的「从文件恢复」。</p>
-      <div class="bk-list">
-        <a href="https://pan.baidu.com" target="_blank" rel="noopener"><span>百度网盘</span><span class="go">›</span></a>
-        <a href="https://www.alipan.com" target="_blank" rel="noopener"><span>阿里云盘</span><span class="go">›</span></a>
-        <a href="https://cloud.189.cn" target="_blank" rel="noopener"><span>天翼云盘</span><span class="go">›</span></a>
-        <a href="https://www.jianguoyun.com" target="_blank" rel="noopener"><span>坚果云</span><span class="go">›</span></a>
+      <div class="sec-head"><span class="t">坚果云同步</span></div>
+      <div class="card" style="display:flex;flex-direction:column;gap:9px">
+        <input id="syUrl" class="sy-in" type="url" inputmode="url" spellcheck="false" placeholder="WebDAV 地址">
+        <input id="syUser" class="sy-in" type="text" inputmode="email" spellcheck="false" placeholder="坚果云账号">
+        <input id="syPass" class="sy-in" type="password" spellcheck="false" placeholder="应用密码">
+        <div class="bk-row" style="padding:2px 0 0"><span class="k">上次同步</span><span class="v" id="syLast">从未</span></div>
       </div>
-      
+      <div class="tools" style="gap:10px">
+        <button class="tool" style="flex:1 1 0;min-width:0;justify-content:center;padding:12px" data-act="syPush">上传到云端</button>
+        <button class="tool" style="flex:1 1 0;min-width:0;justify-content:center;padding:12px" data-act="syPull">从云端恢复</button>
+      </div>
+      <button class="tool" style="width:100%;justify-content:flex-start;padding:13px;margin-top:9px" data-act="syToggle">
+        <span style="font-size:15px">⟳</span><span style="margin-left:10px">自动同步</span>
+        <span style="margin-left:auto;font-size:11.5px;color:var(--sub)" id="syAutoHint">已关</span>
+      </button>
 
       <div class="sec-head"><span class="t">恢复</span></div>
       <button class="tool" style="width:100%;justify-content:center;padding:13px" data-act="importFile">从备份文件恢复</button>
-      <p class="bk-desc" style="margin-top:10px">恢复会覆盖当前全部数据，建议先导出一次当前备份。</p>
+      
 
       <div class="sec-head"><span class="t">危险操作</span></div>
       <button class="tool" style="width:100%;justify-content:center;padding:13px;color:var(--red)" data-act="wipeAll">清空所有数据</button>
@@ -3788,7 +3800,9 @@ body.dark{
 
   <!-- ===== 字体工具（已下线，保留占位说明避免误加回） ===== -->
 
-  <button class="fab" id="fabNote" data-act="newNote" aria-label="新建笔记">＋</button>
+  <button class="q-fab mid-fab" id="fabNote" data-act="newNote" aria-label="新建笔记">
+    <svg viewBox="0 0 24 24"><path d="M12 5.4v13.2M5.4 12h13.2"/></svg>
+  </button>
 
   <button class="q-fab" id="qFab" data-act="openQuickSheet" aria-label="随手记一笔">
     <svg viewBox="0 0 24 24"><path d="M12 5.4v13.2M5.4 12h13.2"/></svg>
@@ -3965,6 +3979,7 @@ function loadState(){
 function save(){
   try{ localStorage.setItem(STORE_KEY,JSON.stringify(S)); }
   catch(e){ toast('本地存储已满，请导出备份后清理'); }
+  try{ if(typeof scheduleSyncUpload==='function') scheduleSyncUpload(); }catch(e){}
 }
 
 /* ================= IndexedDB 图片 ================= */
@@ -4234,7 +4249,7 @@ function switchTab(name){
   setSubtitle();
   setTimeout(placeFontTool,150);
 }
-function openPage(id){ $('#'+id).classList.add('on'); setTimeout(placeFontTool,120); }
+function openPage(id){ $('#'+id).classList.add('on'); document.body.classList.add('pageopen'); setTimeout(placeFontTool,120); }
 function closePage(id){
   if(id==='page-note'){
     /* 返回上一级 = 自动存：只要在编辑态就把内容落盘，不用再点完成 */
@@ -4244,7 +4259,7 @@ function closePage(id){
     try{ if(typeof window.__rtOpen==='function') window.__rtOpen(false); }catch(e){}
     renderNotes();
   }
-  $('#'+id).classList.remove('on'); setTimeout(placeFontTool,120);
+  $('#'+id).classList.remove('on'); if(!document.querySelector('.page.on')) document.body.classList.remove('pageopen'); setTimeout(placeFontTool,120);
 }
 
 /* ================= 速记 ================= */
@@ -4976,8 +4991,10 @@ function closeTodoBar(){
   if(!(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kb'))>0))
     document.body.classList.remove('kbup');
   const inp=$('#todoBarInput'); if(inp){ try{ inp.blur(); }catch(e){} inp.value=''; }
+  // 只有「待办页真的还在前台」才把加号放回来；否则切页时会被这里重新点亮
+  const tv=$('#view-todo');
   const fab=$('#todoFab');
-  if(fab && S._tab==='todo' && !$('#voiceMask').classList.contains('on')) fab.classList.add('on');
+  if(fab && tv && tv.classList.contains('on') && !$('#voiceMask').classList.contains('on')) fab.classList.add('on');
 }
 function saveTodoBar(){
   const inp=$('#todoBarInput'); if(!inp) return;
@@ -9120,6 +9137,7 @@ function imgCount(){
   });
 }
 function renderBackup(){
+  try{ renderSync(); }catch(e){}
   const count=S.memos.length+S.todos.length+S.notes.length+S.finance.length+S.tables.length;
   $('#bkStat').textContent=`备忘 ${S.memos.length} · 待办 ${S.todos.length} · 笔记 ${S.notes.length} · 流水 ${S.finance.length} · 表格 ${S.tables.length}`;
   $('#bkLast').textContent=S.lastBackup?fmtTime(S.lastBackup):'从未导出';
@@ -9146,6 +9164,19 @@ async function exportBackup(withImages){
   S.lastBackup=Date.now(); save(); renderBackup();
   toast(withImages?'已导出完整备份':'已导出文字备份（不含图片）');
 }
+async function applyBackup(data, ask){
+  const st=data&&(data.state||data);
+  if(!st||(!st.memos&&!st.todos&&!st.notes)){ toast('文件格式不正确'); return false; }
+  if(ask&&!confirm('恢复会覆盖当前所有数据，确定继续吗？')) return false;
+  S=Object.assign({memos:[],todos:[],notes:[],folders:[],finance:[],snapshots:{},marks:{},tables:[]},st);
+  save();
+  if(data.images){
+    Object.keys(data.images).forEach(function(k){ putImg(k,data.images[k]); });
+  }
+  toast('恢复完成');
+  renderAll();
+  return true;
+}
 function importBackup(){
   const inp=$('#fileImport');
   inp.value='';
@@ -9154,22 +9185,117 @@ function importBackup(){
     try{
       const text=await f.text();
       const data=JSON.parse(text);
-      const st=data.state||data;
-      if(!st||(!st.memos&&!st.todos&&!st.notes)){
-        toast('文件格式不正确'); return;
-      }
-      if(!confirm('恢复会覆盖当前所有数据，确定继续吗？')) return;
-      S=Object.assign({memos:[],todos:[],notes:[],folders:[],finance:[],snapshots:{},marks:{},tables:[]},st);
-      save();
-      if(data.images){
-        Object.keys(data.images).forEach(k=>putImg(k,data.images[k]));
-      }
-      toast('恢复完成');
+      await applyBackup(data,true);
       closePage('page-backup');
-      renderAll();
     }catch(e){ toast('读取失败：'+e.message); }
   };
   inp.click();
+}
+
+/* ================= 坚果云 WebDAV 同步（原生代理，避免 CORS） ================= */
+const SYNC_KEY='sj_sync_v1';
+const SYNC_DEF_URL='https://dav.jianguoyun.com/dav/W-IUI-backup.json';
+let SYNC={url:SYNC_DEF_URL,user:'',pass:'',auto:false,last:0};
+function loadSync(){
+  let o=null;
+  try{ o=JSON.parse(localStorage.getItem(SYNC_KEY)||'null'); }catch(e){ o=null; }
+  SYNC={url:(o&&o.url)||SYNC_DEF_URL,user:(o&&o.user)||'',pass:(o&&o.pass)||'',
+        auto:!!(o&&o.auto),last:(o&&o.last)||0};
+}
+function saveSync(){ try{ localStorage.setItem(SYNC_KEY,JSON.stringify(SYNC)); }catch(e){} }
+let davSeq=0; const davWait={};
+window.__davDone=function(id,json){
+  const w=davWait[id]; if(!w) return; delete davWait[id];
+  let o={}; try{ o=JSON.parse(json||'{}'); }catch(e){ o={ok:false,code:-9,err:'返回解析失败'}; }
+  w(o);
+};
+function davDo(method,body){
+  return new Promise(function(res){
+    const nat=window.AndroidNative;
+    if(!nat||!nat.dav){ res({ok:false,code:-2,err:'当前版本不支持云同步，请更新 App'}); return; }
+    const id='d'+(++davSeq); davWait[id]=res;
+    try{ nat.dav(id,method,SYNC.url,SYNC.user,SYNC.pass,body||''); }
+    catch(e){ delete davWait[id]; res({ok:false,code:-3,err:(e&&e.message)||'调用失败'}); }
+    setTimeout(function(){ if(davWait[id]){ delete davWait[id]; res({ok:false,code:-4,err:'超时'}); } },120000);
+  });
+}
+function davErr(r){
+  if(!r) return '未知错误';
+  if(r.code>0) return 'HTTP '+r.code;
+  return r.err||'网络错误';
+}
+async function buildBackup(){
+  const images=await idbAll();
+  return {app:'随手记',version:1,exportedAt:Date.now(),page:(typeof PAGE_VER==='number'?PAGE_VER:0),state:S,images:images};
+}
+let syncBusy=false, syncTimer=0;
+async function syncUpload(silent){
+  if(syncBusy) return false;
+  if(!SYNC.user||!SYNC.pass){ if(!silent) toast('先填账号和应用密码'); return false; }
+  syncBusy=true;
+  try{
+    if(!silent) toast('正在打包…');
+    const text=JSON.stringify(await buildBackup());
+    if(!silent) toast('上传 '+fmtSize(byteSize(text)));
+    const r=await davDo('PUT',text);
+    if(r.ok){
+      SYNC.last=Date.now(); saveSync(); renderSync();
+      if(!silent) toast('已上传到坚果云');
+      return true;
+    }
+    if(!silent) toast('上传失败：'+davErr(r));
+    else if(typeof console!=='undefined') console.warn('sync fail',r);
+    return false;
+  } finally { syncBusy=false; }
+}
+async function syncDownload(){
+  if(!SYNC.user||!SYNC.pass){ toast('先填账号和应用密码'); return; }
+  toast('读取云端…');
+  const r=await davDo('GET','');
+  if(!r.ok){
+    toast(r.code===404?'云端还没有备份':('读取失败：'+davErr(r)));
+    return;
+  }
+  let data=null;
+  try{ data=JSON.parse(r.body); }catch(e){ toast('云端文件已损坏'); return; }
+  const ok=await applyBackup(data,true);
+  if(ok){ SYNC.last=Date.now(); saveSync(); renderSync(); }
+}
+async function syncTest(){
+  if(!SYNC.user||!SYNC.pass){ toast('先填账号和应用密码'); return; }
+  toast('测试连接…');
+  const r=await davDo('GET','');
+  if(r.ok){ toast('连接正常 · 云端备份 '+(r.body?fmtSize(byteSize(r.body)):'空')); return; }
+  if(r.code===404){ toast('认证通过，云端还没有备份文件'); return; }
+  if(r.code===401){ toast('账号或应用密码不对'); return; }
+  toast('连接失败：'+davErr(r));
+}
+function scheduleSyncUpload(){
+  if(!SYNC.auto||!SYNC.user||!SYNC.pass||syncBusy) return;
+  clearTimeout(syncTimer);
+  syncTimer=setTimeout(function(){ syncUpload(true); },25000);
+}
+function renderSync(){
+  if(!renderSync._b){
+    renderSync._b=1;
+    ['syUrl','syUser','syPass'].forEach(function(id){
+      const el=document.getElementById(id);
+      if(el) el.addEventListener('input',syncReadInputs);
+    });
+  }
+  const u=$('#syUrl'), n=$('#syUser'), p=$('#syPass');
+  if(u&&document.activeElement!==u) u.value=SYNC.url;
+  if(n&&document.activeElement!==n) n.value=SYNC.user;
+  if(p&&document.activeElement!==p) p.value=SYNC.pass;
+  const l=$('#syLast'); if(l) l.textContent=SYNC.last?fmtTime(SYNC.last):'从未';
+  const h=$('#syAutoHint'); if(h) h.textContent=SYNC.auto?'已开':'已关';
+}
+function syncReadInputs(){
+  const u=$('#syUrl'), n=$('#syUser'), p=$('#syPass');
+  if(u) SYNC.url=(u.value||'').trim()||SYNC_DEF_URL;
+  if(n) SYNC.user=(n.value||'').trim();
+  if(p) SYNC.pass=(p.value||'');
+  saveSync();
 }
 function wipeAll(){
   if(!confirm('确定清空所有本地数据？此操作不可撤销。')) return;
@@ -9891,6 +10017,14 @@ document.addEventListener('click',function(e){
     case 'exportFull': exportBackup(true); break;
     case 'exportLight': exportBackup(false); break;
     case 'importFile': importBackup(); break;
+    case 'syPush': syncReadInputs(); syncUpload(false); break;
+    case 'syPull': syncReadInputs(); syncDownload(); break;
+    case 'syTest': syncReadInputs(); syncTest(); break;
+    case 'syToggle': {
+      syncReadInputs();
+      SYNC.auto=!SYNC.auto; saveSync(); renderSync();
+      toast(SYNC.auto?'自动同步已开启':'自动同步已关闭');
+    } break;
     case 'wipeAll': wipeAll(); break;
     case 'aboutApp': {
       closeSheet();
@@ -10364,6 +10498,7 @@ function setSubtitle(){
 
 (async function boot(){
   loadState();
+  loadSync();
   bindSearchInput();
   setSubtitle();
   await openDB();
