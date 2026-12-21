@@ -461,6 +461,20 @@ class MainActivity : Activity() {
             davIo.execute {
                 var out = ""
                 var keep: java.net.HttpURLConnection? = null
+                if (method.equals("mkcol", true)) {
+                    // HttpURLConnection 不允许自定义方法，建目录走裸 TLS
+                    val code = davMkcol(url, user, pass)
+                    out = try {
+                        org.json.JSONObject()
+                            .put("ok", code in 200..299)
+                            .put("code", code)
+                            .put("body", "")
+                            .toString()
+                    } catch (x: Exception) { "{\"ok\":false,\"code\":-1}" }
+                    val jsM = "window.__davDone(" + org.json.JSONObject.quote(id) + "," + org.json.JSONObject.quote(out) + ");"
+                    ctx.runOnUiThread { try { web.evaluateJavascript(jsM, null) } catch (e: Exception) {} }
+                    return@execute
+                }
                 try {
                     val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
                     keep = c
@@ -509,6 +523,46 @@ class MainActivity : Activity() {
                 ctx.runOnUiThread {
                     try { web.evaluateJavascript(js, null) } catch (e: Exception) {}
                 }
+            }
+        }
+
+        /**
+         * WebDAV 建目录：HttpURLConnection 不接受 MKCOL 这种自定义方法，
+         * 这里用裸 TLS 发一个最小 HTTP/1.1 请求，只读状态码（201/405 都算通）。
+         */
+        private fun davMkcol(urlStr: String, user: String, pass: String): Int {
+            var sock: javax.net.ssl.SSLSocket? = null
+            return try {
+                val u = java.net.URL(urlStr)
+                if (!u.protocol.equals("https", true)) return -1
+                val host = u.host
+                val port = if (u.port > 0) u.port else 443
+                var path = u.path ?: "/"
+                if (path.isEmpty()) path = "/"
+                if (!path.endsWith("/")) path += "/"
+                val s = javax.net.ssl.SSLSocketFactory.getDefault().createSocket(host, port) as javax.net.ssl.SSLSocket
+                sock = s
+                s.soTimeout = 20000
+                val tok = android.util.Base64.encodeToString(
+                    (user + ":" + pass).toByteArray(Charsets.UTF_8),
+                    android.util.Base64.NO_WRAP
+                )
+                val req = "MKCOL " + path + " HTTP/1.1\r\n" +
+                        "Host: " + host + "\r\n" +
+                        "Authorization: Basic " + tok + "\r\n" +
+                        "Content-Length: 0\r\n" +
+                        "User-Agent: W-IUI-Android\r\n" +
+                        "Connection: close\r\n\r\n"
+                val os = s.outputStream
+                os.write(req.toByteArray(Charsets.UTF_8))
+                os.flush()
+                val line = s.inputStream.bufferedReader(Charsets.UTF_8).readLine() ?: ""
+                val m = Regex("HTTP/1\\.[01] (\\d{3})").find(line)
+                m?.groupValues?.get(1)?.toIntOrNull() ?: -1
+            } catch (e: Exception) {
+                -1
+            } finally {
+                try { sock?.close() } catch (e: Exception) {}
             }
         }
 
