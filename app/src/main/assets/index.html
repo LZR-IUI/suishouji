@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 258 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=258;</script>
+<script>/* PAGE_VER 259 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=259;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -1090,6 +1090,13 @@ body.glassdark .mh-eye,body.dark .mh-eye{color:rgba(255,255,255,.66);}
 .bday-add{margin-top:10px;flex-wrap:wrap;row-gap:8px;}
 .bday-add .tb-btn{flex:none;}
 .bday-hint{margin-top:8px;font-size:10.5px;line-height:1.5;color:#a8757a;}
+/* 本月标记 / 生日卡片右上角的直接删除 */
+.cal-del{flex:none;width:26px;height:26px;border-radius:9px;display:grid;place-items:center;
+  font-size:12px;line-height:1;color:var(--sub);background:rgba(255,255,255,.5);
+  border:1px solid rgba(255,255,255,.72);transition:transform .14s ease,background .14s ease;}
+.cal-del:active{transform:scale(.92);}
+body.glass .cal-del{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.26);color:#f2f8f4;}
+body.dark .cal-del{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.14);color:var(--ink2);}
 .bday-emo{font-size:26px;text-align:center;margin:6px 0 8px;}
 .bday-t1{text-align:center;font-size:15px;font-weight:650;color:#8f3232;margin:0 0 5px;}
 .bday-t2{text-align:center;font-size:12px;color:var(--sub);margin:0 0 16px;}
@@ -7709,7 +7716,7 @@ function renderCalendar(){
     return `<div class="note-card" data-act="openDay" data-k="${e.sk}" style="padding:12px 14px;background:rgba(198,58,58,.10);border-color:rgba(198,58,58,.16)">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
         <span style="font-size:14px;font-weight:600;color:#8f3232">${m}月${dd}日 <span style="font-size:11.5px;color:#a85a5a;font-weight:400">${tag}</span></span>
-        <span style="font-size:11px;color:#a85a5a">每年</span>
+        <button class="cal-del" data-act="bdayDel" data-k="${e.sk}" data-bk="${e.key}" aria-label="删除这个生日">✕</button>
       </div>
       <div style="font-size:12px;color:#8f3232;margin-top:5px">${esc((b.n||'').trim()||'生日')}</div>
     </div>`;
@@ -7724,7 +7731,7 @@ function renderCalendar(){
     return `<div class="note-card" data-act="openDay" data-k="${k}" style="padding:12px 14px">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
         <span style="font-size:14px;font-weight:600">${d.getMonth()+1}月${d.getDate()}日 <span style="font-size:11.5px;color:var(--sub);font-weight:400">${WEEK[d.getDay()]}</span></span>
-        <span class="dots" style="gap:4px">${dots}</span>
+        <span style="display:flex;align-items:center;gap:8px"><span class="dots" style="gap:4px">${dots}</span><button class="cal-del" data-act="markDayDel" data-k="${k}" aria-label="删除这一天的标记">✕</button></span>
       </div>
       <div style="font-size:12px;color:var(--sub);margin-top:5px">${esc(names)}${names&&mk.note?' · ':''}${esc(mk.note||'')}</div>
     </div>`;
@@ -7756,10 +7763,13 @@ function openDay(k){
   `);
   const ta=$('#dayNote');
   if(ta){
+    let rt=0;
     ta.addEventListener('input',()=>{
       const cur=S.marks[k]||{marks:[],note:''};
       cur.note=ta.value;
       S.marks[k]=cur; save();
+      // 停手半秒把下方「本月标记」跟着刷一下，不然刚写的备注在列表里看不到
+      clearTimeout(rt); rt=setTimeout(function(){ renderCalendar(); },600);
     });
   }
   $$('.bday-name').forEach(function(inp){
@@ -7856,22 +7866,29 @@ function bdayEntriesOn(k){
   const bd=S.bdays||{}; const out=[];
   const sKey=k.slice(5);
   if(bd[sKey]) out.push({key:sKey, b:bd[sKey], kind:'solar'});
-  const map=lunarSolarInYear(+k.slice(0,4));
-  Object.keys(bd).forEach(function(key){
-    if(key.charAt(0)!=='L' || !bd[key]) return;
-    if(map[key]===k) out.push({key:key, b:bd[key], kind:'lunar'});
-  });
+  // 直接拿这一天的农历去对，不再靠「当年第一次出现」的映射：
+  // 农历同一天在一个公历年里可能落到一月初，也可能落到十二月末，映射只会记住一个
+  const l=lunarOf(k);
+  if(l&&l.day&&!l.leap){
+    const lk='L'+l.mon+'-'+l.day;
+    if(bd[lk]) out.push({key:lk, b:bd[lk], kind:'lunar'});
+  }
   return out;
 }
-/* 某年某月里的生日（农历的换成当年公历日期） */
+/* 某年某月里的生日：农历的逐日对一遍，年初年末各落一次都能列出来 */
 function bdayRowsOfMonth(y,m){
-  const bd=S.bdays||{}; const map=lunarSolarInYear(y); const rows=[];
+  const bd=S.bdays||{}; const rows=[];
+  const days=new Date(y,m,0).getDate();
   Object.keys(bd).forEach(function(key){
     if(!bd[key]) return;
     if(key.charAt(0)==='L'){
-      const sk=map[key];
-      if(!sk || +sk.slice(5,7)!==m) return;
-      rows.push({key:key, sk:sk, b:bd[key], kind:'lunar'});
+      for(let d=1;d<=days;d++){
+        const sk=y+'-'+pad(m)+'-'+pad(d);
+        const l=lunarOf(sk);
+        if(l&&l.day&&!l.leap&&('L'+l.mon+'-'+l.day)===key){
+          rows.push({key:key, sk:sk, b:bd[key], kind:'lunar'});
+        }
+      }
     }else{
       if(+key.slice(0,2)!==m) return;
       rows.push({key:key, sk:y+'-'+key, b:bd[key], kind:'solar'});
@@ -7916,10 +7933,16 @@ function bdayAdd(k, kind){
     S.bdays[k.slice(5)]={n:'',kind:'solar'};
   }
   save(); renderCalendar(); openDay(k);
+  // 刚加完就直接等着填名字，别让人再点一次输入框
+  setTimeout(function(){
+    const inp=document.querySelector('.sheet.on .bday-name');
+    if(inp&&!inp.value) inp.focus();
+  },300);
 }
 function bdayDel(k, bk){
   if(S.bdays) delete S.bdays[bk||k.slice(5)];
-  save(); renderCalendar(); openDay(k);
+  save(); renderCalendar();
+  if(document.querySelector('.sheet.on')) openDay(k);   // 弹窗里删就刷新弹窗，列表里删只重画列表
 }
 /* 生日当天早上 8 点弹一次 */
 function checkBday(){
@@ -9785,6 +9808,10 @@ document.addEventListener('click',function(e){
     case 'calJumpGo': calJumpGo(); break;
     case 'bdayAdd': bdayAdd(el.dataset.k, el.dataset.kind); break;
     case 'bdayDel': bdayDel(el.dataset.k, el.dataset.bk); break;
+    case 'markDayDel': {
+      const dk=el.dataset.k;
+      if(S.marks&&S.marks[dk]){ delete S.marks[dk]; save(); renderCalendar(); toast('已删除这一天的标记'); }
+    } break;
     case 'acctEdit': startAcctEdit(); break;
     case 'acctCancel': cancelAcctEdit(); break;
     case 'acctDel': deleteAcctRow(el.dataset.id); break;
