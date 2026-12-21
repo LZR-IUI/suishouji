@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 264 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=264;</script>
+<script>/* PAGE_VER 264 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=265;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -1065,8 +1065,8 @@ body.glass .mh-eye{color:rgba(11,21,16,.55);}
   color:var(--sub);background:rgba(255,255,255,.55);border:1px solid rgba(47,106,81,.16);}
 .cal-lu.on{color:#fff;background:var(--accent);border-color:transparent;}
 .cal-grid.lu .cal-cell{height:58px;gap:1px;}
-.cal-cell .lu{font-size:9px;line-height:1.1;color:#9c968a;letter-spacing:-.2px;white-space:nowrap;}
-.cal-cell .lu.m{font-size:9.5px;color:#8d8779;font-weight:600;}
+.cal-cell .lu{font-size:9.6px;line-height:1.12;color:#8b8578;letter-spacing:-.1px;white-space:nowrap;}
+.cal-cell .lu.m{font-size:10.2px;color:#787163;font-weight:600;}
 .cal-cell .lu.hol{color:#b4433c;font-weight:600;letter-spacing:0;}
 .cal-cell .lu.gq{color:#a37b2e;font-weight:500;letter-spacing:0;}
 .cal-cell .lu.wk{color:#8a8477;letter-spacing:0;}
@@ -1105,24 +1105,18 @@ body.glass .mh-eye{color:rgba(11,21,16,.55);}
 .bday-row+.bday-row{margin-top:10px;padding-top:9px;border-top:1px dashed rgba(198,58,58,.22);}
 .bday-add{margin-top:10px;flex-wrap:wrap;row-gap:8px;}
 .bday-add .tb-btn{flex:none;}
-.bday-hint{margin-top:8px;font-size:10.5px;line-height:1.5;color:#a8757a;}
-/* 本月标记 / 生日卡片右上角的直接删除 */
-.cal-del{flex:none;width:26px;height:26px;border-radius:9px;display:grid;place-items:center;
-  font-size:12px;line-height:1;color:var(--sub);background:rgba(255,255,255,.5);
-  border:1px solid rgba(255,255,255,.72);transition:transform .14s ease,background .14s ease;}
-.cal-del:active{transform:scale(.92);}
-body.glass .cal-del{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.26);color:#f2f8f4;}
-body.dark .cal-del{background:var(--s2);border-color:var(--s4);color:var(--ink2);}
 .bday-emo{font-size:26px;text-align:center;margin:6px 0 8px;}
 .bday-t1{text-align:center;font-size:15px;font-weight:650;color:#8f3232;margin:0 0 5px;}
 .bday-t2{text-align:center;font-size:12px;color:var(--sub);margin:0 0 16px;}
 .dots{display:flex;gap:2px;height:5px;align-items:center;}
 .dot{width:4px;height:4px;border-radius:50%;}
 .cal-legend{display:flex;gap:14px;padding:12px 8px 2px;flex-wrap:wrap;}
-.cal-legend .lg{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--sub);}
+.cal-legend .lg{display:flex;align-items:center;gap:5px;font-size:11.5px;font-weight:500;color:var(--ink2);}
 .cal-legend .dot{width:6px;height:6px;}
 .cal-legend .bd-swatch{width:9px;height:9px;border-radius:3px;background:linear-gradient(180deg,rgba(198,58,58,.42),rgba(198,58,58,.24));}
 .day-sheet-list .day-item{padding:9px 0;border-bottom:1px solid rgba(255,255,255,.55);font-size:13.5px;}
+.day-foot{display:flex;justify-content:center;padding:0 0 10px;}
+.day-foot .tb-btn{font-size:12.5px;color:var(--sub);}
 .day-sheet-list .day-item:last-child{border:0;}
 .day-item .dt{font-size:11px;color:var(--sub);margin-left:6px;}
 
@@ -1532,6 +1526,18 @@ body.glassdark .tn-box:focus,body.dark .tn-box:focus{background:var(--s5);}
 }
 .mark-btn .dot{width:9px;height:9px;}
 .mark-btn.on{border-color:currentColor;background:rgba(255,255,255,.85);box-shadow:0 8px 18px -14px rgba(26,40,34,.9);}
+/* 深色下标记块改成深底，否则浅底＋浅色字（完成那格几乎是白字白底）看不清 */
+body.dark .mark-btn{background:var(--s2);border-color:var(--s3);box-shadow:none;}
+body.dark .mark-btn.on{background:var(--s5);border-color:currentColor;box-shadow:none;}
+/* 本月标记里的生日卡：浅底深字 / 深底浅字 */
+.bday-card{padding:12px 14px;background:rgba(198,58,58,.10);border-color:rgba(198,58,58,.16);}
+.bday-day{font-size:14.5px;font-weight:600;color:#8f3232;}
+.bday-tag{font-size:12px;font-weight:400;color:#964444;}
+.bday-who{font-size:12.5px;color:#8a3838;margin-top:5px;}
+body.dark .bday-card{background:rgba(255,128,120,.13);border-color:rgba(255,128,120,.22);}
+body.dark .bday-day{color:#ffb0a9;}
+body.dark .bday-tag{color:#f0938b;}
+body.dark .bday-who{color:#ffc2bc;}
 
 /* 灯箱 */
 .lightbox{
@@ -2140,7 +2146,7 @@ body.glass .ty-cell.work{color:#9aa095;}
 body.glass .ty-cell.sel{box-shadow:inset 0 0 0 1px rgba(255,255,255,.55);}
 
 /* —— ⑦ 玻璃底上把字压深，正文别再灰蒙蒙 —— */
-body.glass .cal-cell .lu{color:#7a766a;}
+body.glass .cal-cell .lu{color:#615c50;}
 body.glass .cal-cell .lu.hol{color:#a8453e;}
 body.glass .cal-cell .lu.gq{color:#8f6b26;}
 body.glass .cal-cell.dim .d{color:#a2a094;}
@@ -3193,13 +3199,13 @@ body.dark .sr-pop{background-color:rgba(32,36,40,.94);border:1px solid var(--s3)
 body.dark .sr-field{background:var(--s2);border-color:var(--s3);}
 /* 日历：深色下的农历 / 节气 / 节假日 / 今天 / 选中 */
 body.dark .cal-cell .d{color:rgba(255,255,255,.9);}
-body.dark .cal-cell .lu{color:rgba(255,255,255,.4);}
-body.dark .cal-cell .lu.m{color:rgba(255,255,255,.55);}
-body.dark .cal-cell .lu.hol{color:#ff8b82;}
-body.dark .cal-cell .lu.gq{color:#f0c17c;}
-body.dark .cal-cell .lu.wk{color:rgba(255,255,255,.34);}
+body.dark .cal-cell .lu{color:rgba(255,255,255,.58);}
+body.dark .cal-cell .lu.m{color:rgba(255,255,255,.72);}
+body.dark .cal-cell .lu.hol{color:#ff9b93;}
+body.dark .cal-cell .lu.gq{color:#f5cd93;}
+body.dark .cal-cell .lu.wk{color:rgba(255,255,255,.5);}
 body.dark .cal-cell.dim .d{color:var(--s6);}
-body.dark .cal-cell.dim .lu{color:var(--s5);}
+body.dark .cal-cell.dim .lu{color:var(--s6);}
 body.dark .cal-cell.today{background:var(--s4);box-shadow:inset 0 0 0 1px rgba(255,255,255,.34);}
 body.dark .cal-cell.today .d{color:var(--accent);}
 body.dark .cal-cell.today .lu{color:rgba(255,255,255,.72);}
@@ -3442,7 +3448,7 @@ body.dark{
         </div>
         <div class="mh-value" id="balanceVal" data-act="balTap" title="点一下可改成自己想显示的字">¥0.00</div>
         <div class="mh-sub"><span id="sumIn">收入 ¥0</span><span id="sumOut">支出 ¥0</span></div>
-        <div class="mh-more">点开看 微信 / 支付宝 / 银行卡<span class="mh-hint"> · 长按看余额曲线</span></div>
+        <div class="mh-more">微信 / 支付宝 / 银行卡</div>
       </div>
 
       <div class="sec-head">
@@ -3488,11 +3494,10 @@ body.dark{
                  placeholder="如 20260101" />
           <button class="cj-btn" data-act="calJumpGo">跳转</button>
         </div>
-        <div class="cj-hint" id="calJumpHint">8 位数字最省事，也认 2026-1-1、1月1日</div>
+        <div class="cj-hint" id="calJumpHint"></div>
       </div>
       <div class="sec-head"><span class="t">本月标记</span><span class="c" id="calCount"></span></div>
       <div id="calList"></div>
-      <div class="cal-hint">长按底栏「日历」两个字 → 切到出差统计</div>
     </section>
 
     <!-- ===== 视图：出差统计 ===== -->
@@ -3506,7 +3511,7 @@ body.dark{
         </div>
       </div>
       <div class="sec-head" style="padding-top:2px">
-        <span class="c">点日期看详情 · + 滑动选日期 · 长按 + 看出差汇总</span>
+        
       </div>
       <div id="tripYear"></div>
     </section>
@@ -3544,7 +3549,7 @@ body.dark{
   <div class="voice-mask" id="voiceMask">
     <div class="voice-card">
       <div class="voice-wave"><i></i><i></i><i></i><i></i><i></i></div>
-      <div class="voice-tip" id="voiceTip">正在听，说完松手</div>
+      <div class="voice-tip" id="voiceTip">正在听…</div>
       <div class="voice-txt" id="voiceTxt"></div>
     </div>
   </div>
@@ -3553,14 +3558,14 @@ body.dark{
   <div class="ji-pick" id="jiPick">
     <div class="ji-ball ji-b1" data-ji="quick">速记</div>
     <div class="ji-ball ji-b2" data-ji="notes">笔记</div>
-    <div class="ji-tip">滑到哪个松手，就进哪个</div>
+    <div class="ji-tip"></div>
   </div>
 
   <!-- 长按流水：虚化后弹「编辑 / 删除」两个球 -->
   <div class="ep-pick" id="epPick">
     <div class="ep-ball ep-b1" data-ep="edit">编辑</div>
     <div class="ep-ball ep-b2" data-ep="del">删除</div>
-    <div class="ep-tip">滑到哪个松手，就做哪个 · 松在空处取消</div>
+    <div class="ep-tip"></div>
   </div>
 
   <!-- ===== 子页：备忘编辑 ===== -->
@@ -3756,21 +3761,21 @@ body.dark{
         <div class="bk-row"><span class="k">存储占用</span><span class="v" id="bkSize">—</span></div>
       </div>
 
-      <div class="sec-head"><span class="t">导出</span><span class="c">生成文件后可上传到网盘</span></div>
+      <div class="sec-head"><span class="t">导出</span></div>
       <div class="tools" style="gap:10px">
         <button class="tool" style="flex:1;justify-content:center;padding:12px" data-act="exportFull">完整备份（含图片）</button>
         <button class="tool" style="flex:1;justify-content:center;padding:12px" data-act="exportLight">仅文字数据</button>
       </div>
 
       <div class="sec-head"><span class="t">手动上传网盘</span></div>
-      <p class="bk-desc">先点上方「完整备份」保存 .json 文件，再打开网盘 App 上传该文件即可。恢复时从网盘下载回来，用下面的「从文件恢复」导入。</p>
+      <p class="bk-desc">备份存成 .json 文件，可放网盘；恢复用下面的「从文件恢复」。</p>
       <div class="bk-list">
         <a href="https://pan.baidu.com" target="_blank" rel="noopener"><span>百度网盘</span><span class="go">›</span></a>
         <a href="https://www.alipan.com" target="_blank" rel="noopener"><span>阿里云盘</span><span class="go">›</span></a>
         <a href="https://cloud.189.cn" target="_blank" rel="noopener"><span>天翼云盘</span><span class="go">›</span></a>
         <a href="https://www.jianguoyun.com" target="_blank" rel="noopener"><span>坚果云</span><span class="go">›</span></a>
       </div>
-      <p class="bk-desc">网页无法直接写入网盘，需借助网盘 App 或桌面端完成上传——这一步只能手动。</p>
+      
 
       <div class="sec-head"><span class="t">恢复</span></div>
       <button class="tool" style="width:100%;justify-content:center;padding:13px" data-act="importFile">从备份文件恢复</button>
@@ -3807,7 +3812,7 @@ body.dark{
 
   <!-- 出差统计：多选 / 编辑条 -->
   <div class="trip-bar" id="tripBar">
-    <span class="tb-n" id="tripBarN">按住并滑动选日期</span>
+    <span class="tb-n" id="tripBarN"></span>
     <button class="tb-btn ghost" data-act="tripCancelSel">取消</button>
     <button class="tb-btn solid" data-act="tripNext">下一步</button>
   </div>
@@ -3821,7 +3826,7 @@ body.dark{
     </div>
     <textarea id="qText" placeholder="想到什么就先记下来…"></textarea>
     <div class="thumbs" id="qThumbs"></div>
-    <div class="rec-line"><span class="rec-dot"></span><span class="rec-time" id="recTime">00:00</span><span class="rec-tip" id="recTip">正在听…说完点一下结束</span></div>
+    <div class="rec-line"><span class="rec-dot"></span><span class="rec-time" id="recTime">00:00</span><span class="rec-tip" id="recTip">正在听…</span></div>
     <div class="rec-preview" id="recPreview"></div>
     <div class="qs-bar">
       <div class="tools">
@@ -4291,8 +4296,8 @@ function renderQuick(){
 
   if(!items.length){
     list.innerHTML = memoDay
-      ? `<div class="empty"><div class="em-ic">◷</div><p>这天没有记录</p><span>换个日期看看</span></div>`
-      : `<div class="empty"><div class="em-ic">✎</div><p>还没有记录</p><span>点下方的 ＋ 记一笔</span></div>`;
+      ? `<div class="empty"><div class="em-ic">◷</div><p>这天没有记录</p></div>`
+      : `<div class="empty"><div class="em-ic">✎</div><p>还没有记录</p></div>`;
     return;
   }
 
@@ -4376,7 +4381,7 @@ function renderDayPicker(){
     </div>
     <div class="jump-hint" id="jumpHint"></div>
     <div class="pick-foot">
-      <span class="hint">${cur?'当前只看 '+dayLabel(cur)+'（'+cur.replace(/-/g,'/')+'）':'点某一天，只看当天的记录'}</span>
+      <span class="hint">${cur?'当前只看 '+dayLabel(cur)+'（'+cur.replace(/-/g,'/')+'）':''}</span>
       ${cur?'<button class="c-btn" data-act="clearDay">查看全部 ›</button>':''}
     </div>`;
   updateJumpHint();
@@ -4517,7 +4522,7 @@ async function startRec(){
   }
   recChunks=[]; recTranscript=''; recAudio=null; recDiscard=false;
   const pv=$('#recPreview'); if(pv) pv.textContent='';
-  const tp=$('#recTip'); if(tp) tp.textContent='正在听…说完点一下结束';
+  const tp=$('#recTip'); if(tp) tp.textContent='正在听…';
   recMedia.ondataavailable=e=>{ if(e.data&&e.data.size) recChunks.push(e.data); };
   recMedia.onstop=finishRec;
   try{ recMedia.start(); }catch(e){ toast('录音启动失败'); return; }
@@ -4988,7 +4993,7 @@ function voiceUI(on,tip,txt){
   clearTimeout(voiceWatch);
   /* 兜个底：录音起不来时别让浮层卡在屏幕上；手还按着就一直等 */
   if(on) voiceWatch=setTimeout(function(){
-    if(voiceHeld||tRec){ voiceUI(true,'正在录音，松开结束',undefined); return; }
+    if(voiceHeld||tRec){ voiceUI(true,'正在录音…',undefined); return; }
     voiceUI(false);
   },12000);
 }
@@ -5022,7 +5027,7 @@ function voiceStart(){
     mr.onstop=finishTodoRec;
     try{ mr.start(); }catch(e){ toast('录音没起来'); voiceHeld=false; return; }
     tRecStartAt=Date.now();
-    voiceUI(true,'正在录音，松开结束','0:00');
+    voiceUI(true,'正在录音…','0:00');
     clearInterval(tRecTicker);
     tRecTicker=setInterval(function(){
       const s=Math.floor((Date.now()-tRecStartAt)/1000);
@@ -5191,8 +5196,8 @@ function renderTodo(){
   $('#todoPending').innerHTML=pending.length
     ? pending.map(t=>todoRow(t,'pending')).join('')
     : (day
-        ? `<div class="empty" style="padding:30px 12px"><p>这天没有待办</p><span>换个日期看看</span></div>`
-        : `<div class="empty" style="padding:30px 12px"><p>暂时没有待办</p><span>点下面的 ＋ 记一条，长按说一句就录音存下来</span></div>`);
+        ? `<div class="empty" style="padding:30px 12px"><p>这天没有待办</p></div>`
+        : `<div class="empty" style="padding:30px 12px"><p>暂时没有待办</p></div>`);
   $('#doneHeadL').textContent=day?'当天已完成':'今天已办';
   $('#doneCount').textContent=done.length;
   $('#todoDoneRecent').innerHTML=done.length
@@ -5205,7 +5210,7 @@ function renderDonePage(){
   const body=$('#doneBody');
   const tot=$('#doneTotal'); if(tot) tot.textContent=done.length?done.length+' 项':'';
   if(!done.length){
-    body.innerHTML=`<div class="empty"><div class="em-ic">✓</div><p>还没有归档的已办</p><span>当天办完的留在待办页，点「转入已办」或隔天自动进来</span></div>`;
+    body.innerHTML=`<div class="empty"><div class="em-ic">✓</div><p>还没有归档的已办</p></div>`;
     return;
   }
   const groups={};
@@ -5263,7 +5268,7 @@ function renderNotes(){
 
   // 顶部：首页只有「文件夹 + 新建」；进入某层后是一串面包屑
   if(folderSort){
-    crumbs.innerHTML = `<span class="cr-t">拖住文件夹上下挪</span><button class="cr on" data-act="folderSortDone">完成</button>`;
+    crumbs.innerHTML = `<button class="cr on" data-act="folderSortDone">完成</button>`;
   }else if(cur){
     const path=folderPath(cur.id);
     crumbs.innerHTML =
@@ -5292,7 +5297,7 @@ function renderNotes(){
     </div>`;
   }
   grid.innerHTML = g + ((!kids.length && !cur && !g)
-    ? `<div class="fempty">还没有文件夹，点右下角「＋」建一个</div>` : '');
+    ? `<div class="fempty">还没有文件夹</div>` : '');
 
   // 下面才是这个层级的笔记
   let list;
@@ -5311,9 +5316,9 @@ function renderNotes(){
       <span class="ntime">${fmtTime(n.updatedAt)}</span>
     </article>`;
   }).join('') : (noteDay
-    ? `<div class="empty"><div class="em-ic">◷</div><p>这天没有笔记</p><span>换个日期看看</span></div>`
+    ? `<div class="empty"><div class="em-ic">◷</div><p>这天没有笔记</p></div>`
     : (cur
-      ? `<div class="empty"><div class="em-ic">▤</div><p>这个文件夹还是空的</p><span>点右下角按钮新建一篇</span></div>`
+      ? `<div class="empty"><div class="em-ic">▤</div><p>这个文件夹还是空的</p></div>`
       : ''));
 }
 
@@ -5386,7 +5391,7 @@ function srMark(t,q){
 function renderSearch(){
   const list=$('#srList'); if(!list) return;
   const q=(srQ||'').trim().toLowerCase();
-  if(!q){ list.innerHTML=`<div class="sr-none">输入几个字，笔记和速记里都能翻出来</div>`; return; }
+  if(!q){ list.innerHTML=`<div class="sr-none">还没输入关键词</div>`; return; }
   const rows=[];
   S.notes.forEach(function(n){
     const title=n.title||'', body=n.body||'';
@@ -5411,7 +5416,7 @@ function renderSearch(){
       snip:tail?srSnip(tail,q):'',meta:'速记'});
   });
   rows.sort(function(a,b){ return b.at-a.at; });
-  if(!rows.length){ list.innerHTML=`<div class="sr-none">没找到「${esc(srQ.trim())}」<br><span style="font-size:12px">换个词试试</span></div>`; return; }
+  if(!rows.length){ list.innerHTML=`<div class="sr-none">没找到「${esc(srQ.trim())}」</div>`; return; }
   list.innerHTML=`<div class="sr-hit">找到 ${rows.length} 条</div>`+rows.map(function(r){
     return `<button class="sr-row" data-act="srOpen" data-kind="${r.kind}" data-id="${r.id}">
       <div class="sr-t"><span class="sr-kind">${r.kind==='note'?'笔记':'速记'}</span>${srMark(r.title,q)}</div>
@@ -6433,7 +6438,7 @@ function openNoteMove(){
   openSheet(`<div class="sheet-title"><span>换到哪个文件夹</span><button class="x" data-act="closeSheet">✕</button></div>
     <div class="nm-list">
       <button class="nm-row${!n.folderId||!folderById(n.folderId)?' on':''}" data-act="noteMoveTo" data-id="">未分类</button>
-      ${rows||'<div class="sheet-note">还没有文件夹，先去笔记页建一个</div>'}
+      ${rows||'<div class="sheet-note">还没有文件夹</div>'}
     </div>`);
 }
 function noteMoveTo(fid){
@@ -6571,7 +6576,7 @@ function pickBillSource(){
   const nat=window.AndroidNative;
   if(!nat||(!nat.ocrBill&&!nat.ocrBillChan)){ toast('网页版识别不了，装 App 才有这个功能'); return; }
   openSheet(`<div class="sheet-title"><span>识别哪家的账单</span><button class="x" data-act="closeSheet">✕</button></div>
-    <p class="bk-desc" style="margin-bottom:12px">先选来源，再挑截图。认出来的流水按来源分别进微信、支付宝，余额跟着变。</p>
+    
     <div class="bill-src">
       <button class="bsrc" data-act="billSrc" data-ch="wechat">
         <span class="bs-ic bs-wechat">微</span>
@@ -6740,7 +6745,7 @@ function renderBillSheet(lineCount){
   });
 
   openSheet(`<div class="sheet-title"><span>识别结果</span><button class="x" data-act="closeSheet">✕</button></div>
-    <p class="bk-desc" style="margin-bottom:10px">按日期分组，认出 ${list.length} 笔${lineCount?`（${lineCount} 行文字）`:''}；勾选的要补进账里，灰掉的是已经记过的，不会重复。<br>金额认错了直接点数字改。</p>
+    <p class="bk-desc" style="margin-bottom:10px">按日期分组，认出 ${list.length} 笔${lineCount?`（${lineCount} 行文字）`:''}；勾选的要补进账里，灰掉的是已经记过的，不会重复。<br></p>
     <div style="max-height:46vh;overflow:auto;-webkit-overflow-scrolling:touch">${rows}</div>
     <div class="sheet-actions">
       <button class="btn-ghost" data-act="closeSheet" style="flex:1">取消</button>
@@ -7266,7 +7271,7 @@ function renderMoney(){  const bal=totalBalance();
           const s=S.snapshots[k];
           return `<div class="arch-row"><span>${k.slice(0,4)}年${+k.slice(5)}月 · 月末归档</span><span class="amt">${money(s.amount)}</span></div>`;
         }).join('')
-      : `<div class="arch-row"><span>暂无归档记录</span><span>每月最后一天自动生成</span></div>`;
+      : `<div class="arch-row"><span>暂无归档记录</span></div>`;
   }
 
   // 渠道筛选条
@@ -7291,12 +7296,12 @@ function renderMoney(){  const bal=totalBalance();
   if(moreBtn) moreBtn.style.display=(list.length&&!moneyDay)?'block':'none';
   if(!list.length){
     if(moneyDay){
-      $('#entryList').innerHTML=`<div class="empty"><div class="em-ic">¥</div><p>${dayLabel(moneyDay)}还没有流水</p><span>点上方「记一笔」补上，或点上方日期看别的天</span></div>`;
+      $('#entryList').innerHTML=`<div class="empty"><div class="em-ic">¥</div><p>${dayLabel(moneyDay)}还没有流水</p></div>`;
       return;
     }
     $('#entryList').innerHTML = moneyCh==='all'
-      ? `<div class="empty"><div class="em-ic">¥</div><p>还没有流水</p><span>点上方「记一笔」开始记账</span></div>`
-      : `<div class="empty"><div class="em-ic">¥</div><p>这里还没有${chName(moneyCh)}的流水</p><span>点「全部」看其他渠道</span></div>`;
+      ? `<div class="empty"><div class="em-ic">¥</div><p>还没有流水</p></div>`
+      : `<div class="empty"><div class="em-ic">¥</div><p>这里还没有${chName(moneyCh)}的流水</p></div>`;
     return;
   }
   const groups={};
@@ -7330,7 +7335,7 @@ function renderMoney(){  const bal=totalBalance();
     </div>`;
   }).join('');
   if(!moneyDay && list.length>LIST_PAGE){
-    listHtml += `<div class="list-tip">页面只显示最近 ${LIST_PAGE} 笔，共 ${list.length} 笔 · 点下方看全部</div>`;
+    listHtml += `<div class="list-tip">页面只显示最近 ${LIST_PAGE} 笔，共 ${list.length} 笔</div>`;
   }
   $('#entryList').innerHTML=listHtml;
 }
@@ -7403,7 +7408,7 @@ function openChartSheet(){
   const keys=Object.keys(S.snapshots).sort().reverse().slice(0,4);
   const arch=keys.length
     ? keys.map(function(k){ const s=S.snapshots[k]; return `<div class="arch-row"><span>${k.slice(0,4)}年${+k.slice(5)}月 · 月末归档</span><span class="amt">${money(s.amount)}</span></div>`; }).join('')
-    : `<div class="arch-row"><span>暂无归档记录</span><span>每月最后一天自动生成</span></div>`;
+    : `<div class="arch-row"><span>暂无归档记录</span></div>`;
   const sh=$('#sheet');
   if(sh){ sh.style.transition='none'; sh.style.transform=''; }
   openSheet(`<div class="sheet-title"><span>余额曲线</span><button class="x" data-act="closeSheet">✕</button></div>
@@ -7712,12 +7717,9 @@ function renderCalendar(){
     const b=e.b||{};
     const dd=+e.sk.slice(8,10);
     const tag=e.kind==='lunar'?('🎂 生日 · 农历 '+lunarTxtOf(e.key)):'🎂 生日';
-    return `<div class="note-card" data-act="openDay" data-k="${e.sk}" style="padding:12px 14px;background:rgba(198,58,58,.10);border-color:rgba(198,58,58,.16)">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
-        <span style="font-size:14px;font-weight:600;color:#8f3232">${m}月${dd}日 <span style="font-size:11.5px;color:#a85a5a;font-weight:400">${tag}</span></span>
-        <button class="cal-del" data-act="bdayDel" data-k="${e.sk}" data-bk="${e.key}" aria-label="删除这个生日">✕</button>
-      </div>
-      <div style="font-size:12px;color:#8f3232;margin-top:5px">${esc((b.n||'').trim()||'生日')}</div>
+    return `<div class="note-card bday-card" data-act="openDay" data-k="${e.sk}">
+      <div><span class="bday-day">${m}月${dd}日 <span class="bday-tag">${tag}</span></span></div>
+      <div class="bday-who">${esc((b.n||'').trim()||'生日')}</div>
     </div>`;
   }).join('');
   const total=items.length+bdList.length;
@@ -7729,12 +7731,12 @@ function renderCalendar(){
     const names=(mk.marks||[]).map(x=>{const t=MARKS.find(y=>y.k===x);return t?t.n:x;}).join('·');
     return `<div class="note-card" data-act="openDay" data-k="${k}" style="padding:12px 14px">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
-        <span style="font-size:14px;font-weight:600">${d.getMonth()+1}月${d.getDate()}日 <span style="font-size:11.5px;color:var(--sub);font-weight:400">${WEEK[d.getDay()]}</span></span>
-        <span style="display:flex;align-items:center;gap:8px"><span class="dots" style="gap:4px">${dots}</span><button class="cal-del" data-act="markDayDel" data-k="${k}" aria-label="删除这一天的标记">✕</button></span>
+        <span style="font-size:14.5px;font-weight:600">${d.getMonth()+1}月${d.getDate()}日 <span style="font-size:12px;color:var(--ink2);font-weight:400">${WEEK[d.getDay()]}</span></span>
+        <span class="dots" style="gap:4px">${dots}</span>
       </div>
-      <div style="font-size:12px;color:var(--sub);margin-top:5px">${esc(names)}${names&&mk.note?' · ':''}${esc(mk.note||'')}</div>
+      <div style="font-size:12.5px;color:var(--ink2);margin-top:5px">${esc(names)}${names&&mk.note?' · ':''}${esc(mk.note||'')}</div>
     </div>`;
-  }).join('') : (bdList.length?'':`<div class="empty"><div class="em-ic">◷</div><p>本月还没有标记</p><span>点日历上任意一天开始标记</span></div>`);
+  }).join('') : (bdList.length?'':`<div class="empty"><div class="em-ic">◷</div><p>本月还没有标记</p></div>`);
   $('#calList').innerHTML=bdRows+markRows;
 }
 
@@ -7759,6 +7761,7 @@ function openDay(k){
       ${dayMemos.length?`<div style="font-size:11.5px;color:var(--sub);letter-spacing:.6px;margin-bottom:4px">当天速记</div>`+dayMemos.map(x=>`<div class="day-item">${esc((x.text||'（图片）').slice(0,40))}<span class="dt">${fmtTime(x.createdAt).split(' ').pop()}</span></div>`).join(''):''}
       ${dayDone.length?`<div style="font-size:11.5px;color:var(--sub);letter-spacing:.6px;margin:12px 0 4px">当天完成</div>`+dayDone.map(x=>`<div class="day-item" style="color:#a8a29a;text-decoration:line-through">${esc(x.text)}</div>`).join(''):''}
     </div>
+    <div class="day-foot"><button class="tb-btn ghost" data-act="markDayDel" data-k="${k}">清除这天的标记</button></div>
   `);
   const ta=$('#dayNote');
   if(ta){
@@ -7919,7 +7922,7 @@ function bdayBlock(k){
     (hasLunar||!lunarKey)?'':'<button class="tb-btn solid" data-act="bdayAdd" data-k="'+k+'" data-kind="lunar">按农历 '+esc(ltxt)+'</button>'
   ].join('');
   const addRow=btns?`<div class="brow bday-add"><span class="bt">${ents.length?'再加一个：':'这一天是生日？'}</span>${btns}</div>`:'';
-  const hint=`<div class="bday-hint">公历＝每年 ${+k.slice(5,7)}月${+k.slice(8,10)}日；农历＝每年农历同一天，公历日期会变（这天是${ltxt?'农历 '+esc(ltxt):'—'}）</div>`;
+  const hint=``;
   return `<div class="bday-box">${rows}${addRow}${hint}</div>`;
 }
 function bdayAdd(k, kind){
@@ -8169,7 +8172,7 @@ function updateTripBar(){
   const days=n?Array.from(tripSel).sort():[];
   const el=$('#tripBarN');
   if(el){
-    if(!n) el.textContent='按住并滑动选日期';
+    if(!n) el.textContent='';
     else if(n===1) el.textContent='已选 '+mdText(days[0]);
     else el.textContent='已选 '+n+' 天 · '+mdText(days[0])+'–'+mdText(days[days.length-1]);
   }
@@ -8370,13 +8373,13 @@ function openTripAll(){
         </div>
       </div>
     </div>`;
-  }).join('') : '<div class="tl-empty">'+y+' 年还没有出差行程，点加号滑选日期标一下</div>';
+  }).join('') : '<div class="tl-empty">'+y+' 年还没有出差行程</div>';
   openSheet(`<div class="sheet-title"><span>出差汇总</span><button class="x" data-act="closeSheet">✕</button></div>
     <div class="trip-all">
       <div class="tl-sum">${y} 年 · 共 ${runs.length} 次行程 · ${totalDays} 天</div>
       ${tripStatHtml(y)}
       <div class="tl-list">${rows}</div>
-      <div class="tl-tip">左滑那段可以改，长按那段可以记笔记，点一下看日历</div>
+      
     </div>`, 'triplist');
   bindTripRows();
 }
@@ -8777,7 +8780,7 @@ function openTripEdit(days, gid){
   const prev=tripSegOf(days[0],-1,tripPickType), next=tripSegOf(days[days.length-1],1,tripPickType);
   let seg='';
   if(prev||next){
-    seg=`<div class="seg-tt">这 ${days.length} 天也可以整段并进已有行程</div><div class="trip-seg">`
+    seg=`<div class="trip-seg">`
       + (prev?`<button data-act="tripMerge" data-dir="-1">并入上一行程<span class="s">${tripTypeName(prev.t)} · ${segText(prev)}</span></button>`:'')
       + (next?`<button data-act="tripMerge" data-dir="1">并入下一行程<span class="s">${tripTypeName(next.t)} · ${segText(next)}</span></button>`:'')
       + '</div>';
@@ -9003,7 +9006,7 @@ function tripClear(){
 function renderSheetList(){
   const body=$('#sheetList');
   if(!S.tables.length){
-    body.innerHTML=`<div class="empty"><div class="em-ic">▦</div><p>还没有表格</p><span>点右上角「新建」创建一张</span></div>`;
+    body.innerHTML=`<div class="empty"><div class="em-ic">▦</div><p>还没有表格</p></div>`;
     return;
   }
   body.innerHTML=S.tables.map(t=>`
@@ -9362,14 +9365,14 @@ function openLook(){
       </label>
       <button class="lk-sw lk-img${isImg?' on':''}" data-act="lookImg"${isImg&&imgPeek(b.v)?' style="background-image:url('+imgPeek(b.v)+');background-size:cover;background-position:center"':''}><span>${isImg?'换一张':'照片'}</span></button>
     </div>
-    <p class="lk-note">液态玻璃会把卡片、按钮、弹窗都换成磨砂玻璃，背景越有色彩或层次，折射感越明显。照片会先柔化再压一层白纱，颜色选得太深会自动提亮一档，保证正文看得清。</p>
+    
     <div class="lk-l">背景雾化</div>
     <div class="lk-range">
       <span>清晰</span>
       <input type="range" id="lkFrost" min="0" max="100" step="1" value="${S.frost}" aria-label="背景雾化程度">
       <span>朦胧</span>
     </div>
-    <div class="lk-frostv"><b id="lkFrostV">${S.frost}</b> · 越往右抓得越糊，往左更容易看清背景图案</div>
+    <div class="lk-frostv"><b id="lkFrostV">${S.frost}</b></div>
     <div class="sheet-actions">
       <button class="tool" style="flex:1;justify-content:center;padding:11px" data-act="lookReset">恢复默认</button>
       <button class="btn-solid" data-act="closeSheet">完成</button>
@@ -9607,7 +9610,7 @@ function ftColor(){
     <div class="wheel-wrap"><div class="wheel" id="wheel"><span class="wheel-dot" id="wheelDot"></span></div></div>
     <div class="wheel-row">
       <span class="wheel-prev" id="wheelPrev"></span>
-      <span class="wheel-hex" id="wheelHex">点轮盘取色</span>
+      <span class="wheel-hex" id="wheelHex"></span>
       <button class="btn-ghost" style="flex:none;padding:11px 16px" data-act="closeSheet">取消</button>
       <button class="btn-solid" style="flex:none;padding:11px 20px" data-act="applyFtColor">用这个</button>
     </div>
@@ -9837,7 +9840,10 @@ document.addEventListener('click',function(e){
     case 'bdayDel': bdayDel(el.dataset.k, el.dataset.bk); break;
     case 'markDayDel': {
       const dk=el.dataset.k;
-      if(S.marks&&S.marks[dk]){ delete S.marks[dk]; save(); renderCalendar(); toast('已删除这一天的标记'); }
+      if(!(S.marks&&S.marks[dk])){ toast('这天还没有标记'); break; }
+      if(!confirm('清除这天的全部标记和备注？')) break;
+      delete S.marks[dk]; save(); renderCalendar();
+      if(document.querySelector('.sheet.on')) openDay(dk); else toast('已删除这一天的标记');
     } break;
     case 'acctEdit': startAcctEdit(); break;
     case 'acctCancel': cancelAcctEdit(); break;
@@ -9891,7 +9897,7 @@ document.addEventListener('click',function(e){
       const nat=window.AndroidNative;
       const verTxt=(nat&&nat.appVersion)?('v'+nat.appVersion()+' · Android 版'):'v1.0 · 网页版';
       openSheet(`<div class="sheet-title"><span>关于</span><button class="x" data-act="closeSheet">✕</button></div>
-        <p class="bk-desc">W-IUI ${verTxt}<br>所有数据只存在这台设备上，不上传服务器。<br>换机或清理数据前，记得先导出备份。</p>`);
+        <p class="bk-desc">W-IUI ${verTxt}<br>所有数据只存在这台设备上，不上传服务器。</p>`);
     } break;
 
     case 'openMore': openMore(); break;
@@ -10192,7 +10198,7 @@ function openEntryPick(row,id,x,y){
   const tip=pick.querySelector('.ep-tip');
   if(tip&&row){
     const n=row.querySelector('.n'), a=row.querySelector('.amt'), d=row.querySelector('.d');
-    tip.innerHTML=`<span class="ep-tt">${esc(n?n.textContent:'')} ${esc(a?a.textContent:'')} ${esc(d?d.textContent:'')}</span><span class="ep-th">滑到「编辑」或「删除」松手 · 松在空处取消</span>`;
+    tip.innerHTML=`<span class="ep-tt">${esc(n?n.textContent:'')} ${esc(a?a.textContent:'')} ${esc(d?d.textContent:'')}</span>`;
   }
   pick.classList.add('on');
   requestAnimationFrame(()=>{ if(epOpen) pick.classList.add('open'); });
@@ -10372,21 +10378,7 @@ function setSubtitle(){
   switchTab(S._tab&&TITLES[S._tab]?S._tab:'quick');
   /* 老版本存下来的大图在空闲时统一瘦身一次 */
   setTimeout(function(){ try{ slimAllImages(); }catch(e){} }, 2600);
-  // 首次使用引导
-  if(!localStorage.getItem('sj_note_intro')){
-    localStorage.setItem('sj_note_intro','1');
-    setTimeout(()=>{
-      openSheet(`<div class="sheet-title"><span>开始使用</span><button class="x" data-act="closeSheet">✕</button></div>
-        <p class="bk-desc" style="font-size:13px;line-height:1.9">
-        · 速记：写字或拍照，一键保存<br>
-        · 待办：勾选后自动沉到底部，并按日期归档到「已完成」<br>
-        · 记账：记录后自动生成月度曲线，每月最后一天自动归档余额<br>
-        · 日历：点任意一天打标记<br>
-        · 右上角「⋯」里还有表格和备份<br>
-        数据只存在本机，建议定期导出备份。</p>
-        <div class="sheet-actions"><button class="btn-solid" data-act="closeSheet">知道了</button></div>`);
-    },600);
-  }
+  /* 首次使用的说明弹层已去掉，界面自己说话 */
 })();
 
 /* ================= 原生 App 桥接：通知自动记账 ================= */
