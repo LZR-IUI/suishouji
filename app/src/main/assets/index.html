@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 259 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=259;</script>
+<script>/* PAGE_VER 260 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=260;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -516,8 +516,10 @@ body.glassdark .nt-sz-b.on,body.dark .nt-sz-b.on{background:rgba(255,255,255,.28
 .nt-sep{width:1px;height:18px;background:rgba(0,0,0,.09);margin:0 2px;}
 .nt-c{width:22px;height:22px;border-radius:50%;border:1px solid rgba(255,255,255,.85);
   box-shadow:0 2px 6px -3px rgba(0,0,0,.45);}
-.note-rich{flex:1;min-height:120px;overflow-y:auto;padding:14px 16px calc(20px + var(--safe-b));
-  font-size:15px;line-height:1.8;color:var(--ink2);outline:none;-webkit-user-select:text;user-select:text;}
+.note-rich{flex:1;min-height:120px;overflow-y:auto;overflow-x:auto;padding:14px 16px calc(20px + var(--safe-b));
+  font-size:15px;line-height:1.8;color:var(--ink2);outline:none;-webkit-user-select:text;user-select:text;
+  scrollbar-width:none;}
+.note-rich::-webkit-scrollbar{width:0;height:0;display:none;}
 /* 只读态：正文只能看，不能选中、不能改，点「编辑」才放开 */
 #noteBody[contenteditable="false"]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}
 /* 正文外包一层，底部那颗拍照键就钉在它下沿，滚正文也不会跟着跑 */
@@ -572,8 +574,9 @@ body.nt-dragging .note-rich{caret-color:transparent;}
 .note-rich ul,.note-rich ol{margin:6px 0;padding-left:22px;}
 .note-rich li{margin:2px 0;}
 .note-rich:empty::before{content:attr(data-ph);color:var(--sub);}
-/* 笔记里的照片：图片本体按 data-img 存在 IndexedDB，正文里只留占位 id */
-.note-rich img.nt-photo{display:block;max-width:100%;height:auto;margin:0;border-radius:11px;
+/* 笔记里的照片：图片本体按 data-img 存在 IndexedDB，正文里只留占位 id
+   --ntz 是正文当前的缩放比例，图片跟着一起放大/缩小；放大后可左右拖着看 */
+.note-rich img.nt-photo{display:block;max-width:calc(100% * var(--ntz,1));height:auto;margin:0;border-radius:11px;
   border:1px solid rgba(255,255,255,.6);box-shadow:0 6px 18px -10px rgba(0,0,0,.45);}
 .note-rich .nt-fig{margin:10px 0;}
 .note-rich img.nt-photo.miss{min-height:64px;background:rgba(0,0,0,.06);border-style:dashed;}
@@ -5484,6 +5487,8 @@ try{ const v0=parseFloat(localStorage.getItem(NTZ.key)); if(v0>=NTZ.min&&v0<=NTZ
 function ntApplyZoom(){
   const b=$('#noteBody'); if(!b) return;
   b.style.zoom=(Math.abs(NTZ.z-1)<0.01)?'':String(NTZ.z);
+  // 照片用这个变量跟着一起放大，不然 max-width:100% 会把图卡回原来的宽度
+  b.style.setProperty('--ntz', String(NTZ.z));
   const p=$('#ntZpill'); if(p) p.textContent=Math.round(NTZ.z*100)+'%';
 }
 function ntZoomTip(){
@@ -10239,35 +10244,32 @@ $$('.tabbar .tab').forEach(t=>{
 
 // 文件选择
 let pendingTarget='quick';
-$('#fileCam').addEventListener('change',async function(){
-  const files=Array.from(this.files||[]);
-  if(files.length){
-    if(pendingTarget==='quick'){
-      await handleFiles(files,quickImages); renderQuickThumbs();
-    }else if(pendingTarget==='note'){
-      const ids=await handleFiles(files,[]);
-      if((ids||[]).length===1){ openShotEditor(ids[0],'new'); }
-      else (ids||[]).forEach(function(id){ ntInsertPhoto(id); });
-    }else if(editingMemo){
-      await handleFiles(files,editingMemo.images); renderMemoEditThumbs();
-    }
+/* 拍完/选完的照片统一从这里分发：先看是不是在笔记编辑器里，再按 pendingTarget 走，
+   免得 pendingTarget 被别的页面带偏，选完照片什么也不发生 */
+async function afterPick(files){
+  files=Array.from(files||[]);
+  if(!files.length) return;
+  const noteOn=!!(editingNote&&document.querySelector('#page-note.on'));
+  if(noteOn){
+    const ids=await handleFiles(files,[]);
+    if((ids||[]).length===1){ openShotEditor(ids[0],'new'); }
+    else (ids||[]).forEach(function(id){ ntInsertPhoto(id); });
+    return;
   }
-  this.value='';
+  if(pendingTarget==='quick'){
+    await handleFiles(files,quickImages); renderQuickThumbs(); return;
+  }
+  if(editingMemo){
+    await handleFiles(files,editingMemo.images); renderMemoEditThumbs();
+  }
+}
+$('#fileCam').addEventListener('change',async function(){
+  const files=Array.from(this.files||[]); this.value='';
+  await afterPick(files);
 });
 $('#fileAlbum').addEventListener('change',async function(){
-  const files=Array.from(this.files||[]);
-  if(files.length){
-    if(pendingTarget==='quick'){
-      await handleFiles(files,quickImages); renderQuickThumbs();
-    }else if(pendingTarget==='note'){
-      const ids=await handleFiles(files,[]);
-      if((ids||[]).length===1){ openShotEditor(ids[0],'new'); }
-      else (ids||[]).forEach(function(id){ ntInsertPhoto(id); });
-    }else if(editingMemo){
-      await handleFiles(files,editingMemo.images); renderMemoEditThumbs();
-    }
-  }
-  this.value='';
+  const files=Array.from(this.files||[]); this.value='';
+  await afterPick(files);
 });
 
 $('#fileBg').addEventListener('change',function(){
