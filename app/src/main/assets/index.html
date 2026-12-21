@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 262 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=262;</script>
+<script>/* PAGE_VER 264 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=264;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -37,6 +37,18 @@
   --shadow:0 16px 40px -26px rgba(26,40,34,.65), 0 2px 8px -6px rgba(26,40,34,.28);
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-t: env(safe-area-inset-top, 0px);
+  /* —— 骨架层的表面色，浅色默认值（经典主题）：玻璃/深色只在自己的块里换值 —— */
+  --phone-bg:#ededea;
+  --phone-shadow:0 40px 100px -50px rgba(30,44,38,.75), 0 0 0 1px rgba(255,255,255,.35);
+  --page-bg:rgba(244,245,242,.60);
+  --page-blur:blur(34px) saturate(1.7);
+  --topbar-img:linear-gradient(180deg, rgba(255,255,255,.34), rgba(255,255,255,0));
+  --topbar-blur:blur(10px) saturate(1.5);
+  --tab-ink:#a8a29a;
+  --tab-on:var(--accent);
+  --tab-on-sw:2;
+  --mask-bg:rgba(26,34,30,.22);
+  --mask-blur:blur(8px) saturate(1.2);
 }
 
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
@@ -72,12 +84,12 @@ textarea{resize:none;}
   height:100vh;
   height:100dvh;
   margin:0 auto;
-  background:#ededea;
+  background:var(--phone-bg);
   display:flex;
   flex-direction:column;
   overflow:hidden;
   isolation:isolate;
-  box-shadow:0 40px 100px -50px rgba(30,44,38,.75), 0 0 0 1px rgba(255,255,255,.35);
+  box-shadow:var(--phone-shadow);
 }
 @media (min-width:520px){
   .phone{height:calc(100dvh - 32px);margin:16px auto;border-radius:30px;}
@@ -110,9 +122,9 @@ textarea{resize:none;}
   align-items:flex-end;
   justify-content:space-between;
   gap:12px;
-  background:linear-gradient(180deg, rgba(255,255,255,.34), rgba(255,255,255,0));
-  -webkit-backdrop-filter:blur(10px) saturate(1.5);
-  backdrop-filter:blur(10px) saturate(1.5);
+  background:var(--topbar-img);
+  -webkit-backdrop-filter:var(--topbar-blur);
+  backdrop-filter:var(--topbar-blur);
   z-index:5;
 }
 .tb-title{display:flex;flex-direction:column;gap:2px;min-width:0;}
@@ -324,7 +336,7 @@ main{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;p
   position:absolute;inset:0;background:rgba(240,243,239,.30);
   -webkit-backdrop-filter:blur(13px) saturate(1.18);backdrop-filter:blur(13px) saturate(1.18);
 }
-body.dark .fp-dim,body.glassdark .fp-dim{background:rgba(9,15,14,.40);}
+
 body.glass .fp-dim{background:rgba(244,246,242,.26);}
 
 /* 球＝跟悬浮加号同一种淡玻璃圆：白雾底 + 一圈很淡的白边 + 深色图标 */
@@ -360,13 +372,13 @@ body.glass .fp-dim{background:rgba(244,246,242,.26);}
 }
 .fp-ball:active{transform:translate3d(-50%,-50%,0) scale(.93);}
 body.dark .fp-ball{
-  background-color:rgba(255,255,255,.16);
-  border:1px solid rgba(255,255,255,.22);
-  box-shadow:0 18px 32px -20px rgba(0,0,0,.95), inset 0 1px 0 rgba(255,255,255,.24);
+  background-color:var(--s5);
+  border:1px solid var(--s6);
+  box-shadow:0 18px 32px -20px rgba(0,0,0,.95), inset 0 1px 0 var(--s7);
 }
 body.dark .fp-ball svg{stroke:#f6fbf8;}
 body.dark .fp.on .fp-ball.sel{
-  background-color:rgba(255,255,255,.28);
+  background-color:var(--s8);
   box-shadow:0 0 0 4px rgba(255,255,255,.34), 0 18px 32px -18px rgba(0,0,0,.95);
 }
 /* ===== 查找：浮在页面上的小弹窗 ==== */
@@ -399,12 +411,12 @@ body.dark .fp.on .fp-ball.sel{
 .sr-clr svg{width:11px;height:11px;fill:none;stroke:currentColor;stroke-width:2.3;stroke-linecap:round;}
 .sr-body{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;margin-top:9px;padding:0 1px 2px;}
 body.dark .sr-pop{background-color:rgba(44,57,54,.84);
-  background-image:linear-gradient(160deg, rgba(255,255,255,.10) 0%, rgba(255,255,255,.02) 44%, rgba(255,255,255,0) 100%);
-  border-color:rgba(255,255,255,.16);}
-body.dark .sr-field{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.12);}
-body.dark .sr-clr{background:rgba(255,255,255,.13);}
-body.glassdark .sr-pop{background-color:rgba(52,66,62,.84);border-color:rgba(255,255,255,.16);}
-body.glassdark .sr-field{background:rgba(255,255,255,.09);}
+  background-image:linear-gradient(160deg, var(--s3) 0%, rgba(255,255,255,.02) 44%, rgba(255,255,255,0) 100%);
+  border-color:var(--s5);}
+
+body.dark .sr-clr{background:var(--s4);}
+
+
 .sr-hit{font-size:11.5px;color:var(--sub);letter-spacing:.4px;padding:2px 2px 9px;}
 .sr-row{display:block;width:100%;text-align:left;border-radius:14px;padding:11px 13px 10px;margin-bottom:7px;
   background-color:var(--glass,rgba(255,255,255,.66));
@@ -487,8 +499,8 @@ body.dark .sr-t b,body.dark .sr-s b{color:#e2a473;}
 .nt-fab .fab-tx{font-size:14.5px;letter-spacing:.3px;font-family:Georgia,'Times New Roman',serif;}
 .nt-fab:active{transform:scale(.93);}
 .nt-fab.on{background:rgba(47,106,81,.92);color:#fff;border-color:transparent;}
-body.glassdark .nt-fab,body.dark .nt-fab{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.28);color:#eef5f0;}
-body.glassdark .nt-fab.on,body.dark .nt-fab.on{background:rgba(47,106,81,.9);color:#fff;}
+
+
 .rt-panel{position:absolute;right:12px;bottom:calc(75px + var(--safe-b) + var(--kb,0px));z-index:9;
   display:none;flex-direction:column;gap:8px;padding:11px 12px;border-radius:18px;
   max-width:calc(100% - 24px);
@@ -499,7 +511,7 @@ body.glassdark .nt-fab.on,body.dark .nt-fab.on{background:rgba(47,106,81,.9);col
 .rp-row{display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none;}
 .rp-row::-webkit-scrollbar{display:none;}
 .rp-row>*{flex:none;}
-body.glassdark .rt-panel,body.dark .rt-panel{background:rgba(32,38,35,.9);border-color:rgba(255,255,255,.18);}
+body.glassdark .rt-panel,body.dark .rt-panel{background:rgba(32,38,35,.9);border-color:var(--s5);}
 .nt-b{width:30px;height:30px;border-radius:9px;font-size:14px;font-weight:700;color:var(--ink2);
   background:rgba(255,255,255,.5);border:1px solid rgba(255,255,255,.72);}
 .nt-b.on{background:rgba(47,106,81,.9);color:#fff;border-color:transparent;}
@@ -511,9 +523,9 @@ body.glassdark .rt-panel,body.dark .rt-panel{background:rgba(32,38,35,.9);border
   display:grid;place-items:center;letter-spacing:.2px;}
 .nt-sz-b.on{background:rgba(47,106,81,.9);color:#fff;}
 .nt-sz-b:active{transform:scale(.92);}
-body.glassdark .nt-sz,body.dark .nt-sz{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.22);}
-body.glassdark .nt-sz-b,body.dark .nt-sz-b{color:#e7efe9;}
-body.glassdark .nt-sz-b.on,body.dark .nt-sz-b.on{background:rgba(255,255,255,.28);color:#f6fbf8;}
+
+
+
 .nt-sep{width:1px;height:18px;background:rgba(0,0,0,.09);margin:0 2px;}
 .nt-c{width:22px;height:22px;border-radius:50%;border:1px solid rgba(255,255,255,.85);
   box-shadow:0 2px 6px -3px rgba(0,0,0,.45);}
@@ -534,7 +546,7 @@ body.glassdark .nt-sz-b.on,body.dark .nt-sz-b.on{background:rgba(255,255,255,.28
   -webkit-backdrop-filter:blur(14px) saturate(1.6);backdrop-filter:blur(14px) saturate(1.6);
   transition:opacity .18s ease,transform .18s ease;}
 .nt-zpill.on{opacity:1;transform:translateX(-50%) scale(1);}
-body.glassdark .nt-zpill,body.dark .nt-zpill{background:rgba(44,57,54,.86);border-color:rgba(255,255,255,.16);color:var(--ink);}
+body.glassdark .nt-zpill,body.dark .nt-zpill{background:rgba(44,57,54,.86);border-color:var(--s5);color:var(--ink);}
 .nt-cam{
   position:absolute;left:50%;bottom:calc(16px + var(--safe-b) + var(--kb,0px));transform:translateX(-50%);
   z-index:7;height:50px;padding:0 21px 0 17px;border-radius:25px;
@@ -553,9 +565,9 @@ body.glassdark .nt-zpill,body.dark .nt-zpill{background:rgba(44,57,54,.86);borde
 .nt-cam.hold{background:var(--accent);border-color:rgba(255,255,255,.35);color:#fff;
   box-shadow:0 14px 30px -12px rgba(30,70,55,.75);}
 .nt-cam.hold .nc-ic{color:#fff;}
-body.glassdark .nt-cam,body.dark .nt-cam{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.28);color:#eef5f0;
-  box-shadow:0 12px 28px -14px rgba(0,0,0,.7),0 1px 0 rgba(255,255,255,.16) inset;}
-body.glassdark .nt-cam .nc-ic,body.dark .nt-cam .nc-ic{color:#9fd0bd;}
+body.glassdark .nt-cam,body.dark .nt-cam{background:var(--s5);border-color:var(--s8);color:#eef5f0;
+  box-shadow:0 12px 28px -14px rgba(0,0,0,.7),0 1px 0 var(--s5) inset;}
+
 /* 拖动中的照片 */
 .note-rich img.nt-photo.dragging{opacity:.28;}
 .nt-ghost{position:fixed;z-index:9999;pointer-events:none;border-radius:11px;overflow:hidden;
@@ -585,10 +597,10 @@ body.nt-dragging .note-rich{caret-color:transparent;}
   white-space:nowrap;color:var(--ink2);background:rgba(255,255,255,.5);border:1px solid rgba(255,255,255,.72);
   display:inline-flex;align-items:center;gap:4px;}
 .nt-ph:active{transform:scale(.94);}
-body.glassdark .nt-ph,body.dark .nt-ph{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.22);color:#e7efe9;}
+
 body.glass .note-paper{background-color:rgba(255,255,255,.34);}
-body.glassdark .note-paper,body.dark .note-paper{background-color:rgba(255,255,255,.08);border-color:rgba(255,255,255,.16);}
-body.glassdark .note-rich,body.dark .note-rich{color:#dde7e1;}
+
+
 /* ===== 画板（速记长按加号） ===== */
 .pad-title{flex:1;font-size:16px;font-weight:600;color:var(--ink);padding-left:2px;}
 .nh-txt{flex:none;height:30px;padding:0 11px;margin-right:2px;border-radius:10px;font-size:12.5px;letter-spacing:.3px;color:var(--accent);background:var(--soft);}
@@ -599,7 +611,7 @@ body.glassdark .note-rich,body.dark .note-rich{color:#dde7e1;}
 #padCanvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;}
 #doBase,#doInk{position:absolute;inset:0;width:100%;height:100%;touch-action:none;}
 #doInk{z-index:2;}
-body.glassdark #page-doodle,body.dark #page-doodle{background:rgba(30,38,34,.86);}
+
 .pad-bar{flex:none;display:flex;align-items:center;gap:6px;padding:6px 10px calc(8px + var(--safe-b));flex-wrap:nowrap;}
 .pad-c{width:22px;height:22px;flex:none;border-radius:50%;border:1px solid rgba(255,255,255,.9);
   box-shadow:0 2px 6px -3px rgba(0,0,0,.5);padding:0;}
@@ -639,19 +651,19 @@ body.glassdark #page-doodle,body.dark #page-doodle{background:rgba(30,38,34,.86)
 .dt-acts button{flex:1;height:42px;border-radius:13px;font-size:14px;font-weight:600;
   background:rgba(0,0,0,.055);color:var(--ink);}
 .dt-acts button.ok{background:#2f6a51;color:#fff;}
-body.glassdark .dt-pop,body.dark .dt-pop{background:rgba(42,54,49,.94);border-color:rgba(255,255,255,.14);}
-body.glassdark .dt-in,body.dark .dt-in{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.14);color:#eaf1ec;}
-body.glassdark .dt-acts button,body.dark .dt-acts button{background:rgba(255,255,255,.12);color:#eaf1ec;}
-body.glassdark #page-pad,body.dark #page-pad{background:rgba(30,38,34,.86);}
-body.glassdark .pad-wrap,body.dark .pad-wrap{background:#222b27;border-color:rgba(255,255,255,.12);}
-body.glassdark .pad-b,body.dark .pad-b{background:rgba(255,255,255,.12);color:#dde7e1;}
+body.glassdark .dt-pop,body.dark .dt-pop{background:rgba(42,54,49,.94);border-color:var(--s4);}
+body.glassdark .dt-in,body.dark .dt-in{background:var(--s3);border-color:var(--s4);color:#eaf1ec;}
+
+
+
+
 /* 浅色玻璃下这几行字本来就淡，压深一点才看得出层次 */
 body.glass .fnav .cr,body.glass .fnav .cr-t{color:#31463c;}
 body.glass .fnav .cr.on{color:#fff;}
 body.glass .fcard .fv{color:#16311f;}
 body.glass .fcard .fs{color:#5c6e64;}
 body.glass .fcard .fic{background-color:rgba(61,106,85,.12);}
-body.glassdark .fcard,body.dark .fcard{background-color:rgba(255,255,255,.07);border-color:rgba(255,255,255,.12);}
+body.glassdark .fcard,body.dark .fcard{background-color:var(--s2);border-color:var(--s4);}
 body.glassdark .fnav .cr,body.dark .fnav .cr{color:#d9e5df;}
 
 /* ===== 自动记账检测条 ===== */
@@ -932,7 +944,7 @@ body.glassdark .fnav .cr,body.dark .fnav .cr{color:#d9e5df;}
 .mh-eye.off .slash{display:block;}
 .mh-eye:active{opacity:.55;}
 body.glass .mh-eye{color:rgba(11,21,16,.55);}
-body.glassdark .mh-eye,body.dark .mh-eye{color:rgba(255,255,255,.66);}
+
 .mh-value.masked{letter-spacing:3px;}
 .mh-sub{font-size:12px;opacity:.8;display:flex;gap:14px;}
 .chart-card{padding:14px 12px 12px;}
@@ -1100,7 +1112,7 @@ body.glassdark .mh-eye,body.dark .mh-eye{color:rgba(255,255,255,.66);}
   border:1px solid rgba(255,255,255,.72);transition:transform .14s ease,background .14s ease;}
 .cal-del:active{transform:scale(.92);}
 body.glass .cal-del{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.26);color:#f2f8f4;}
-body.dark .cal-del{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.14);color:var(--ink2);}
+body.dark .cal-del{background:var(--s2);border-color:var(--s4);color:var(--ink2);}
 .bday-emo{font-size:26px;text-align:center;margin:6px 0 8px;}
 .bday-t1{text-align:center;font-size:15px;font-weight:650;color:#8f3232;margin:0 0 5px;}
 .bday-t2{text-align:center;font-size:12px;color:var(--sub);margin:0 0 16px;}
@@ -1161,7 +1173,7 @@ body.dark .cal-del{background:rgba(255,255,255,.08);border-color:rgba(255,255,25
 body.kbup .tabbar{transform:translateY(120%);opacity:0;pointer-events:none;}
 .tab{
   flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;
-  padding:4px 0;color:#a8a29a;transition:.15s;
+  padding:4px 0;color:var(--tab-ink);transition:.15s;
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
   -webkit-tap-highlight-color:transparent;
   touch-action:none;-webkit-user-drag:none;
@@ -1169,8 +1181,8 @@ body.kbup .tabbar{transform:translateY(120%);opacity:0;pointer-events:none;}
 .tab .ic{display:block;height:22px;}
 .tab svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;}
 .tab .lb{font-size:10.5px;letter-spacing:.6px;}
-.tab.on{color:var(--accent);}
-.tab.on svg{stroke-width:2;}
+.tab.on{color:var(--tab-on);}
+.tab.on svg{stroke-width:var(--tab-on-sw);}
 
 /* 网页预览专用：返回上一级的临时按钮，装 APK 后不渲染 */
 #previewBack{
@@ -1181,7 +1193,7 @@ body.kbup .tabbar{transform:translateY(120%);opacity:0;pointer-events:none;}
   box-shadow:0 10px 22px -16px rgba(16,36,28,.5);
   cursor:pointer;user-select:none;
 }
-body.dark #previewBack{color:#e8f0ec;background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.24);}
+
 
 /* ===== 长按「记」：第一象限双球 ===== */
 /* 整层不做背景、不做模糊、不做淡入：少一层满屏要合成的图层，球动起来才不掉帧 */
@@ -1304,9 +1316,9 @@ body .ji-ball{-webkit-text-stroke:0;}
 /* ===== 子页面 ===== */
 .page{
   position:absolute;inset:0;z-index:40;
-  background:rgba(244,245,242,.60);
-  -webkit-backdrop-filter:blur(34px) saturate(1.7);
-  backdrop-filter:blur(34px) saturate(1.7);
+  background:var(--page-bg);
+  -webkit-backdrop-filter:var(--page-blur);
+  backdrop-filter:var(--page-blur);
   display:flex;flex-direction:column;
   transform:translateX(100%);
   transition:transform .3s cubic-bezier(.32,.72,0,1);
@@ -1355,10 +1367,10 @@ body .ji-ball{-webkit-text-stroke:0;}
 
 /* ===== 弹层 ===== */
 .mask{
-  position:absolute;inset:0;background:rgba(26,34,30,.22);z-index:60;
+  position:absolute;inset:0;background:var(--mask-bg);z-index:60;
   opacity:0;pointer-events:none;transition:opacity .25s;
-  -webkit-backdrop-filter:blur(8px) saturate(1.2);
-  backdrop-filter:blur(8px) saturate(1.2);
+  -webkit-backdrop-filter:var(--mask-blur);
+  backdrop-filter:var(--mask-blur);
 }
 .mask.on{opacity:1;pointer-events:auto;}
 .sheet{
@@ -1451,8 +1463,8 @@ body.glassdark .sheet.mid .tn-box,body.dark .sheet.mid .tn-box,.sheet.mid .tn-bo
   -webkit-user-select:text;user-select:text;}
 .tn-box:focus{border-color:rgba(47,106,81,.5);background:rgba(255,255,255,.85);}
 .tn-box.sm{min-height:64px;}
-body.glassdark .tn-box,body.dark .tn-box{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.16);color:#dde7e1;}
-body.glassdark .tn-box:focus,body.dark .tn-box:focus{background:rgba(255,255,255,.16);}
+body.glassdark .tn-box,body.dark .tn-box{background:var(--s3);border-color:var(--s5);color:#dde7e1;}
+body.glassdark .tn-box:focus,body.dark .tn-box:focus{background:var(--s5);}
 .tl-note.empty{color:var(--sub);}
 .tl-proj{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:5px;}
 .tl-proj-n{font-size:12px;font-weight:700;color:#33475c;word-break:break-word;}
@@ -1729,9 +1741,9 @@ body.recording .rec-preview{display:block;}
 .td-voice.playing .wi path:nth-child(3){animation-delay:.24s;}
 @keyframes vw{0%,100%{opacity:.28;}50%{opacity:1;}}
 body.glass .td-voice{background:rgba(255,255,255,.42);border-color:rgba(255,255,255,.6);}
-body.dark .td-voice{background:rgba(255,255,255,.11);border-color:rgba(255,255,255,.15);color:rgba(255,255,255,.86);}
+body.dark .td-voice{background:var(--s4);border-color:var(--s4);color:rgba(255,255,255,.86);}
 body.dark .td-voice .vd{color:rgba(255,255,255,.55);}
-body.dark .td-voice.playing{background:rgba(255,255,255,.2);}
+body.dark .td-voice.playing{background:var(--s6);}
 .tv-miss{color:var(--sub);font-size:13px;}
 body.dark .tv-miss{color:rgba(255,255,255,.5);}
 /* 备忘编辑页：全屏正文 */
@@ -1831,10 +1843,7 @@ body.glass{
     0 8px 18px -12px rgba(14,32,26,.22),
     var(--gs-hi);
 }
-/* 屏幕四周留一道玻璃边框的反光，整块看起来是一整片 */
-body.glass .phone{
-  box-shadow:inset 0 0 0 1px rgba(255,255,255,.5), inset 0 1px 0 rgba(255,255,255,.7), 0 40px 100px -50px rgba(30,44,38,.75);
-}
+/* 屏幕四周留一道玻璃边框的反光（见顶部 --phone-shadow） */
 /* 玻璃模式下整块屏幕是一张通体玻璃：一层柔和的顶光 + 底部反光，从状态栏一直铺到小白条 */
 /* 背后藏一盏柔光灯：左上大团漫射光、右下弱补光，玻璃才有东西可透、可糊、可泛光 */
 body.glass .fog::before{
@@ -1880,11 +1889,6 @@ body.glass .money-hero .mh-tag{
 }
 
 /* —— ② 弹层：最厚的一块玻璃（还是同一种） —— */
-body.glass .mask{
-  background:rgba(16,26,22,.14);
-  -webkit-backdrop-filter:blur(var(--frost-s)) saturate(1.2);
-  backdrop-filter:blur(var(--frost-s)) saturate(1.2);
-}
 body.glass .sheet{
   background-color:rgba(255,255,255,.30);
   background-image:var(--gs-img);
@@ -2145,18 +2149,9 @@ body.glass .cal-hint,
 body.glass .tl-tip,
 body.glass .tl-sum,
 body.glass .cal-week span{color:#54604f;}
-body.glass .tab{color:#69735f;}
 body.glass .composer textarea::placeholder{color:rgba(62,74,64,.66);}
 
 /* —— ⑧ 顶栏 / 底栏：不单独成层，状态栏与小白条都算在通体背景里 —— */
-body.glass .topbar{
-  background:none;border-bottom:0;box-shadow:none;
-  -webkit-backdrop-filter:none;backdrop-filter:none;
-}
-body.glass .tabbar{
-  background:none;border-top:0;box-shadow:none;
-  -webkit-backdrop-filter:none;backdrop-filter:none;
-}
 
 /* —— ⑨ 出差汇总：整块当成一整片玻璃，只留发丝线分区 —— */
 body.glass .trip-all .trip-sum{
@@ -2278,9 +2273,6 @@ body.glass .tb-btn{background-color:rgba(255,255,255,.14);border-color:rgba(255,
 body.glass .tb-btn:active{background-color:rgba(255,255,255,.24);}
 body.glass .tb-btn.solid{background-color:rgba(255,255,255,.22);color:#f7fbf9;}
 body.glass .sub-btn.pickable{color:#eaf6ef;border-color:rgba(255,255,255,.34);}
-body.glass .tab{color:rgba(236,245,240,.62);}
-body.glass .tab.on{color:#ffffff;}
-body.glass .tab svg{stroke:currentColor;}
 
 /* ===== 全局字重：整体压重一档（Android WebView 下 500 会被回落到 Regular，所以再补一点描边） ===== */
 body{font-weight:500;}
@@ -2481,46 +2473,21 @@ body.glass .fab::after{display:none;}
 
 /* —— 1. 底色：不管当前用的是哪张壁纸/哪个预设，都在雾层上盖一层深色玻璃，
        壁纸的颜色会从下面透出来一点，成为「柔光」的色源（色板见文件顶部 body.dark） —— */
-body.dark .fog::before{
-  background:linear-gradient(166deg,
-    rgba(10,16,15,.90) 0%,
-    rgba(14,22,20,.86) 42%,
-    rgba(11,18,17,.88) 70%,
-    rgba(8,13,12,.93) 100%);
-  animation:none;
-}
-body.dark .fog::after{opacity:.13;}
+
+
 
 /* —— 2. 深色调色板：已统一提到文件顶部 body.dark{…}，这里不再重复定义 —— */
 
 /* —— 3. 卡片：薄薄一层浅玻璃浮在深底上 —— */
-body.dark .card,
-body.dark .memo,
-body.dark .note-card,
-body.dark .todo,
-body.dark .fd-day,
-body.dark .quick-add,
-body.dark .tool,
-body.dark .money-hero{
-  -webkit-backdrop-filter:blur(var(--frost)) saturate(1.18);
-  backdrop-filter:blur(var(--frost)) saturate(1.18);
-}
-body.dark .tool:active{background-color:rgba(255,255,255,.14);}
-body.dark .money-hero .mh-value{color:#f3f8f5;}
-body.dark .money-hero .mh-note,
-body.dark .money-hero .mh-sub{color:var(--sub);}
+
+
+
+
 
 /* —— 4. 弹层：深玻璃，不是奶白 —— */
-body.dark .sheet{
-  background-color:rgba(22,30,28,.74);
-  border-top:1px solid rgba(255,255,255,.12);
-  -webkit-backdrop-filter:blur(var(--frost-l)) saturate(1.22) brightness(.96);
-  backdrop-filter:blur(var(--frost-l)) saturate(1.22) brightness(.96);
-}
-body.dark .sheet.on{
-  box-shadow:0 -20px 44px -30px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.14);
-}
-body.dark .sheet-grip{background:rgba(255,255,255,.26);}
+
+
+
 body.dark .sheet h2,
 body.dark .sheet .sh-t{color:#f1f7f4;}
 
@@ -2551,8 +2518,8 @@ body.dark .c-btn,
 body.dark .flow-jump button,
 body.dark .ft-item.on,
 body.dark .memo-audio .pa-ic{
-  background-color:rgba(255,255,255,.10);
-  border:1px solid rgba(255,255,255,.16);
+  background-color:var(--s3);
+  border:1px solid var(--s5);
   color:var(--ink);
   -webkit-backdrop-filter:blur(var(--frost-s)) saturate(1.16);
   backdrop-filter:blur(var(--frost-s)) saturate(1.16);
@@ -2567,8 +2534,8 @@ body.dark .btn-primary,
 body.dark .btn-solid,
 body.dark .cj-btn,
 body.dark .tb-btn.solid{
-  background-color:rgba(255,255,255,.22);
-  border-color:rgba(255,255,255,.3);
+  background-color:var(--s6);
+  border-color:var(--s8);
   color:#f6fbf8;
 }
 body.dark .icon-btn:active,
@@ -2584,8 +2551,7 @@ body.dark .jump-btn:active,
 body.dark .cj-btn:active,
 body.dark .btn-primary:active,
 body.dark .chip.on:active{background-color:rgba(255,255,255,.32);}
-body.dark .q-fab svg,
-body.dark .bill-fab svg{stroke:#f2f8f4;}
+
 
 /* —— 6. 输入框 —— */
 body.dark .jump-input,
@@ -2593,8 +2559,8 @@ body.dark .flow-jump input,
 body.dark .sheet-input,
 body.dark .quick-add input,
 body.dark .composer textarea{
-  background-color:rgba(255,255,255,.08);
-  border:1px solid rgba(255,255,255,.14);
+  background-color:var(--s2);
+  border:1px solid var(--s4);
   color:#eef5f1;
   box-shadow:none;
 }
@@ -2609,26 +2575,26 @@ body.dark .pt-in::placeholder{color:rgba(234,242,238,.42);}
 /* —— 6b. 出差统计弹窗里「项目信息」那一块 ——
    浅色下用的是接近纯白的输入框底，深色下字被换成近白，白底白字直接看不见。
    统一压成深玻璃：深底、浅字、深色描边，聚焦时只提亮一档。 */
-body.dark .proj-tpl{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.10);}
-body.dark .proj-tpl .pt-h .eg{color:rgba(234,242,238,.44);}
+body.dark .proj-tpl{background:var(--s1);border-color:var(--s3);}
+
 body.dark .proj-tpl .pt-in{
-  background-color:rgba(255,255,255,.08);
-  border-color:rgba(255,255,255,.13);
+  background-color:var(--s2);
+  border-color:var(--s4);
   color:var(--ink);
   box-shadow:none;
 }
 body.dark .proj-tpl .pt-in::placeholder{color:rgba(234,242,238,.38);}
 body.dark .proj-tpl .pt-in:focus{
-  background-color:rgba(255,255,255,.15);
-  border-color:rgba(255,255,255,.30);
+  background-color:var(--s4);
+  border-color:var(--s8);
 }
 body.dark .proj-tpl .pt-seg button{
-  background-color:rgba(255,255,255,.08);
-  border-color:rgba(255,255,255,.13);
+  background-color:var(--s2);
+  border-color:var(--s4);
   color:var(--ink2);
 }
 body.dark .proj-tpl .pt-seg button.on{
-  background-color:rgba(255,255,255,.22);
+  background-color:var(--s6);
   border-color:rgba(255,255,255,.34);
   color:#fff;
 }
@@ -2637,43 +2603,42 @@ body.dark .proj-tpl .pt-seg button.on{
    浅色下是一整块接近纯白的玻璃，深色下没跟着换底色，就变成白条 + 白字。 */
 body.dark .trip-bar{
   background-color:rgba(44,57,54,.88);
-  border-color:rgba(255,255,255,.16);
-  box-shadow:0 18px 34px -20px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.10);
+  border-color:var(--s5);
+  box-shadow:0 18px 34px -20px rgba(0,0,0,.9), inset 0 1px 0 var(--s3);
 }
 body.dark .trip-bar .tb-n{color:var(--ink);}
-body.dark .trip-bar .tb-btn.ghost{background-color:rgba(255,255,255,.10);color:var(--ink2);}
+body.dark .trip-bar .tb-btn.ghost{background-color:var(--s3);color:var(--ink2);}
 body.dark .trip-bar .tb-btn.solid{background-color:var(--accent);color:#14181b;}
 
 /* —— 7. 记账 —— */
 body.dark .ch-wechat{background:rgba(7,193,96,.16);color:#7fe0aa;}
 body.dark .ch-alipay{background:rgba(22,119,255,.18);color:#8ab8f0;}
 body.dark .ch-bank{background:rgba(176,125,52,.20);color:#e3b880;}
-body.dark .ch-manual{background:rgba(255,255,255,.08);color:#c3cdc8;}
+body.dark .ch-manual{background:var(--s2);color:#c3cdc8;}
 body.dark .fd-day .arw,
 body.dark .list-tip,
 body.dark .note-meta .time{color:var(--sub);}
 
 /* —— 8. 日历 —— */
-body.dark .cal-cell .d{color:#e7efeb;}
-body.dark .cal-cell.dim .d{color:#7b8883;}
-body.dark .cal-cell .lu{color:#8d9a95;}
-body.dark .cal-cell .lu.hol{color:#e08882;}
-body.dark .cal-cell .lu.gq{color:#d8b972;}
-body.dark .cal-cell .lu.m{color:#8d9a95;}
-body.dark .cal-cell.dim .lu{color:#6d7a75;}
+
+
+
+
+
+
+
 body.dark .cal-cell.today .d{
-  background:rgba(255,255,255,.14);color:#ffffff;
+  background:var(--s4);color:#ffffff;
   border:1px solid rgba(255,255,255,.42);
 }
-body.dark .cal-cell.today .lu{color:#d6dcdf;}
+
 body.dark .cal-cell.bd .d{
   background:rgba(240,153,143,.16);color:#ffd9d3;
   border:1px solid rgba(240,153,143,.45);
 }
-body.dark .cal-cell.bd .d,
-body.dark .cal-cell.bd .lu{color:#f6b3aa;}
+
 body.dark .cal-cell.sel .d{
-  background:rgba(255,255,255,.28);color:#ffffff;
+  background:var(--s8);color:#ffffff;
   border:1px solid rgba(255,255,255,.55);
 }
 body.dark .cal-cell.focus .d{background:none;border:1px solid rgba(255,255,255,.5);color:#ffffff;}
@@ -2706,15 +2671,15 @@ body.dark .trip-stat.base .n{color:#cfdad4;}
 body.dark .trip-stat.base .l{color:var(--sub);}
 body.dark .trip-stat .l,
 body.dark .tstat-tip{color:var(--sub);}
-body.dark .trip-all .trip-sum{background:rgba(255,255,255,.05);}
-body.dark .tl-list .tl-row{border-top:1px solid rgba(255,255,255,.09);}
-body.dark .tl-list .tl-row:active{background:rgba(255,255,255,.10);}
+body.dark .trip-all .trip-sum{background:var(--s1);}
+body.dark .tl-list .tl-row{border-top:1px solid var(--s3);}
+body.dark .tl-list .tl-row:active{background:var(--s3);}
 body.dark .tl-d{color:#e8edef;}
 body.dark .tl-proj-n{color:#c8d6e2;}
 body.dark .tl-week b{color:#ecc78f;}
 body.dark .tl-kind.k-run{background:rgba(214,166,66,.22);color:#f1d49c;}
 body.dark .tl-kind.k-fix{background:rgba(120,166,214,.24);color:#a9cbec;}
-body.dark .tl-n{background:rgba(255,255,255,.14);color:#eef2f4;}
+body.dark .tl-n{background:var(--s4);color:#eef2f4;}
 body.dark .tl-wk{background:rgba(206,166,102,.24);color:#eccf9c;}
 body.dark .trip-view .pill{color:#d8e5df;}
 body.dark .trip-view .pill.rest{background:rgba(206,164,102,.26);color:#eccf9c;}
@@ -2766,17 +2731,8 @@ body.dark .gband-b{
 }
 
 /* —— 12. 长按的两颗球：深底上保持「亮玻璃」，字用深色，才像一颗发光的水滴 —— */
-body.dark .ji-ball{
-  background-color:rgba(255,255,255,.30);
-  background-image:radial-gradient(64% 54% at 30% 16%, rgba(255,255,255,.52) 0%, rgba(255,255,255,.06) 72%);
-  border:1px solid rgba(255,255,255,.34);
-  box-shadow:0 14px 26px -18px rgba(0,0,0,.9);
-  color:#0d1b16;
-}
-body.dark .ji-pick.open .ji-ball.sel{
-  background-color:rgba(255,255,255,.46);
-  border-color:rgba(255,255,255,.52);
-}
+
+
 /* ===================================================================== */
 /* —— 14. 收口：深色下把还偏亮/偏暗的旧组件收回深玻璃 —— */
 /* ===================================================================== */
@@ -2785,78 +2741,60 @@ body.dark .ji-pick.open .ji-ball.sel{
 
 /* 流水行：原来 46% 白 + 62% 白渐变，看着像灰塑料块，改成深玻璃 + 一点点顶部柔光 */
 body.dark .entry{
-  background-color:rgba(255,255,255,.065);
-  background-image:linear-gradient(160deg, rgba(255,255,255,.06) 0%, rgba(255,255,255,.018) 46%, rgba(255,255,255,0) 80%);
-  border:1px solid rgba(255,255,255,.11);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.07);
+  background-color:var(--s2);
+  background-image:linear-gradient(160deg, var(--s1) 0%, rgba(255,255,255,.018) 46%, rgba(255,255,255,0) 80%);
+  border:1px solid var(--s4);
+  box-shadow:inset 0 1px 0 var(--s2);
   -webkit-backdrop-filter:blur(var(--frost-s)) saturate(1.12);
   backdrop-filter:blur(var(--frost-s)) saturate(1.12);
 }
 body.dark .entry .etxt .n{color:#f1f7f4;}
-body.dark .entry .etxt .d{color:#a3b0aa;}
-body.dark .eg-head{color:#9daba5;}
+
+
 
 /* 「查看流水详情」虚线按钮 */
 body.dark .list-more{
-  background-color:rgba(255,255,255,.07);
+  background-color:var(--s2);
   border:1px dashed rgba(150,215,182,.34);
   color:#9fdcbf;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.06);
+  box-shadow:inset 0 1px 0 var(--s1);
 }
 
 /* 弹层里的次要按钮「取消」等 */
-body.dark .btn-ghost{
-  background-color:rgba(255,255,255,.10);
-  border:1px solid rgba(255,255,255,.16);
-  color:var(--ink2);
-}
-body.dark .btn-ghost:active{background-color:rgba(255,255,255,.18);}
+
+
 
 /* 悬浮加号：淡玻璃圆 + 白十字，别做成灰饼 */
 body.dark .q-fab,
 body.dark .bill-fab{
-  background-color:rgba(255,255,255,.16);
-  border:1px solid rgba(255,255,255,.22);
-  box-shadow:0 18px 32px -20px rgba(0,0,0,.95), inset 0 1px 0 rgba(255,255,255,.24);
+  background-color:var(--s5);
+  border:1px solid var(--s6);
+  box-shadow:0 18px 32px -20px rgba(0,0,0,.95), inset 0 1px 0 var(--s7);
 }
-body.dark .q-fab svg,
-body.dark .bill-fab svg{stroke:#f6fbf8;}
+
 body.dark .q-fab:active,
-body.dark .bill-fab:active{background-color:rgba(255,255,255,.26);}
+body.dark .bill-fab:active{background-color:var(--s7);}
 
 /* 弹层：顶部加一层柔光，别是一整块死板深灰 */
-body.dark .sheet{
-  background-color:rgba(24,32,30,.76);
-  background-image:radial-gradient(124% 64% at 50% 0%, rgba(255,255,255,.085) 0%, rgba(255,255,255,.028) 44%, rgba(255,255,255,0) 74%);
-  border-top:1px solid rgba(255,255,255,.16);
-}
+
 /* ===================================================================== */
 /* —— 15. 深色收口之二：去掉壁纸的暖橄榄味、余额卡换玻璃、遮罩压深 —— */
 /* ===================================================================== */
 
 /* 雾层：偏冷一点，避免深色底下透出橄榄绿/土黄 */
-body.dark .fog::before{
-  background:linear-gradient(166deg,
-    rgba(28,39,37,.74) 0%,
-    rgba(33,45,42,.66) 44%,
-    rgba(28,40,38,.70) 72%,
-    rgba(23,33,31,.80) 100%);
-  animation:none;
-}
-body.dark .fog::after{opacity:.10;}
+
+
 
 /* 余额卡原来是实心墨绿，改成和卡片同一种深玻璃 */
 body.dark .money-hero{
-  background-color:rgba(255,255,255,.07);
-  background-image:linear-gradient(150deg, rgba(255,255,255,.10) 0%, rgba(255,255,255,.02) 46%, rgba(255,255,255,0) 78%);
-  border:1px solid rgba(255,255,255,.12);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.08), 0 16px 34px -28px rgba(0,0,0,.9);
+  background-color:var(--s2);
+  background-image:linear-gradient(150deg, var(--s3) 0%, rgba(255,255,255,.02) 46%, rgba(255,255,255,0) 78%);
+  border:1px solid var(--s4);
+  box-shadow:inset 0 1px 0 var(--s2), 0 16px 34px -28px rgba(0,0,0,.9);
   -webkit-backdrop-filter:blur(var(--frost)) saturate(1.16);
   backdrop-filter:blur(var(--frost)) saturate(1.16);
 }
-body.dark .money-hero .mh-label,
-body.dark .money-hero .mh-note,
-body.dark .money-hero .mh-sub{color:#a7b4ae;}
+
 
 /* 卡片统一：稍厚一点的填充 + 顶边一丝高光，才不会看着像灰饼（填充值见顶部色板 --gs-bg） */
 body.dark .card,
@@ -2869,45 +2807,26 @@ body.dark .tool,
 body.dark .ty-month,
 body.dark .bk-list > a,
 body.dark .bk-list > span{
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.08), 0 14px 30px -28px rgba(0,0,0,.9);
+  box-shadow:inset 0 1px 0 var(--s2), 0 14px 30px -28px rgba(0,0,0,.9);
 }
 
-/* 弹层遮罩：压深，让弹层从背景里浮出来 */
-body.dark .mask{
-  background:rgba(5,9,9,.46);
-  -webkit-backdrop-filter:blur(var(--frost-s)) saturate(1.1);
-  backdrop-filter:blur(var(--frost-s)) saturate(1.1);
-}
+/* 弹层遮罩：压深，让弹层从背景里浮出来（值见顶部 --mask-bg/--mask-blur） */
 
 /* 输入框占位字再亮一点 */
-body.dark input::placeholder,
-body.dark textarea::placeholder{color:rgba(234,242,238,.5);}
+
 /* ===================================================================== */
-/* —— 16. 关键：.phone 原来写死 #ededea 的浅底，卡片 backdrop 一直在糊这块亮面 —— */
+/* —— 16. 外框/子页底色：已收进顶部 --phone-bg / --page-bg —— */
 /* ===================================================================== */
-body.dark .phone{
-  background:#1b2422;
-  box-shadow:inset 0 0 0 1px rgba(255,255,255,.10), 0 40px 100px -50px rgba(0,0,0,.9);
-}
-body.dark .page{background:transparent;}
 /* ===================================================================== */
 /* —— 17. 深色玻璃整体调浅：不是纯黑，是一层压暗的雾面玻璃（色板见顶部 body.dark） —— */
 /* ===================================================================== */
-body.dark .fog::after{opacity:.14;}
-body.dark .fog::before{
-  background:linear-gradient(166deg,
-    rgba(43,55,52,.955) 0%,
-    rgba(39,51,48,.955) 44%,
-    rgba(33,43,41,.96) 72%,
-    rgba(27,36,34,.965) 100%);
-  animation:none;
-}
-body.dark .entry{background-color:rgba(255,255,255,.10);}
-body.dark .sheet{background-color:rgba(44,57,54,.80);}
-body.dark .q-fab,
-body.dark .bill-fab{background-color:rgba(255,255,255,.20);}
+
+
+
+
+
 /* 深色下四团彩色雾球太亮，把整片底色提灰了：只留很淡一层柔光 */
-body.dark .fog i{opacity:.26;filter:blur(64px) saturate(.85);}
+
 /* 深色下正文以外的说明字再提一档亮度 */
 body.dark .money-hero .mh-label,
 body.dark .money-hero .mh-note,
@@ -2974,8 +2893,6 @@ body.glass:not(.dark) .sub-btn.pickable{
   background-color:rgba(255,255,255,.56);
   border-color:rgba(255,255,255,.76);
 }
-body.glass:not(.dark) .tab{color:#6d7669;}
-body.glass:not(.dark) .tab.on{color:var(--ink);}
 /* ===================================================================== */
 /* —— 19. 整屏一片均匀浅雾：去掉上白/中黄/下白的三段色差 —— */
 /* ===================================================================== */
@@ -3120,8 +3037,7 @@ body.glass:not(.dark) .gband-b{
 
 /* ===== HyperOS 4 深色主题：中性分层、实色卡片、大圆角、无彩色玻璃 ===== */
 /* ===================================================================== */
-body.dark .phone{background:#0f1215;box-shadow:none;}
-body.dark .page{background:transparent;}
+/* 外框/子页底色见顶部 --phone-bg / --page-bg */
 
 /* 背景：深灰色柔光雾玻璃 —— 深灰底 + 几团灰白光晕 + 细颗粒。
    用户自己选了壁纸时换成一层薄纱，壁纸照常看得见。 */
@@ -3147,23 +3063,18 @@ body.dark .fog.veil::before{
 }
 body.dark .fog::after{opacity:.1;}
 
-/* 顶栏：跟底色同一路渐变收边，不出分割线、不成黑条 */
-body.dark .topbar{
-  background:linear-gradient(180deg, rgba(21,25,29,.72) 0%, rgba(18,21,25,.42) 62%, rgba(18,21,25,0) 100%);
-  -webkit-backdrop-filter:blur(18px) saturate(1.1);backdrop-filter:blur(18px) saturate(1.1);
-  border-bottom:0;
-}
+/* 顶栏：跟底色同一路渐变收边，不出分割线、不成黑条（渐变见顶部 --topbar-img） */
 body.dark .tb-title h1{font-weight:600;letter-spacing:.2px;}
 body.dark .tb-title .sub{color:rgba(255,255,255,.42);}
-body.dark .sub-btn{border-color:rgba(255,255,255,.1);color:rgba(255,255,255,.6);}
-body.dark .sub-btn.pickable{color:var(--accent2);border-color:rgba(255,255,255,.26);}
+body.dark .sub-btn{border-color:var(--s3);color:rgba(255,255,255,.6);}
+body.dark .sub-btn.pickable{color:var(--accent2);border-color:var(--s7);}
 body.dark .icon-btn{
-  background:rgba(255,255,255,.075);border:1px solid rgba(255,255,255,.09);
-  box-shadow:0 1px 0 rgba(255,255,255,.05) inset;
+  background:var(--s2);border:1px solid var(--s3);
+  box-shadow:0 1px 0 var(--s1) inset;
   -webkit-backdrop-filter:blur(18px) saturate(1.15);backdrop-filter:blur(18px) saturate(1.15);
 }
 body.dark .icon-btn svg{stroke:var(--ink2);}
-body.dark #previewBack{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.1);color:var(--ink);}
+body.dark #previewBack{background:var(--s2);border-color:var(--s3);color:var(--ink);}
 
 /* 卡片：一层薄薄的白玻璃浮在深灰雾上，靠描边和顶光分层 */
 body.dark .card,
@@ -3177,24 +3088,24 @@ body.dark .ty-month,
 body.dark .bk-list > a,
 body.dark .bk-list > span,
 body.dark .fgrid .fcard{
-  background-color:rgba(255,255,255,.055);
+  background-color:var(--s1);
   background-image:none;
-  border:1px solid rgba(255,255,255,.075);
-  box-shadow:0 1px 0 rgba(255,255,255,.055) inset, 0 12px 26px -24px rgba(0,0,0,.9);
+  border:1px solid var(--s2);
+  box-shadow:0 1px 0 var(--s1) inset, 0 12px 26px -24px rgba(0,0,0,.9);
   -webkit-backdrop-filter:blur(18px) saturate(1.12);backdrop-filter:blur(18px) saturate(1.12);
 }
-body.dark .entry{background-color:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.055);}
-body.dark .tool{background-color:rgba(255,255,255,.07);border-color:rgba(255,255,255,.09);border-radius:14px;color:var(--ink);}
-body.dark .tool:active{background-color:rgba(255,255,255,.13);}
+body.dark .entry{background-color:var(--s1);border:1px solid var(--s1);}
+body.dark .tool{background-color:var(--s2);border-color:var(--s3);border-radius:14px;color:var(--ink);}
+body.dark .tool:active{background-color:var(--s4);}
 body.dark .tool svg{stroke:var(--ink2);}
-body.dark .fgrid .fcard{background-color:rgba(255,255,255,.05);border-radius:16px;}
+body.dark .fgrid .fcard{background-color:var(--s1);border-radius:16px;}
 body.dark .fcard.add{background-color:rgba(255,255,255,.015);border-style:dashed;box-shadow:none;}
 
 /* 当前余额：HyperOS 的首卡带一层极淡主色光 */
 body.dark .money-hero{
-  background-color:rgba(255,255,255,.045);
-  background-image:linear-gradient(158deg, rgba(255,255,255,.13) 0%, rgba(255,255,255,.03) 48%, rgba(255,255,255,0) 74%);
-  border-color:rgba(255,255,255,.14);
+  background-color:var(--s1);
+  background-image:linear-gradient(158deg, var(--s4) 0%, rgba(255,255,255,.03) 48%, rgba(255,255,255,0) 74%);
+  border-color:var(--s4);
 }
 body.dark .money-hero .mh-label,
 body.dark .money-hero .mh-note,
@@ -3202,7 +3113,7 @@ body.dark .money-hero .mh-sub,
 body.dark .money-hero .mh-more,
 body.dark .money-hero .mh-hint{color:rgba(255,255,255,.56);}
 body.dark .money-hero .mh-value{color:#f4f8f6;text-shadow:none;}
-body.dark .money-hero .mh-tag{color:rgba(255,255,255,.42);border-color:rgba(255,255,255,.1);background:rgba(255,255,255,.05);}
+body.dark .money-hero .mh-tag{color:rgba(255,255,255,.42);border-color:var(--s3);background:var(--s1);}
 body.dark .mh-eye{color:rgba(255,255,255,.5);}
 
 /* 章节标题：小、淡、留白 */
@@ -3218,16 +3129,16 @@ body.dark .cj-in,body.dark .yjump,body.dark .ynav,body.dark .seg,body.dark .seg 
 body.dark .trip-type button,body.dark .trip-seg button,body.dark .lk-seg button,
 body.dark .sheet-input,body.dark .jump-input,body.dark .quick-add input,
 body.dark .composer textarea,body.dark .tn-box,body.dark .dt-in,body.dark .cj-btn{
-  background-color:rgba(255,255,255,.06);
-  border:1px solid rgba(255,255,255,.07);
+  background-color:var(--s1);
+  border:1px solid var(--s2);
   color:var(--ink);
   box-shadow:none;
   -webkit-backdrop-filter:none;backdrop-filter:none;
 }
 body.dark .chip.on,body.dark .seg button.on,body.dark .trip-type button.on,
 body.dark .trip-seg button.on,body.dark .lk-seg button.on,body.dark .cal-lu.on{
-  background-color:rgba(255,255,255,.16);
-  border-color:rgba(255,255,255,.3);
+  background-color:var(--s5);
+  border-color:var(--s8);
   color:#ffffff;
 }
 
@@ -3241,58 +3152,45 @@ body.dark .fab,body.dark .q-fab,body.dark .bill-fab,body.dark .plus{
 }
 body.dark .fab svg,body.dark .q-fab svg,body.dark .bill-fab svg,body.dark .plus svg{stroke:#14181b;}
 
-/* 底栏：完全并入底色，不再是一条独立的栏 */
-body.dark .tabbar{
-  background:transparent;
-  border:0;
-  border-radius:0;
-  margin:0;
-  padding:8px 6px calc(6px + var(--safe-b));
-  box-shadow:none;
-  -webkit-backdrop-filter:none;backdrop-filter:none;
-}
-body.dark .tab{color:rgba(255,255,255,.4);}
-body.dark .tab.on{color:var(--accent);}
-body.dark .tab.on svg{stroke-width:2.1;}
+/* 底栏：完全并入底色，不再是一条独立的栏（tab 字色见顶部 --tab-ink/--tab-on） */
 
 /* 弹层 */
-body.dark .mask{background:rgba(0,0,0,.5);}
 body.dark .sheet{
   background-color:rgba(26,30,34,.9);
-  background-image:linear-gradient(180deg, rgba(255,255,255,.05) 0%, rgba(255,255,255,0) 30%);
-  border-top:1px solid rgba(255,255,255,.08);
+  background-image:linear-gradient(180deg, var(--s1) 0%, rgba(255,255,255,0) 30%);
+  border-top:1px solid var(--s2);
   -webkit-backdrop-filter:blur(38px) saturate(1.25);backdrop-filter:blur(38px) saturate(1.25);
 }
-body.dark .sheet.on{box-shadow:0 -18px 40px -24px rgba(0,0,0,.95), 0 1px 0 rgba(255,255,255,.06) inset;}
-body.dark .sheet.mid{background-color:rgba(30,34,38,.94);border:1px solid rgba(255,255,255,.09);}
-body.dark .sheet-grip{background:rgba(255,255,255,.2);}
-body.dark .btn-ghost{background-color:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);color:var(--ink);}
-body.dark .btn-ghost:active{background-color:rgba(255,255,255,.12);}
+body.dark .sheet.on{box-shadow:0 -18px 40px -24px rgba(0,0,0,.95), 0 1px 0 var(--s1) inset;}
+body.dark .sheet.mid{background-color:rgba(30,34,38,.94);border:1px solid var(--s3);}
+body.dark .sheet-grip{background:var(--s6);}
+body.dark .btn-ghost{background-color:var(--s1);border:1px solid var(--s2);color:var(--ink);}
+body.dark .btn-ghost:active{background-color:var(--s4);}
 
 /* 笔记 / 涂鸦 里的浮层 */
-body.dark .note-paper{background-color:rgba(255,255,255,.04);background-image:none;border-color:rgba(255,255,255,.07);box-shadow:0 1px 0 rgba(255,255,255,.05) inset;-webkit-backdrop-filter:blur(22px) saturate(1.12);backdrop-filter:blur(22px) saturate(1.12);}
+body.dark .note-paper{background-color:var(--s1);background-image:none;border-color:var(--s2);box-shadow:0 1px 0 var(--s1) inset;-webkit-backdrop-filter:blur(22px) saturate(1.12);backdrop-filter:blur(22px) saturate(1.12);}
 body.dark .note-rich{color:#e9edee;}
-body.dark .nt-fab{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.12);color:var(--ink);box-shadow:0 10px 24px -14px rgba(0,0,0,.9), 0 1px 0 rgba(255,255,255,.08) inset;-webkit-backdrop-filter:blur(20px) saturate(1.2);backdrop-filter:blur(20px) saturate(1.2);}
+body.dark .nt-fab{background:var(--s3);border:1px solid var(--s4);color:var(--ink);box-shadow:0 10px 24px -14px rgba(0,0,0,.9), 0 1px 0 var(--s2) inset;-webkit-backdrop-filter:blur(20px) saturate(1.2);backdrop-filter:blur(20px) saturate(1.2);}
 body.dark .nt-fab.on{background:var(--accent);color:#14181b;border-color:transparent;}
-body.dark .rt-panel{background-color:rgba(32,36,40,.9);border-color:rgba(255,255,255,.09);-webkit-backdrop-filter:blur(26px) saturate(1.2);backdrop-filter:blur(26px) saturate(1.2);}
-body.dark .nt-b{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.09);color:var(--ink2);}
-body.dark .nt-c{box-shadow:0 0 0 1px rgba(255,255,255,.18) inset;}
+body.dark .rt-panel{background-color:rgba(32,36,40,.9);border-color:var(--s3);-webkit-backdrop-filter:blur(26px) saturate(1.2);backdrop-filter:blur(26px) saturate(1.2);}
+body.dark .nt-b{background:var(--s2);border-color:var(--s3);color:var(--ink2);}
+body.dark .nt-c{box-shadow:0 0 0 1px var(--s5) inset;}
 body.dark input::placeholder,body.dark textarea::placeholder{color:rgba(255,255,255,.34);}
 body.dark .nt-b.on{background:var(--accent);color:#14181b;border-color:transparent;}
-body.dark .nt-cam{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.12);color:var(--ink);-webkit-backdrop-filter:blur(20px) saturate(1.2);backdrop-filter:blur(20px) saturate(1.2);}
+body.dark .nt-cam{background:var(--s3);border:1px solid var(--s4);color:var(--ink);-webkit-backdrop-filter:blur(20px) saturate(1.2);backdrop-filter:blur(20px) saturate(1.2);}
 body.dark .nt-cam .nc-ic{color:var(--accent);}
-body.dark .nt-sz{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.08);}
+body.dark .nt-sz{background:var(--s1);border-color:var(--s2);}
 body.dark .nt-sz-b{color:rgba(255,255,255,.7);}
 body.dark .nt-sz-b.on{background:var(--accent);color:#14181b;}
-body.dark .nt-ph{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.09);color:var(--ink);}
+body.dark .nt-ph{background:var(--s2);border-color:var(--s3);color:var(--ink);}
 body.dark #page-doodle,body.dark #page-pad{background:rgba(12,15,18,.92);}
-body.dark .dt-pop{background-color:rgba(32,36,40,.94);border-color:rgba(255,255,255,.09);}
-body.dark .dt-acts button{background:rgba(255,255,255,.07);color:var(--ink);}
-body.dark .pad-wrap{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.08);}
-body.dark .pad-b{background:rgba(255,255,255,.08);color:var(--ink);}
+body.dark .dt-pop{background-color:rgba(32,36,40,.94);border-color:var(--s3);}
+body.dark .dt-acts button{background:var(--s2);color:var(--ink);}
+body.dark .pad-wrap{background:var(--s1);border-color:var(--s2);}
+body.dark .pad-b{background:var(--s2);color:var(--ink);}
 body.dark .tn-view,body.dark .tn-proj{color:var(--ink2);}
-body.dark .sr-pop{background-color:rgba(32,36,40,.94);border:1px solid rgba(255,255,255,.09);}
-body.dark .sr-field{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.09);}
+body.dark .sr-pop{background-color:rgba(32,36,40,.94);border:1px solid var(--s3);}
+body.dark .sr-field{background:var(--s2);border-color:var(--s3);}
 /* 日历：深色下的农历 / 节气 / 节假日 / 今天 / 选中 */
 body.dark .cal-cell .d{color:rgba(255,255,255,.9);}
 body.dark .cal-cell .lu{color:rgba(255,255,255,.4);}
@@ -3300,12 +3198,12 @@ body.dark .cal-cell .lu.m{color:rgba(255,255,255,.55);}
 body.dark .cal-cell .lu.hol{color:#ff8b82;}
 body.dark .cal-cell .lu.gq{color:#f0c17c;}
 body.dark .cal-cell .lu.wk{color:rgba(255,255,255,.34);}
-body.dark .cal-cell.dim .d{color:rgba(255,255,255,.22);}
-body.dark .cal-cell.dim .lu{color:rgba(255,255,255,.16);}
-body.dark .cal-cell.today{background:rgba(255,255,255,.11);box-shadow:inset 0 0 0 1px rgba(255,255,255,.34);}
+body.dark .cal-cell.dim .d{color:var(--s6);}
+body.dark .cal-cell.dim .lu{color:var(--s5);}
+body.dark .cal-cell.today{background:var(--s4);box-shadow:inset 0 0 0 1px rgba(255,255,255,.34);}
 body.dark .cal-cell.today .d{color:var(--accent);}
 body.dark .cal-cell.today .lu{color:rgba(255,255,255,.72);}
-body.dark .cal-cell.focus{background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 2px rgba(255,255,255,.5);}
+body.dark .cal-cell.focus{background:var(--s2);box-shadow:inset 0 0 0 2px rgba(255,255,255,.5);}
 body.dark .cal-cell.focus .d{color:var(--accent);}
 body.dark .cal-cell.focus .lu{color:rgba(255,255,255,.72);}
 body.dark .cal-cell.sel{background:var(--accent);}
@@ -3313,12 +3211,12 @@ body.dark .cal-cell.sel .d,body.dark .cal-cell.sel .lu{color:#14181b;}
 body.dark .cal-cell.bd{background:linear-gradient(180deg,rgba(255,123,115,.18),rgba(255,123,115,.1));box-shadow:inset 0 0 0 1px rgba(255,123,115,.24);}
 body.dark .cal-cell.bd .d{color:#ff9a92;}
 body.dark .cal-cell.bd .lu{color:rgba(255,154,146,.72);}
-body.dark .cal-cell:active{background:rgba(255,255,255,.055);}
+body.dark .cal-cell:active{background:var(--s1);}
 
 /* 卡片里的小按钮（置顶 / 删除 之类）：压成中性灰，别在深底上发白 */
-body.dark .mini{background-color:rgba(255,255,255,.06);border-color:rgba(255,255,255,.07);color:rgba(255,255,255,.62);}
-body.dark .mini:active{background-color:rgba(255,255,255,.13);}
-body.dark .pin-flag{background:rgba(255,255,255,.14);color:#ffffff;}
+body.dark .mini{background-color:var(--s1);border-color:var(--s2);color:rgba(255,255,255,.62);}
+body.dark .mini:active{background-color:var(--s4);}
+body.dark .pin-flag{background:var(--s4);color:#ffffff;}
 
 /* 深色下把滚动条也收起来，HyperOS 里不该看见一条白条 */
 body.dark main::-webkit-scrollbar,
@@ -3332,15 +3230,15 @@ body.dark .tab.on .ic{background:none;padding:0;}
 /* 长按浮层：底栏「记」的双球、长按流水的编辑/删除球、拖动浮层，一律深色玻璃 + 白字，不再亮白一片 */
 body.dark .ji-ball{
   background-color:rgba(46,52,58,.94);
-  background-image:radial-gradient(64% 54% at 30% 16%, rgba(255,255,255,.16) 0%, rgba(255,255,255,0) 72%);
-  border:1px solid rgba(255,255,255,.16);
-  box-shadow:0 16px 30px -18px rgba(0,0,0,.95), 0 1px 0 rgba(255,255,255,.12) inset;
+  background-image:radial-gradient(64% 54% at 30% 16%, var(--s5) 0%, rgba(255,255,255,0) 72%);
+  border:1px solid var(--s5);
+  box-shadow:0 16px 30px -18px rgba(0,0,0,.95), 0 1px 0 var(--s4) inset;
   color:#f3f6f7;
 }
 body.dark .ji-pick.open .ji-ball.sel{
   background-color:rgba(66,73,80,.96);
-  background-image:radial-gradient(64% 54% at 30% 16%, rgba(255,255,255,.2) 0%, rgba(255,255,255,0) 72%);
-  border-color:rgba(255,255,255,.3);
+  background-image:radial-gradient(64% 54% at 30% 16%, var(--s6) 0%, rgba(255,255,255,0) 72%);
+  border-color:var(--s8);
 }
 body.dark .ji-b1{background-color:rgba(46,52,58,.94);}
 body.dark .ji-b2{background-color:rgba(40,45,50,.94);}
@@ -3351,11 +3249,11 @@ body.dark .ep-pick{
   -webkit-backdrop-filter:blur(13px) saturate(.9);backdrop-filter:blur(13px) saturate(.9);
 }
 body.dark .ep-ball{
-  box-shadow:0 16px 30px -16px rgba(0,0,0,.95), 0 1px 0 rgba(255,255,255,.12) inset;
+  box-shadow:0 16px 30px -16px rgba(0,0,0,.95), 0 1px 0 var(--s4) inset;
 }
 body.dark .ep-b1{background:rgba(54,60,66,.96);}
 body.dark .ep-b2{background:rgba(104,54,50,.96);}
-body.dark .ep-pick.open .ep-ball.sel{box-shadow:0 0 0 4px rgba(255,255,255,.2), 0 18px 32px -12px rgba(0,0,0,.95);}
+body.dark .ep-pick.open .ep-ball.sel{box-shadow:0 0 0 4px var(--s6), 0 18px 32px -12px rgba(0,0,0,.95);}
 body.dark .ep-tip{color:rgba(255,255,255,.5);}
 body.dark .ep-tip .ep-tt{color:rgba(255,255,255,.88);}
 body.dark .ep-tip .ep-th{color:rgba(255,255,255,.45);}
@@ -3371,9 +3269,9 @@ body.dark .todo.done .check svg{stroke:#14181b;}
 /* 绿底残留清掉：today 描边、出差格、标签、语音波形、待办小按钮 */
 body.dark .ty-cell.today{box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.52);color:#ffffff;}
 body.dark .ty-cell.run{box-shadow:inset 0 0 0 2px rgba(255,255,255,.42);}
-body.dark .ty-cell.rec-trip{background:rgba(255,255,255,.10);}
-body.dark .todo .mini-btn{color:#e9edef;background:rgba(255,255,255,.09);border-color:rgba(255,255,255,.12);}
-body.dark .todo .mini-btn:active{background:rgba(255,255,255,.16);}
+body.dark .ty-cell.rec-trip{background:var(--s3);}
+body.dark .todo .mini-btn{color:#e9edef;background:var(--s3);border-color:var(--s4);}
+body.dark .todo .mini-btn:active{background:var(--s5);}
 body.dark .memo-audio .pa-wav i{background:rgba(255,255,255,.4);}
 body.dark .memo-audio.playing .pa-wav i{background:rgba(255,255,255,.85);}
 
@@ -3387,17 +3285,17 @@ body.dark .pad-c.on{box-shadow:0 0 0 2px rgba(255,255,255,.9);}
 body.dark .fcard .fv{color:#f0f3f5;}
 body.dark .fcard .fs{color:rgba(255,255,255,.48);}
 body.dark .fcard .fcv{color:rgba(255,255,255,.42);}
-body.dark .fcard .fic{background-color:rgba(255,255,255,.09);color:#e9edef;}
+body.dark .fcard .fic{background-color:var(--s3);color:#e9edef;}
 body.dark .fcard.add .fic{background-color:transparent;color:rgba(255,255,255,.6);}
 
 /* 待办加号 / 输入条 / 语音卡 */
 body.dark .todo-fab{color:#14181b;box-shadow:0 16px 34px -18px rgba(0,0,0,.95);}
 body.dark .todo-fab.rec{background:#a8433c;color:#ffffff;box-shadow:0 0 0 8px rgba(168,67,60,.22), 0 16px 34px -18px rgba(0,0,0,.95);}
-body.dark .todo-bar{background:rgba(38,44,49,.96);border-color:rgba(255,255,255,.14);box-shadow:0 22px 46px -22px rgba(0,0,0,.95);}
+body.dark .todo-bar{background:rgba(38,44,49,.96);border-color:var(--s4);box-shadow:0 22px 46px -22px rgba(0,0,0,.95);}
 body.dark .todo-bar input{color:#f3f6f7;}
 body.dark .todo-bar input::placeholder{color:rgba(255,255,255,.5);}
 body.dark .todo-bar-save{color:#14181b;}
-body.dark .voice-card{background:rgba(30,35,39,.82);border-color:rgba(255,255,255,.16);}
+body.dark .voice-card{background:rgba(30,35,39,.82);border-color:var(--s5);}
 
 /* =====================================================================
    深色（液态玻璃·深色 / HyperOS 4 风格）——唯一一份色板，改深色只改这里
@@ -3410,6 +3308,18 @@ body.dark .voice-card{background:rgba(30,35,39,.82);border-color:rgba(255,255,25
    注意：这里出现的值就是最终生效值，后面不要再写第二份 body.dark{--x:…}，
    否则两处打架，改一处另一处还在盖——之前「上部黑条」「白底白字」都是这么来的。
    ===================================================================== */
+/* =====================================================================
+   液态玻璃（浅色）——同一批 token 的玻璃取值，改玻璃只改这里
+   ===================================================================== */
+body.glass{
+  --phone-shadow:inset 0 0 0 1px rgba(255,255,255,.5), inset 0 1px 0 rgba(255,255,255,.7), 0 40px 100px -50px rgba(30,44,38,.75);
+  --topbar-img:none;
+  --topbar-blur:none;
+  --tab-ink:#6d7669;
+  --tab-on:var(--ink);
+  --mask-bg:rgba(16,26,22,.14);
+  --mask-blur:blur(var(--frost-s)) saturate(1.2);
+}
 body.dark{
   --bg:#0f1215;
   --ink:#f3f5f5;
@@ -3427,6 +3337,28 @@ body.dark{
   --r:22px;
   --shadow:0 12px 28px -24px rgba(0,0,0,.9);
   --blur:none;
+  /* —— 深色表面刻度：白色透明度只走这几档，卡片/芯片/弹窗/输入框全部照抄 —— */
+  --s1:rgba(255,255,255,.055);   /* 卡片底、最贴底的一层 */
+  --s2:rgba(255,255,255,.075);   /* 卡片里的次级区块 */
+  --s3:rgba(255,255,255,.10);    /* 输入框、内部小块 */
+  --s4:rgba(255,255,255,.13);    /* 可点按钮的常态 */
+  --s5:rgba(255,255,255,.17);    /* 按钮悬停 / 选中前的提亮 */
+  --s6:rgba(255,255,255,.21);    /* 选中态、明确要跳出来的一层 */
+  --s7:rgba(255,255,255,.25);    /* 实心反白按钮、强对比小块 */
+  --s8:rgba(255,255,255,.29);    /* 描边与高光上限 */
+  --s-solid:rgb(20,24,27);       /* 深色实心块（不用通透时） */
+  /* 骨架层 */
+  --phone-bg:#0f1215;
+  --phone-shadow:none;
+  --page-bg:transparent;
+  --page-blur:none;
+  --topbar-img:linear-gradient(180deg, rgba(21,25,29,.72) 0%, rgba(18,21,25,.42) 62%, rgba(18,21,25,0) 100%);
+  --topbar-blur:blur(18px) saturate(1.1);
+  --tab-ink:rgba(255,255,255,.4);
+  --tab-on:var(--accent);
+  --tab-on-sw:2.1;
+  --mask-bg:rgba(0,0,0,.5);
+  --mask-blur:blur(var(--frost-s)) saturate(1.1);
   background:var(--bg);
   color:var(--ink);
 }
