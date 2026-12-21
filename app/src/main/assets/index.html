@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 264 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=271;</script>
+<script>/* PAGE_VER 264 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=272;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -3788,8 +3788,8 @@ body.dark #page-backup .tool{background-color:rgba(255,255,255,.09);}
       <div class="sec-head"><span class="t">坚果云同步</span></div>
       <div class="card" style="display:flex;flex-direction:column;gap:9px">
         <input id="syUrl" class="sy-in" type="url" inputmode="url" spellcheck="false" placeholder="WebDAV 地址">
-        <input id="syUser" class="sy-in" type="text" inputmode="email" spellcheck="false" placeholder="坚果云账号">
-        <input id="syPass" class="sy-in" type="password" spellcheck="false" placeholder="应用密码">
+        <input id="syUser" class="sy-in" type="text" inputmode="email" spellcheck="false" placeholder="坚果云账号（注册邮箱）">
+        <input id="syPass" class="sy-in" type="password" spellcheck="false" placeholder="应用密码（不是登录密码）">
         <div class="bk-row" style="padding:2px 0 0"><span class="k">上次同步</span><span class="v" id="syLast">从未</span></div>
       </div>
       <div class="tools" style="gap:10px">
@@ -3799,6 +3799,9 @@ body.dark #page-backup .tool{background-color:rgba(255,255,255,.09);}
       <button class="tool" style="width:100%;justify-content:flex-start;padding:13px;margin-top:9px" data-act="syToggle">
         <span style="font-size:15px">⟳</span><span style="margin-left:10px">自动同步</span>
         <span style="margin-left:auto;font-size:11.5px;color:var(--sub)" id="syAutoHint">已关</span>
+      </button>
+      <button class="tool" style="width:100%;justify-content:flex-start;padding:13px;margin-top:9px" data-act="syTest">
+        <span style="font-size:15px">◎</span><span style="margin-left:10px">测试连接</span>
       </button>
 
       <div class="sec-head"><span class="t">恢复</span></div>
@@ -9233,6 +9236,10 @@ function davDo(method,body){
 }
 function davErr(r){
   if(!r) return '未知错误';
+  if(r.code===401) return '401 · 账号或应用密码不对';
+  if(r.code===403) return '403 · 坚果云拒绝了这次请求';
+  if(r.code===404) return '404 · 地址不对或文件不存在';
+  if(r.code===409) return '409 · 上级文件夹不存在';
   if(r.code>0) return 'HTTP '+r.code;
   return r.err||'网络错误';
 }
@@ -9255,7 +9262,7 @@ async function syncUpload(silent){
       if(!silent) toast('已上传到坚果云');
       return true;
     }
-    if(!silent) toast('上传失败：'+davErr(r));
+    if(!silent) toast(r.code===401?'密码不对：要填坚果云「应用密码」，不是登录密码':('上传失败：'+davErr(r)));
     else if(typeof console!=='undefined') console.warn('sync fail',r);
     return false;
   } finally { syncBusy=false; }
@@ -9281,8 +9288,7 @@ async function syncTest(){
   if(r.code===404){ toast('认证通过，云端还没有备份文件'); return; }
   if(r.code===401){ toast('账号或应用密码不对'); return; }
   toast('连接失败：'+davErr(r));
-}
-function scheduleSyncUpload(){
+}function scheduleSyncUpload(){
   if(!SYNC.auto||!SYNC.user||!SYNC.pass||syncBusy) return;
   clearTimeout(syncTimer);
   syncTimer=setTimeout(function(){ syncUpload(true); },25000);
@@ -9304,9 +9310,9 @@ function renderSync(){
 }
 function syncReadInputs(){
   const u=$('#syUrl'), n=$('#syUser'), p=$('#syPass');
-  if(u) SYNC.url=(u.value||'').trim()||SYNC_DEF_URL;
-  if(n) SYNC.user=(n.value||'').trim();
-  if(p) SYNC.pass=(p.value||'');
+  if(u) SYNC.url=(u.value||'').replace(/\s+/g,'')||SYNC_DEF_URL;
+  if(n) SYNC.user=(n.value||'').replace(/\s+/g,'');
+  if(p) SYNC.pass=(p.value||'').replace(/\s+/g,'');
   saveSync();
 }
 function wipeAll(){
