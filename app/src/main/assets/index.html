@@ -2,12 +2,12 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 257 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=257;</script>
+<script>/* PAGE_VER 258 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=258;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -523,6 +523,15 @@ body.glassdark .nt-sz-b.on,body.dark .nt-sz-b.on{background:rgba(255,255,255,.28
 /* 正文外包一层，底部那颗拍照键就钉在它下沿，滚正文也不会跟着跑 */
 .note-body-wrap{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;}
 .note-body-wrap .note-rich{padding-bottom:calc(96px + var(--safe-b));}
+/* 双指缩放只在正文里生效，右下圆球、拍照键不受影响；缩放时冒一个百分比小条 */
+.nt-zpill{position:absolute;left:50%;top:8px;transform:translateX(-50%) scale(.92);z-index:12;
+  padding:4px 11px;border-radius:12px;font-size:12px;font-weight:600;letter-spacing:.6px;
+  color:var(--ink);background:rgba(255,255,255,.82);border:1px solid rgba(255,255,255,.94);
+  box-shadow:0 10px 22px -14px rgba(20,40,32,.6);opacity:0;pointer-events:none;
+  -webkit-backdrop-filter:blur(14px) saturate(1.6);backdrop-filter:blur(14px) saturate(1.6);
+  transition:opacity .18s ease,transform .18s ease;}
+.nt-zpill.on{opacity:1;transform:translateX(-50%) scale(1);}
+body.glassdark .nt-zpill,body.dark .nt-zpill{background:rgba(44,57,54,.86);border-color:rgba(255,255,255,.16);color:var(--ink);}
 .nt-cam{
   position:absolute;left:50%;bottom:calc(16px + var(--safe-b) + var(--kb,0px));transform:translateX(-50%);
   z-index:7;height:50px;padding:0 21px 0 17px;border-radius:25px;
@@ -3720,6 +3729,7 @@ body.dark .voice-card{background:rgba(30,35,39,.82);border-color:rgba(255,255,25
     <div class="note-paper">
       <div class="note-body-wrap">
         <div id="noteBody" class="note-rich" contenteditable="true" data-ph="开始写…"></div>
+        <div class="nt-zpill" id="ntZpill">100%</div>
         <!-- 右下角一颗圆球，点一下或长按展开富文本面板 -->
         <button class="nt-fab" id="ntFab" aria-label="文字格式">
           <span class="fab-tx">Aa</span>
@@ -5461,6 +5471,44 @@ function editNoteNow(){
     const b=$('#noteBody'); if(b){ try{ b.focus(); }catch(e){} }
   },160);
 }
+/* ---- 笔记正文双指缩放：只放大正文文字/图片，右下圆球、拍照键保持原样 ---- */
+const NTZ={z:1,min:0.75,max:2.2,key:'nt_zoom',tip:0};
+try{ const v0=parseFloat(localStorage.getItem(NTZ.key)); if(v0>=NTZ.min&&v0<=NTZ.max) NTZ.z=Math.round(v0*100)/100; }catch(e){}
+function ntApplyZoom(){
+  const b=$('#noteBody'); if(!b) return;
+  b.style.zoom=(Math.abs(NTZ.z-1)<0.01)?'':String(NTZ.z);
+  const p=$('#ntZpill'); if(p) p.textContent=Math.round(NTZ.z*100)+'%';
+}
+function ntZoomTip(){
+  const p=$('#ntZpill'); if(!p) return;
+  p.classList.add('on'); clearTimeout(NTZ.tip);
+  NTZ.tip=setTimeout(function(){ p.classList.remove('on'); },780);
+}
+(function(){
+  const page=$('#page-note'); if(!page) return;
+  let d0=0,z0=1,pinching=false;
+  const dist=function(t){ const dx=t[0].clientX-t[1].clientX, dy=t[0].clientY-t[1].clientY; return Math.sqrt(dx*dx+dy*dy); };
+  page.addEventListener('touchstart',function(e){
+    if(e.touches.length===2){ pinching=true; d0=dist(e.touches); z0=NTZ.z; ntZoomTip(); }
+  },{passive:true});
+  page.addEventListener('touchmove',function(e){
+    if(!pinching||!d0||e.touches.length!==2) return;
+    e.preventDefault();
+    const r=dist(e.touches)/d0;
+    NTZ.z=Math.max(NTZ.min,Math.min(NTZ.max,z0*r));
+    ntApplyZoom(); ntZoomTip();
+  },{passive:false});
+  const end=function(e){
+    if(!pinching) return;
+    if(e.touches&&e.touches.length>=2) return;
+    pinching=false; d0=0;
+    NTZ.z=Math.round(NTZ.z*100)/100;
+    try{ localStorage.setItem(NTZ.key,String(NTZ.z)); }catch(err){}
+  };
+  page.addEventListener('touchend',end,{passive:true});
+  page.addEventListener('touchcancel',end,{passive:true});
+})();
+
 function openNoteEditor(id){
   const n=id?S.notes.find(x=>x.id===id):null;
   editingNote={id:id||null, folderId:(n&&folderById(n.folderId))?n.folderId:(activeFolder||null)};
@@ -5476,6 +5524,7 @@ function openNoteEditor(id){
   noteSel=null;
   setNoteMode(!id);
   openPage('page-note');
+  ntApplyZoom();
   if(!id) setTimeout(()=>$('#noteTitle').focus(),320);
 }
 
