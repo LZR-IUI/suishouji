@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 256 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=256;</script>
+<script>/* PAGE_VER 257 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=257;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -2607,6 +2607,44 @@ body.dark .quick-add input::placeholder,
 body.dark .composer textarea::placeholder,
 body.dark .cal-jump .cj-in::placeholder,
 body.dark .pt-in::placeholder{color:rgba(234,242,238,.42);}
+
+/* —— 6b. 出差统计弹窗里「项目信息」那一块 ——
+   浅色下用的是接近纯白的输入框底，深色下字被换成近白，白底白字直接看不见。
+   统一压成深玻璃：深底、浅字、深色描边，聚焦时只提亮一档。 */
+body.dark .proj-tpl{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.10);}
+body.dark .proj-tpl .pt-h .eg{color:rgba(234,242,238,.44);}
+body.dark .proj-tpl .pt-in{
+  background-color:rgba(255,255,255,.08);
+  border-color:rgba(255,255,255,.13);
+  color:var(--ink);
+  box-shadow:none;
+}
+body.dark .proj-tpl .pt-in::placeholder{color:rgba(234,242,238,.38);}
+body.dark .proj-tpl .pt-in:focus{
+  background-color:rgba(255,255,255,.15);
+  border-color:rgba(255,255,255,.30);
+}
+body.dark .proj-tpl .pt-seg button{
+  background-color:rgba(255,255,255,.08);
+  border-color:rgba(255,255,255,.13);
+  color:var(--ink2);
+}
+body.dark .proj-tpl .pt-seg button.on{
+  background-color:rgba(255,255,255,.22);
+  border-color:rgba(255,255,255,.34);
+  color:#fff;
+}
+
+/* —— 6c. 出差统计「滑选日期」时浮出来的那条操作条 ——
+   浅色下是一整块接近纯白的玻璃，深色下没跟着换底色，就变成白条 + 白字。 */
+body.dark .trip-bar{
+  background-color:rgba(44,57,54,.88);
+  border-color:rgba(255,255,255,.16);
+  box-shadow:0 18px 34px -20px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.10);
+}
+body.dark .trip-bar .tb-n{color:var(--ink);}
+body.dark .trip-bar .tb-btn.ghost{background-color:rgba(255,255,255,.10);color:var(--ink2);}
+body.dark .trip-bar .tb-btn.solid{background-color:var(--accent);color:#14181b;}
 
 /* —— 7. 记账 —— */
 body.dark .ch-wechat{background:rgba(7,193,96,.16);color:#7fe0aa;}
