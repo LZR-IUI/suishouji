@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 264 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=273;</script>
+<script>/* PAGE_VER 264 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=274;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -9212,11 +9212,28 @@ const SYNC_KEY='sj_sync_v1';
 const SYNC_DEF_URL='https://dav.jianguoyun.com/dav/W-IUI/backup.json';
 const SYNC_OLD_URL='https://dav.jianguoyun.com/dav/W-IUI-backup.json';
 let SYNC={url:SYNC_DEF_URL,user:'',pass:'',auto:false,last:0};
+/* 地址归一化：坚果云根目录 /dav/ 下面不能直接放文件，必须落在子文件夹里 */
+function normUrl(u){
+  u=(u||'').replace(/\s+/g,'');
+  if(!u) return SYNC_DEF_URL;
+  if(u===SYNC_OLD_URL) return SYNC_DEF_URL;
+  if(!/^https?:\/\//i.test(u)) u='https://'+u.replace(/^\/+/,'');
+  const m=u.match(/^(https?:\/\/[^\/]+\/dav\/)([^\/]+)$/i);
+  if(m) return m[1]+'W-IUI/'+m[2];
+  return u;
+}
 function loadSync(){
   let o=null;
   try{ o=JSON.parse(localStorage.getItem(SYNC_KEY)||'null'); }catch(e){ o=null; }
-  SYNC={url:(o&&o.url)||SYNC_DEF_URL,user:(o&&o.user)||'',pass:(o&&o.pass)||'',
+  const raw=(o&&o.url)||SYNC_DEF_URL;
+  SYNC={url:normUrl(raw),user:(o&&o.user)||'',pass:(o&&o.pass)||'',
         auto:!!(o&&o.auto),last:(o&&o.last)||0};
+  if(o&&SYNC.url!==raw) saveSync();
+}
+function syncFixUrl(){
+  const n=normUrl(SYNC.url);
+  if(n!==SYNC.url){ SYNC.url=n; saveSync(); renderSync(); }
+  return n;
 }
 function saveSync(){ try{ localStorage.setItem(SYNC_KEY,JSON.stringify(SYNC)); }catch(e){} }
 let davSeq=0; const davWait={};
@@ -9253,25 +9270,26 @@ let syncBusy=false, syncTimer=0;
 async function ensureDir(){
   const url=SYNC.url||'';
   const i=url.lastIndexOf('/');
-  if(i<0) return true;
+  if(i<0) return {ok:true,code:0};
   const dir=url.slice(0,i+1);
-  if(/\/dav\/$/i.test(dir)) return true;      // 根目录不用建
+  if(/\/dav\/$/i.test(dir)) return {ok:true,code:0,root:true};
   const r=await davDo('MKCOL','',dir);
-  if(r.ok) return true;
-  if(r.code===405||r.code===301||r.code===302) return true;  // 已存在
-  return false;
+  if(r.ok) return {ok:true,code:r.code};
+  if(r.code===405||r.code===301||r.code===302) return {ok:true,code:r.code};
+  return {ok:false,code:r.code,err:r.err};
 }
 async function syncUpload(silent){
   if(syncBusy) return false;
   if(!SYNC.user||!SYNC.pass){ if(!silent) toast('先填账号和应用密码'); return false; }
+  syncFixUrl();
   syncBusy=true;
   try{
     if(!silent) toast('正在打包…');
     const text=JSON.stringify(await buildBackup());
     if(!silent) toast('上传 '+fmtSize(byteSize(text)));
-    await ensureDir();
+    const d=await ensureDir();
     let r=await davDo('PUT',text);
-    if(!r.ok&&(r.code===404||r.code===409)){
+    if(!r.ok&&(r.code===404||r.code===409)&&d.code!==401&&d.code!==403){
       await ensureDir();
       r=await davDo('PUT',text);
     }
@@ -9282,7 +9300,7 @@ async function syncUpload(silent){
     }
     if(!silent){
       if(r.code===401) toast('密码不对：要填坚果云「应用密码」，不是登录密码');
-      else if(r.code===404) toast('404：地址里的文件夹不存在，检查地址是否 …/dav/W-IUI/backup.json');
+      else if(r.code===404||r.code===409) toast(d.ok?'404 · 云端不接受这个位置':'404 · 建不了文件夹（'+davErr({code:d.code,err:d.err})+'）');
       else toast('上传失败：'+davErr(r));
     } else if(typeof console!=='undefined') console.warn('sync fail',r);
     return false;
@@ -9290,6 +9308,7 @@ async function syncUpload(silent){
 }
 async function syncDownload(){
   if(!SYNC.user||!SYNC.pass){ toast('先填账号和应用密码'); return; }
+  syncFixUrl();
   toast('读取云端…');
   const r=await davDo('GET','');
   if(!r.ok){
@@ -9303,12 +9322,14 @@ async function syncDownload(){
 }
 async function syncTest(){
   if(!SYNC.user||!SYNC.pass){ toast('先填账号和应用密码'); return; }
+  syncFixUrl();
   toast('测试连接…');
-  const r=await davDo('GET','');
-  if(r.ok){ toast('连接正常 · 云端备份 '+(r.body?fmtSize(byteSize(r.body)):'空')); return; }
-  if(r.code===404){ toast('认证通过；云端还没有备份文件'); return; }
-  if(r.code===401){ toast('账号或应用密码不对'); return; }
-  toast('连接失败：'+davErr(r));
+  const d=await ensureDir();
+  if(d.ok){ toast(d.root?'连接正常 · 但地址在 /dav/ 根目录，先改到子文件夹':'连接正常 · 文件夹可用'); return; }
+  if(d.code===401){ toast('账号或应用密码不对'); return; }
+  if(d.code===403){ toast('403 · 坚果云拒绝写入'); return; }
+  if(d.code>0){ toast('连接失败：HTTP '+d.code); return; }
+  toast('连接失败：'+(d.err||'网络错误'));
 }function scheduleSyncUpload(){
   if(!SYNC.auto||!SYNC.user||!SYNC.pass||syncBusy) return;
   clearTimeout(syncTimer);
