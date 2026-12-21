@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 264 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=270;</script>
+<script>/* PAGE_VER 264 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=271;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -3374,6 +3374,18 @@ body.dark{
   background:var(--bg);
   color:var(--ink);
 }
+
+/* ===== 备份与恢复：信息密集，底子与卡片都做厚，壁纸不许透上来抢字 ===== */
+#page-backup{background:#f4f5f2;background-color:#f4f5f2;-webkit-backdrop-filter:none;backdrop-filter:none;}
+#page-backup .page-head{background:#f4f5f2;border-bottom-color:rgba(0,0,0,.07);-webkit-backdrop-filter:none;backdrop-filter:none;}
+#page-backup .card{background-color:#fff;background-image:none;-webkit-backdrop-filter:none;backdrop-filter:none;
+  border-color:rgba(0,0,0,.06);box-shadow:0 8px 22px -18px rgba(0,0,0,.45);}
+#page-backup .tool{background-color:rgba(255,255,255,.92);}
+body.dark #page-backup{background:#14181b;background-color:#14181b;}
+body.dark #page-backup .page-head{background:#14181b;border-bottom-color:rgba(255,255,255,.09);}
+body.dark #page-backup .card{background-color:rgba(255,255,255,.055);border-color:rgba(255,255,255,.09);
+  box-shadow:0 8px 22px -18px rgba(0,0,0,.8);}
+body.dark #page-backup .tool{background-color:rgba(255,255,255,.09);}
 </style>
 </head>
 <body>
