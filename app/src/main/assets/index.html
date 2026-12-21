@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 260 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=260;</script>
+<script>/* PAGE_VER 261 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=261;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -5915,29 +5915,32 @@ function doTxColor(v){
 (function bindNtCam(){
   const btn=$('#ntCamBtn'); if(!btn) return;
   const tx=$('#ntCamTx');
-  let timer=0, fired=false;
+  const HOLD=560;
+  let t0=0, hint=0;
   function reset(){
-    clearTimeout(timer); timer=0;
+    clearTimeout(hint); hint=0;
     btn.classList.remove('hold');
     if(tx) tx.textContent='拍照';
   }
   function down(e){
     if(e&&e.button!=null&&e.button!==0) return;
-    fired=false;
+    t0=Date.now();
     btn.classList.add('hold');
-    if(tx) tx.textContent='松开进相册';
+    if(tx) tx.textContent='按住别松，松开进相册';
     try{ btn.setPointerCapture(e.pointerId); }catch(err){}
-    clearTimeout(timer);
-    timer=setTimeout(function(){
-      fired=true; reset(); ntPickPhoto(false);
-    },560);
+    clearTimeout(hint);
+    /* 这里只做视觉提示，绝不在这里拉选择器：定时器里没有用户手势，
+       Chromium 会把 input.click() 直接吞掉，表现就是“按了什么都没发生” */
+    hint=setTimeout(function(){ if(tx) tx.textContent='松开选相册'; },HOLD);
+  }
+  function up(){
+    const held=t0?Date.now()-t0:0;
+    reset();
+    /* 长短按都在 pointerup 里同步决定，此时仍有用户手势，选择器才能正常拉起 */
+    ntPickPhoto(!(held>=HOLD));
   }
   btn.addEventListener('pointerdown',down,{passive:true});
-  btn.addEventListener('pointerup',function(){
-    const wasLong=fired;
-    reset();
-    if(!wasLong) ntPickPhoto(true);
-  },{passive:true});
+  btn.addEventListener('pointerup',up,{passive:true});
   btn.addEventListener('pointercancel',reset,{passive:true});
   btn.addEventListener('contextmenu',function(e){ e.preventDefault(); });
 })();
@@ -10248,21 +10251,28 @@ let pendingTarget='quick';
    免得 pendingTarget 被别的页面带偏，选完照片什么也不发生 */
 async function afterPick(files){
   files=Array.from(files||[]);
-  if(!files.length) return;
-  const noteOn=!!(editingNote&&document.querySelector('#page-note.on'));
-  if(noteOn){
-    const ids=await handleFiles(files,[]);
-    if((ids||[]).length===1){ openShotEditor(ids[0],'new'); }
-    else (ids||[]).forEach(function(id){ ntInsertPhoto(id); });
-    return;
-  }
-  if(pendingTarget==='quick'){
-    await handleFiles(files,quickImages); renderQuickThumbs(); return;
-  }
-  if(editingMemo){
-    await handleFiles(files,editingMemo.images); renderMemoEditThumbs();
+  if(!files.length){ toast('没有拿到照片，再试一次'); return; }
+  try{
+    const noteOn=!!(editingNote&&document.querySelector('#page-note.on'));
+    if(noteOn){
+      const ids=await handleFiles(files,[]);
+      if(!(ids||[]).length){ toast('照片读取失败，换个相册里的图试试'); return; }
+      if(ids.length===1){ openShotEditor(ids[0],'new'); }
+      else ids.forEach(function(id){ ntInsertPhoto(id); });
+      return;
+    }
+    if(pendingTarget==='quick'){
+      await handleFiles(files,quickImages); renderQuickThumbs(); return;
+    }
+    if(editingMemo){
+      await handleFiles(files,editingMemo.images); renderMemoEditThumbs();
+    }
+  }catch(err){
+    toast('加照片失败：'+((err&&err.message)||err));
   }
 }
+/* 原生侧没能把文件交回来时（选择器返回空）也走这里，至少给个提示，不再静默 */
+window.__pickFail=function(){ toast('选择器没有返回照片，再试一次'); };
 $('#fileCam').addEventListener('change',async function(){
   const files=Array.from(this.files||[]); this.value='';
   await afterPick(files);
