@@ -137,19 +137,35 @@ class MainActivity : Activity() {
                     val multi = fileChooserParams?.mode ==
                         WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE
                     if (imageOnly && capture) {
-                        startActivityForResult(cameraIntent(), 1001)
+                        /* 没有相机权限时先要权限，授完直接接着拉起相机（onRequestPermissionsResult 里续上），
+                           不能边要权限边开会把两个弹窗叠在一起 */
+                        if (ContextCompat.checkSelfPermission(
+                                this@MainActivity, Manifest.permission.CAMERA
+                            ) != PackageManager.PERMISSION_GRANTED
+                        ) {
+                            ActivityCompat.requestPermissions(
+                                this@MainActivity, arrayOf(Manifest.permission.CAMERA), 2003
+                            )
+                        } else {
+                            startActivityForResult(cameraIntent(), 1001)
+                        }
                     } else if (imageOnly) {
-                        // 相册：统一走系统文件/相册选择器，multi 时打开多选。
-                        // 别用 ACTION_PICK_IMAGES —— 有些机型上它拉起后什么也不回，点了等于没反应。
-                        val pick = Intent(Intent.ACTION_GET_CONTENT).apply {
+                        // 相册：直接用 WebView 给的那条 intent（1.8.45 之前一直这么走，各家 ROM 都认），
+                        // 只在多选时补一个 EXTRA_ALLOW_MULTIPLE。
+                        // 别用 ACTION_PICK_IMAGES，也别自己套 createChooser —— 部分机型选完回空。
+                        val pick = try {
+                            fileChooserParams?.createIntent()
+                        } catch (e: Exception) {
+                            null
+                        } ?: Intent(Intent.ACTION_GET_CONTENT).apply {
                             type = "image/*"
                             addCategory(Intent.CATEGORY_OPENABLE)
                             putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*"))
-                            if (multi) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                         }
-                        startActivityForResult(
-                            Intent.createChooser(pick, if (multi) "选择照片（可多选）" else "选择照片"), 1001
-                        )
+                        if (pick.type == null) pick.type = "image/*"
+                        if (multi) pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        startActivityForResult(pick, 1001)
                     } else {
                         startActivityForResult(fileChooserParams?.createIntent(), 1001)
                     }
@@ -301,11 +317,6 @@ class MainActivity : Activity() {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
             addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT)
         }
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
-            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CAMERA), 2003)
-        }
         return cam
     }
 
@@ -317,11 +328,28 @@ class MainActivity : Activity() {
             cameraFile = null
             val fromCam = cam != null && cam.exists() && cam.length() > 0 &&
                 (data == null || data.data == null)
+            // 相册/文件选择器返回：clipData（多选）或 data（单选）都收，并逐个补上读权限，
+            // 否则个别 ROM 给的 content:// 读不出来，页面拿到的图就是空的
+            val picked = ArrayList<Uri>()
+            if (!fromCam && resultCode == RESULT_OK && data != null) {
+                data.clipData?.let { cd ->
+                    for (i in 0 until cd.itemCount) cd.getItemAt(i)?.uri?.let { picked.add(it) }
+                }
+                if (picked.isEmpty()) data.data?.let { picked.add(it) }
+                for (u in picked) {
+                    try { grantUriPermission(packageName, u, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: Exception) {}
+                }
+            }
             val result: Array<Uri>? = when {
                 fromCam -> arrayOf(FileProvider.getUriForFile(this, "$packageName.fileprovider", cam!!))
+                picked.isNotEmpty() -> picked.toTypedArray()
                 resultCode == RESULT_OK && data != null ->
                     WebChromeClient.FileChooserParams.parseResult(resultCode, data)
                 else -> null
+            }
+            if ((result == null || result.isEmpty()) && resultCode == RESULT_OK) {
+                // 选择器说成了却没给文件：告诉页面一声，别再静默无反应
+                try { js("window.__pickFail&&window.__pickFail()") } catch (e: Exception) {}
             }
             cb.onReceiveValue(result ?: arrayOf())
             return
@@ -1036,6 +1064,21 @@ class MainActivity : Activity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 2003) {
+            val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                /* 刚授权，接着把相机拉起来，用户不用再点一次 */
+                try { startActivityForResult(cameraIntent(), 1001) } catch (e: Exception) {
+                    cameraFile = null; fileCallback?.onReceiveValue(arrayOf()); fileCallback = null
+                }
+            } else {
+                cameraFile = null
+                fileCallback?.onReceiveValue(arrayOf())
+                fileCallback = null
+                js("window.__pickFail&&window.__pickFail()")
+            }
+            return
+        }
         if (requestCode == REQ_MIC) {
             if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                 /* 旧实例可能还带着「没权限」的坏状态，重建一个再听，别让用户再长按一次 */
