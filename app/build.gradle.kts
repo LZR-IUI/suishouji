@@ -59,6 +59,12 @@ android {
 
     packaging {
         resources.excludes += setOf("META-INF/*.kotlin_module")
+        // ML Kit 的 libmlkit_google_ocr_pipeline.so 是 10.5 MB 的 Stored（未压缩）条目，
+        // 占整个安装包 67%。改成 legacy 打包方式让它走 deflate，压缩后约 4.2 MB，
+        // 安装包直接小 6 MB 左右；代价是安装时系统会把它解到 /lib 下（占用磁盘不变）。
+        jniLibs {
+            useLegacyPackaging = true
+        }
     }
 
     lint {
