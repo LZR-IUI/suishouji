@@ -105,6 +105,10 @@ class MainActivity : Activity() {
             useWideViewPort = true
             loadWithOverviewMode = false
             cacheMode = WebSettings.LOAD_DEFAULT
+            // 页面自己管缩放（笔记正文双指缩放），别让 WebView 整页放大把按钮一起撑大
+            setSupportZoom(false)
+            builtInZoomControls = false
+            displayZoomControls = false
         }
         WebView.setWebContentsDebuggingEnabled(true)
 
@@ -129,16 +133,24 @@ class MainActivity : Activity() {
                     val accepts = fileChooserParams?.acceptTypes?.joinToString(" ") ?: ""
                     val imageOnly = accepts.isEmpty() || accepts.contains("image")
                     val capture = fileChooserParams?.isCaptureEnabled == true
+                    // <input multiple> 会带 MODE_OPEN_MULTIPLE，原生这边必须放行多选，否则只能选一张
+                    val multi = fileChooserParams?.mode ==
+                        WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE
                     if (imageOnly && capture) {
                         startActivityForResult(cameraIntent(), 1001)
                     } else if (imageOnly) {
-                        val pick = Intent(Intent.ACTION_GET_CONTENT).apply {
-                            type = "image/*"
-                            addCategory(Intent.CATEGORY_OPENABLE)
+                        val started = if (multi) startPhotoPickerMulti() else false
+                        if (!started) {
+                            val pick = Intent(Intent.ACTION_GET_CONTENT).apply {
+                                type = "image/*"
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*"))
+                                if (multi) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                            }
+                            startActivityForResult(
+                                Intent.createChooser(pick, "选择照片"), 1001
+                            )
                         }
-                        startActivityForResult(
-                            Intent.createChooser(pick, "选择照片"), 1001
-                        )
                     } else {
                         startActivityForResult(fileChooserParams?.createIntent(), 1001)
                     }
@@ -296,6 +308,24 @@ class MainActivity : Activity() {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CAMERA), 2003)
         }
         return cam
+    }
+
+    /**
+     * Android 13+ 自带的相册选择器：一次能勾多张，也不用申请读取相册的权限。
+     * 老系统 / 没装这个选择器的机器返回 false，外层退回 ACTION_GET_CONTENT。
+     */
+    private fun startPhotoPickerMulti(): Boolean {
+        if (Build.VERSION.SDK_INT < 33) return false
+        return try {
+            val pick = Intent(MediaStore.ACTION_PICK_IMAGES).apply {
+                type = "image/*"
+                putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, 30)
+            }
+            startActivityForResult(pick, 1001)
+            true
+        } catch (e: Exception) {
+            false
+        }
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
