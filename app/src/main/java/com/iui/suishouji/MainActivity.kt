@@ -50,6 +50,8 @@ class MainActivity : Activity() {
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var cameraFile: File? = null
     private var receiver: BroadcastReceiver? = null
+    /** WebDAV 同步：单线程排队，避免并发抢同一个文件 */
+    private val davIo: java.util.concurrent.ExecutorService = java.util.concurrent.Executors.newSingleThreadExecutor()
 
     /** 系统栏（状态栏 / 小白条）高度，单位 dp，注入给页面的 --safe-t / --safe-b */
     private var barTopDp = 0f
@@ -448,6 +450,67 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun appVersion(): String = UpdateManager.currentName(this@MainActivity)
+
+        /**
+         * WebDAV（坚果云 / OpenList / Nextcloud）代理：页面发请求，原生走 HttpURLConnection，
+         * 绕开网页端拿不到 CORS 头的问题。结果异步回填到 window.__davDone(id, json)。
+         */
+        @JavascriptInterface
+        fun dav(id: String, method: String, url: String, user: String, pass: String, body: String) {
+            val ctx = this@MainActivity
+            davIo.execute {
+                var out = ""
+                var keep: java.net.HttpURLConnection? = null
+                try {
+                    val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                    keep = c
+                    c.requestMethod = method.uppercase()
+                    c.connectTimeout = 20000
+                    c.readTimeout = 120000
+                    c.instanceFollowRedirects = true
+                    val tok = android.util.Base64.encodeToString(
+                        (user + ":" + pass).toByteArray(Charsets.UTF_8),
+                        android.util.Base64.NO_WRAP
+                    )
+                    c.setRequestProperty("Authorization", "Basic $tok")
+                    c.setRequestProperty("User-Agent", "W-IUI-Android")
+                    if (method.equals("put", true) || method.equals("post", true)) {
+                        c.doOutput = true
+                        c.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                        val bytes = body.toByteArray(Charsets.UTF_8)
+                        c.setFixedLengthStreamingMode(bytes.size)
+                        val os = c.outputStream
+                        os.write(bytes)
+                        os.flush()
+                        os.close()
+                    }
+                    val code = c.responseCode
+                    val stream = if (code in 200..299) c.inputStream else c.errorStream
+                    val txt = try {
+                        stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+                    } catch (e: Exception) { "" }
+                    out = org.json.JSONObject()
+                        .put("ok", code in 200..299)
+                        .put("code", code)
+                        .put("body", txt)
+                        .toString()
+                } catch (e: Exception) {
+                    out = try {
+                        org.json.JSONObject()
+                            .put("ok", false)
+                            .put("code", -1)
+                            .put("err", e.message ?: e.javaClass.simpleName)
+                            .toString()
+                    } catch (x: Exception) { "{\"ok\":false,\"code\":-1}" }
+                } finally {
+                    try { keep?.disconnect() } catch (e: Exception) {}
+                }
+                val js = "window.__davDone(" + org.json.JSONObject.quote(id) + "," + org.json.JSONObject.quote(out) + ");"
+                ctx.runOnUiThread {
+                    try { web.evaluateJavascript(js, null) } catch (e: Exception) {}
+                }
+            }
+        }
 
         @JavascriptInterface
         fun drain(): String = PayQueue.allJson(this@MainActivity)
