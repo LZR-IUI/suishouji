@@ -9,10 +9,8 @@ import android.media.MediaRecorder
 import android.os.Handler
 import android.os.Looper
 import android.app.AlertDialog
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.net.Uri
@@ -49,7 +47,6 @@ class MainActivity : Activity() {
     private lateinit var web: WebView
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var cameraFile: File? = null
-    private var receiver: BroadcastReceiver? = null
     /** WebDAV 同步：单线程排队，避免并发抢同一个文件 */
     private val davIo: java.util.concurrent.ExecutorService = java.util.concurrent.Executors.newSingleThreadExecutor()
 
@@ -203,7 +200,6 @@ class MainActivity : Activity() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 injectSafeArea()
-                view?.evaluateJavascript("window.__nativeOnPay&&window.__nativeOnPay()", null)
             }
         }
 
@@ -211,44 +207,10 @@ class MainActivity : Activity() {
         WebPage.beginSession(this)
         PageHost.start(this, web)
 
-        receiver = object : BroadcastReceiver() {
-            override fun onReceive(c: Context?, i: Intent?) {
-                web.post {
-                    web.evaluateJavascript("window.__nativeOnPay&&window.__nativeOnPay()", null)
-                    Toast.makeText(this@MainActivity, "已自动记一笔", Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-        val filter = IntentFilter(PayListenerService.ACTION_NEW_PAY)
-        if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("UnspecifiedRegisterReceiverFlag")
-            registerReceiver(receiver, filter)
-        }
-
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
             != PackageManager.PERMISSION_GRANTED
         ) {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 2001)
-        }
-
-        if (!hasSmsPerm()) {
-            ActivityCompat.requestPermissions(
-                this,
-                arrayOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS),
-                2002
-            )
-        }
-
-        if (!isNotifyAccessOn() && !getSharedPreferences("app", MODE_PRIVATE).getBoolean("asked_notify", false)) {
-            getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("asked_notify", true).apply()
-            AlertDialog.Builder(this)
-                .setTitle("开启自动记账")
-                .setMessage("W-IUI 靠两条路自动记账：\n\n1. 银行短信 —— 收短信就记，需要「短信」权限。\n2. 通知使用权 —— 短信被系统拦了时的备用通道。\n\n下一步跳到系统设置，找到「W-IUI」打开开关即可。")
-                .setPositiveButton("去开启") { _, _ -> openNotifySettings() }
-                .setNegativeButton("稍后", null)
-                .show()
         }
 
         // 启动即自动检查更新（跳过过的版本不会再打扰）
@@ -281,22 +243,6 @@ class MainActivity : Activity() {
                     reloadPage()
                 }
             }
-        }
-    }
-
-    fun isNotifyAccessOn(): Boolean {
-        val flat = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: return false
-        return flat.contains(packageName)
-    }
-
-    fun hasSmsPerm(): Boolean =
-        ContextCompat.checkSelfPermission(this, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
-
-    fun openNotifySettings() {
-        try {
-            startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
-        } catch (e: Exception) {
-            startActivity(Intent(Settings.ACTION_SETTINGS))
         }
     }
 
@@ -378,8 +324,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         try {
-            receiver?.let { unregisterReceiver(it) }
-        } catch (e: Exception) {
+            } catch (e: Exception) {
         }
         try {
             speech?.destroy()
@@ -567,26 +512,6 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
-        fun drain(): String = PayQueue.allJson(this@MainActivity)
-
-        @JavascriptInterface
-        fun consume(idsCsv: String) {
-            val ids = idsCsv.split(",").map { it.trim() }.filter { it.isNotBlank() }.toSet()
-            PayQueue.consume(this@MainActivity, ids)
-        }
-
-        @JavascriptInterface
-        fun todaySummary(): String = PayQueue.todayText(this@MainActivity)
-
-        @JavascriptInterface
-        fun notifyAccess(): Boolean = isNotifyAccessOn()
-
-        @JavascriptInterface
-        fun openNotifySettingsJs() {
-            runOnUiThread { openNotifySettings() }
-        }
-
-        @JavascriptInterface
         fun openBatterySettingsJs() {
             runOnUiThread { openBatterySettings() }
         }
@@ -690,99 +615,6 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun updateState(): String = UpdateManager.stateJson()
-
-        /** 自动记账体检：授权、服务连接、最近捕获、队列积压 */
-        @JavascriptInterface
-        fun diagnose(): String = try {
-            org.json.JSONObject().apply {
-                put("native", true)
-                put("access", isNotifyAccessOn())
-                put("sms", hasSmsPerm())
-                put("ver", UpdateManager.currentName(this@MainActivity))
-                put("diag", PayDiag.json(this@MainActivity))
-                put("queue", PayQueue.all(this@MainActivity).size)
-                put("summary", PayQueue.todayText(this@MainActivity))
-            }.toString()
-        } catch (e: Exception) {
-            "{\"native\":false}"
-        }
-
-        /** 申请短信权限（银行短信自动记账用） */
-        @JavascriptInterface
-        fun askSmsPerm() {
-            runOnUiThread {
-                ActivityCompat.requestPermissions(
-                    this@MainActivity,
-                    arrayOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS),
-                    2002
-                )
-            }
-        }
-
-        /** 兜底：直接扫最近几天的短信收件箱，补上那些压根没投递广播的短信 */
-        @JavascriptInterface
-        fun syncSms(days: Int): String = try {
-            if (!hasSmsPerm()) {
-                org.json.JSONObject().put("ok", false).put("needPerm", true).toString()
-            } else {
-                SmsInbox.scan(this@MainActivity, days.coerceIn(1, 30))
-            }
-        } catch (e: Exception) {
-            org.json.JSONObject().put("ok", false).put("err", e.message ?: "").toString()
-        }
-
-        /** 识别账单截图：结果异步回给页面 window.__onOcr */
-        @JavascriptInterface
-        fun ocrBill(dataUrl: String) {
-            BillOcr.recognize(this@MainActivity, dataUrl) { json -> pushOcr(json) }
-        }
-
-        /** 同上，但带用户手选的来源（wechat / alipay），按这两个来源分别识别 */
-        @JavascriptInterface
-        fun ocrBillChan(dataUrl: String, chan: String) {
-            BillOcr.recognize(this@MainActivity, dataUrl, chan) { json -> pushOcr(json) }
-        }
-
-        private fun pushOcr(json: String) {
-            runOnUiThread {
-                try {
-                    web.evaluateJavascript("window.__onOcr&&window.__onOcr(${org.json.JSONObject.quote(json)})", null)
-                } catch (e: Exception) {
-                }
-            }
-        }
-
-        /** 解析器自检：拿几条典型银行短信跑一遍，确认规则没被改坏 */
-        @JavascriptInterface
-        fun selfTest(): String {
-            val cases = listOf(
-                Triple("95588", "工商银行", "【工商银行】您尾号1234卡12月6日14:30消费人民币18.50元，余额5000.00元。"),
-                Triple("95555", "招商银行", "【招商银行】您账户8231于12月6日收款人民币25.00元，来自张三。"),
-                Triple("95533", "建设银行", "【建设银行】您尾号8888的账户12月6日15:20向李四转账100.00元。"),
-                Triple("95588", "", "尾号****卡12月8日07:20支出128.50元，余额12345.67元。")
-            )
-            val arr = org.json.JSONArray()
-            cases.forEachIndexed { i, c ->
-                val raw = "${c.second}${c.third}"
-                val it0 = try { BankSmsParser.parse(c.first, raw, System.currentTimeMillis()) } catch (e: Exception) { null }
-                arr.put(
-                    org.json.JSONObject().apply {
-                        put("i", i + 1)
-                        put("ok", it0 != null)
-                        put("bank", BankSmsParser.bankOfSender(c.first))
-                        put("type", it0?.type ?: "")
-                        put("amount", it0?.amount ?: 0.0)
-                        put("note", it0?.note ?: "")
-                    }
-                )
-            }
-            return arr.toString()
-        }
-
-        @JavascriptInterface
-        fun resetDiag() {
-            PayDiag.reset(this@MainActivity)
-        }
 
         @JavascriptInterface
         fun toast(msg: String) {
