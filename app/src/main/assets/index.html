@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 264 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=275;</script>
+<script>/* PAGE_VER 264 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=276;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -3793,8 +3793,8 @@ body.dark #page-backup .tool{background-color:rgba(255,255,255,.09);}
         <div class="bk-row" style="padding:2px 0 0"><span class="k">上次同步</span><span class="v" id="syLast">从未</span></div>
       </div>
       <div class="tools" style="gap:10px">
-        <button class="tool" style="flex:1 1 0;min-width:0;justify-content:center;padding:12px" data-act="syPush">上传到云端</button>
-        <button class="tool" style="flex:1 1 0;min-width:0;justify-content:center;padding:12px" data-act="syPull">从云端恢复</button>
+        <button class="tool" style="flex:1 1 0;min-width:0;justify-content:center;padding:12px" data-act="syPush">同步</button>
+        <button class="tool" style="flex:1 1 0;min-width:0;justify-content:center;padding:12px" data-act="syPull">从云端覆盖</button>
       </div>
       <button class="tool" style="width:100%;justify-content:flex-start;padding:13px;margin-top:9px" data-act="syToggle">
         <span style="font-size:15px">⟳</span><span style="margin-left:10px">自动同步</span>
@@ -3989,6 +3989,7 @@ function loadState(){
   if(S.folderView!=='grid'&&S.folderView!=='list') S.folderView='list';
 }
 function save(){
+  try{ localStorage.setItem('sj_mut_v1',String(Date.now())); }catch(e){}
   try{ localStorage.setItem(STORE_KEY,JSON.stringify(S)); }
   catch(e){ toast('本地存储已满，请导出备份后清理'); }
   try{ if(typeof scheduleSyncUpload==='function') scheduleSyncUpload(); }catch(e){}
@@ -4099,10 +4100,12 @@ async function hydrateImgs(root){
 }
 function putImg(id,data){
   imgStore(id,data);
+  try{ if(typeof HASH!=='undefined'&&HASH[id]) delete HASH[id]; }catch(e){}
   if(!idb) return;
   try{ idb.transaction('img','readwrite').objectStore('img').put(data,id); }catch(e){ console.warn(e); }
 }
 function delImg(id){
+  try{ if(typeof HASH!=='undefined'&&HASH[id]) delete HASH[id]; }catch(e){}
   if(imgCache[id]) imgBytes-=imgCache[id].length;
   delete imgCache[id]; imgLRU.delete(id);
   if(!idb) return;
@@ -8910,64 +8913,342 @@ async function buildBackup(){
 }
 let syncBusy=false, syncTimer=0;
 /* 坚果云不允许在根目录凭空建文件：先把地址里的上级目录 MKCOL 出来（已存在=405，当成功） */
-async function ensureDir(){
+let dirOk=false;
+async function ensureDir(force){
   const url=SYNC.url||'';
   const i=url.lastIndexOf('/');
   if(i<0) return {ok:true,code:0};
   const dir=url.slice(0,i+1);
-  if(/\/dav\/$/i.test(dir)) return {ok:true,code:0,root:true};
+  if(/\/dav\/$/i.test(dir)){ dirOk=true; return {ok:true,code:0,root:true}; }
+  if(dirOk&&!force) return {ok:true,code:0,cached:true};
   const r=await davDo('MKCOL','',dir);
-  if(r.ok) return {ok:true,code:r.code};
-  if(r.code===405||r.code===301||r.code===302) return {ok:true,code:r.code};
+  if(r.ok){ dirOk=true; return {ok:true,code:r.code}; }
+  if(r.code===405||r.code===301||r.code===302){ dirOk=true; return {ok:true,code:r.code}; }
   return {ok:false,code:r.code,err:r.err};
 }
-async function syncUpload(silent){
+/* ---- 双向增量同步：远端存 manifest.json + state.json + img/<id>.bin ----
+   规则：先读远端 manifest，用「本地 / 远端 / 上次同步基线」三方比较，
+   只传真正变了的文件；内容一致的一律跳过；没有任何变化时一个上传都不发。 */
+const SYNC_BASE_KEY='sj_sync_base_v1';
+const SYNC_MUT_KEY='sj_mut_v1';
+const HASH_KEY='sj_hash_v1';
+const SYNC_MAX=180;
+
+/* ---- SHA-256（WebView 的 file:// 下没有 crypto.subtle，自己算） ---- */
+const SHA_K=[
+0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+function sha256Bytes(bytes){
+  const l=bytes.length;
+  const withOne=l+1;
+  const blocks=Math.ceil((withOne+8)/64);
+  const buf=new Uint8Array(blocks*64);
+  buf.set(bytes);
+  buf[l]=0x80;
+  const bitHi=Math.floor(l/536870912), bitLo=(l*8)>>>0;
+  const dv=new DataView(buf.buffer);
+  dv.setUint32(blocks*64-8,bitHi);
+  dv.setUint32(blocks*64-4,bitLo);
+  let h0=0x6a09e667,h1=0xbb67ae85,h2=0x3c6ef372,h3=0xa54ff53a,
+      h4=0x510e527f,h5=0x9b05688c,h6=0x1f83d9ab,h7=0x5be0cd19;
+  const w=new Uint32Array(64);
+  for(let b=0;b<blocks;b++){
+    for(let i=0;i<16;i++) w[i]=dv.getUint32(b*64+i*4);
+    for(let i=16;i<64;i++){
+      const s0=((w[i-15]>>>7)|(w[i-15]<<25))^((w[i-15]>>>18)|(w[i-15]<<14))^(w[i-15]>>>3);
+      const s1=((w[i-2]>>>17)|(w[i-2]<<15))^((w[i-2]>>>19)|(w[i-2]<<13))^(w[i-2]>>>10);
+      w[i]=(w[i-16]+s0+w[i-7]+s1)>>>0;
+    }
+    let a=h0,bb=h1,c=h2,d=h3,e=h4,f=h5,g=h6,h=h7;
+    for(let i=0;i<64;i++){
+      const S1=((e>>>6)|(e<<26))^((e>>>11)|(e<<21))^((e>>>25)|(e<<7));
+      const ch=(e&f)^((~e)&g);
+      const t1=(h+S1+ch+SHA_K[i]+w[i])>>>0;
+      const S0=((a>>>2)|(a<<30))^((a>>>13)|(a<<19))^((a>>>22)|(a<<10));
+      const mj=(a&bb)^(a&c)^(bb&c);
+      const t2=(S0+mj)>>>0;
+      h=g; g=f; f=e; e=(d+t1)>>>0; d=c; c=bb; bb=a; a=(t1+t2)>>>0;
+    }
+    h0=(h0+a)>>>0; h1=(h1+bb)>>>0; h2=(h2+c)>>>0; h3=(h3+d)>>>0;
+    h4=(h4+e)>>>0; h5=(h5+f)>>>0; h6=(h6+g)>>>0; h7=(h7+h)>>>0;
+  }
+  const hex='0123456789abcdef';
+  let out='';
+  [h0,h1,h2,h3,h4,h5,h6,h7].forEach(function(v){
+    for(let i=28;i>=0;i-=4) out+=hex.charAt((v>>>i)&15);
+  });
+  return out;
+}
+function utf8Bytes(str){
+  const n=str.length;
+  const ascii=new Uint8Array(n);
+  let plain=true;
+  for(let i=0;i<n;i++){
+    const c=str.charCodeAt(i);
+    if(c>127){ plain=false; break; }
+    ascii[i]=c;
+  }
+  if(plain) return ascii;
+  const out=[];
+  for(let i=0;i<n;i++){
+    let c=str.charCodeAt(i);
+    if(c<0x80) out.push(c);
+    else if(c<0x800) out.push(0xc0|(c>>6),0x80|(c&63));
+    else if(c>=0xd800&&c<=0xdbff&&i+1<n){
+      const c2=str.charCodeAt(++i);
+      const cp=0x10000+((c-0xd800)<<10)+(c2-0xdc00);
+      out.push(0xf0|(cp>>18),0x80|((cp>>12)&63),0x80|((cp>>6)&63),0x80|(cp&63));
+    }
+    else out.push(0xe0|(c>>12),0x80|((c>>6)&63),0x80|(c&63));
+  }
+  return new Uint8Array(out);
+}
+function sha256Hex(str){ return sha256Bytes(utf8Bytes(str)); }
+
+/* 图片哈希缓存：长度没变就直接复用，省掉每次同步重算几百张图 */
+let HASH={};
+try{ HASH=JSON.parse(localStorage.getItem(HASH_KEY)||'{}')||{}; }catch(e){ HASH={}; }
+let hashT=0;
+function hashPersist(){
+  if(hashT) return;
+  hashT=setTimeout(function(){
+    hashT=0;
+    try{ localStorage.setItem(HASH_KEY,JSON.stringify(HASH)); }catch(e){}
+  },700);
+}
+function imgHashOf(id,data){
+  const c=HASH[id];
+  if(c&&c.l===data.length) return c.h;
+  const h=sha256Hex(data);
+  HASH[id]={h:h,l:data.length};
+  hashPersist();
+  return h;
+}
+
+function mutAt(){
+  let t=0;
+  try{ t=parseInt(localStorage.getItem(SYNC_MUT_KEY)||'0',10)||0; }catch(e){ t=0; }
+  return t;
+}
+function syncRoot(){
+  const u=SYNC.url||SYNC_DEF_URL;
+  const i=u.lastIndexOf('/');
+  return i>0?u.slice(0,i+1):u;
+}
+function syncUrlOf(rel){ return syncRoot()+rel; }
+function imgNameOf(id){ return 'img/'+encodeURIComponent(String(id))+'.bin'; }
+function imgIdOf(rel){ return decodeURIComponent(rel.replace(/^img\//,'').replace(/\.bin$/,'')); }
+function loadBase(){
+  try{ return JSON.parse(localStorage.getItem(SYNC_BASE_KEY)||'{}')||{}; }catch(e){ return {}; }
+}
+function saveBase(m){
+  try{ localStorage.setItem(SYNC_BASE_KEY,JSON.stringify(m||{})); }
+  catch(e){ try{ localStorage.removeItem(SYNC_BASE_KEY); }catch(x){} }
+}
+function idbKeys(){
+  return new Promise(function(res){
+    const out=[];
+    if(!idb) return res(out);
+    try{
+      const rq=idb.transaction('img','readonly').objectStore('img').openKeyCursor();
+      rq.onsuccess=function(e){
+        const c=e.target.result;
+        if(c){ out.push(c.key); c.continue(); } else res(out);
+      };
+      rq.onerror=function(){ res(out); };
+    }catch(e){ res(out); }
+  });
+}
+/* 本地清单：state.json + 每张图片，逐张读进来算哈希后立刻丢掉，不占内存 */
+async function localFiles(prog){
+  const out={};
+  const st=JSON.stringify(S);
+  const mt=mutAt()||SYNC.last||1;
+  out['state.json']={h:sha256Hex(st),s:st.length,t:mt};
+  const keys=await idbKeys();
+  for(let i=0;i<keys.length;i++){
+    const id=keys[i];
+    const data=await idbGet(id);
+    if(data){
+      out[imgNameOf(id)]={h:imgHashOf(id,data),s:data.length,t:mt};
+    }
+    if(prog&&(i%10===0)) prog(i+1,keys.length);
+  }
+  return out;
+}
+
+/* 主流程：双向增量合并 */
+async function syncMerge(silent,forcePull){
   if(syncBusy) return false;
   if(!SYNC.user||!SYNC.pass){ if(!silent) toast('先填账号和应用密码'); return false; }
   syncFixUrl();
   syncBusy=true;
+  const stat={get:0,put:0,del:0,up:0,down:0,skip:0,fail:0,left:0};
+  window.__syncStat=stat;
   try{
-    if(!silent) toast('正在打包…');
-    const text=JSON.stringify(await buildBackup());
-    if(!silent) toast('上传 '+fmtSize(byteSize(text)));
+    if(!silent) toast(forcePull?'读取云端索引…':'正在比较差异…');
     const d=await ensureDir();
-    let r=await davDo('PUT',text);
-    if(!r.ok&&(r.code===404||r.code===409)&&d.code!==401&&d.code!==403){
-      await ensureDir();
-      r=await davDo('PUT',text);
+    const mr=await davDo('GET','',syncUrlOf('manifest.json')); stat.get++;
+    let remote={files:{}};
+    if(mr.ok){
+      try{ remote=JSON.parse(mr.body)||{}; }catch(e){ remote={}; }
+    }else if(mr.code!==404){
+      if(d.code===401||mr.code===401) toast('密码不对：要填坚果云「应用密码」，不是登录密码');
+      else if(d.code>0&&d.code!==405) toast('文件夹建不了：'+davErr({code:d.code,err:d.err}));
+      else toast('读取云端索引失败：'+davErr(mr));
+      return false;
     }
-    if(r.ok){
+    if(!remote.files) remote.files={};
+    const RF=remote.files;
+    const base=loadBase();
+    const LF=await localFiles(silent?null:function(a,b){ if(b>=20) toast('比对本地文件 '+a+'/'+b); });
+
+    const keys={};
+    Object.keys(LF).forEach(function(k){ keys[k]=1; });
+    Object.keys(RF).forEach(function(k){ keys[k]=1; });
+    Object.keys(base).forEach(function(k){ keys[k]=1; });
+
+    const up=[],down=[],dr=[],dl=[];
+    Object.keys(keys).forEach(function(k){
+      const l=LF[k]||null, r=RF[k]||null, b=base[k]||null;
+      if(forcePull){
+        if(r) down.push(k);
+        else if(l) dl.push(k);
+        return;
+      }
+      const lh=l?l.h:null, rh=r?r.h:null, bh=b?b.h:null;
+      const lc=(lh!==bh), rc=(rh!==bh);
+      if(!lc&&!rc){ stat.skip++; return; }              // 两边都没动：一个字节都不传
+      /* 兜底：本地是刚清空/新装，云端有数据，又没基线 —— 一律以云端为准，
+         免得空库把云端的笔记覆盖掉 */
+      if(k==='state.json'&&!b&&r&&l){
+        const empty=!(S.notes.length||S.memos.length||S.todos.length||((S.finance||[]).length));
+        if(empty){ down.push(k); return; }
+      }
+      if(lc&&!rc){ if(l) up.push(k); else dr.push(k); return; }
+      if(!lc&&rc){ if(r) down.push(k); else dl.push(k); return; }
+      if(l&&r&&l.h===r.h) return;                       // 两边改成一样了
+      const lt=(l&&l.t)||0, rt=(r&&r.t)||0;             // 真冲突：时间新的赢
+      if(l&&lt>=rt) up.push(k);
+      else if(r) down.push(k);
+    });
+
+    let budget=SYNC_MAX;
+    const upOk={},drOk={},dlOk={};
+
+    for(let i=0;i<down.length;i++){
+      const k=down[i];
+      if(budget<=0){ stat.left++; continue; }
+      budget--;
+      const r=await davDo('GET','',syncUrlOf(k)); stat.get++;
+      if(!r.ok){ stat.fail++; continue; }
+      if(k==='state.json'){
+        let st=null;
+        try{ st=JSON.parse(r.body); }catch(e){ st=null; }
+        if(!st||(!st.memos&&!st.todos&&!st.notes)){ stat.fail++; continue; }
+        S=Object.assign({memos:[],todos:[],notes:[],folders:[],finance:[],snapshots:{},marks:{},tables:[]},st);
+        save();
+        try{ renderAll(); }catch(e){}
+      }else{
+        putImg(imgIdOf(k),r.body);
+      }
+      stat.down++;
+      if(!silent&&down.length>1) toast('下载 '+stat.down+'/'+down.length);
+    }
+
+    const putFile=async function(k,body){
+      let r=await davDo('PUT',body,syncUrlOf(k)); stat.put++;
+      if(!r.ok&&(r.code===404||r.code===409)){
+        dirOk=false;
+        const d2=await ensureDir(true);
+        if(d2.ok){ r=await davDo('PUT',body,syncUrlOf(k)); stat.put++; }
+      }
+      return r;
+    };
+    for(let i=0;i<up.length;i++){
+      const k=up[i];
+      if(budget<=0){ stat.left++; continue; }
+      budget--;
+      const body=(k==='state.json')?JSON.stringify(S):await idbGet(imgIdOf(k));
+      if(!body){ stat.fail++; continue; }
+      const r=await putFile(k,body);
+      if(!r.ok){ stat.fail++; continue; }
+      upOk[k]=1; stat.up++;
+      if(!silent&&up.length>1) toast('上传 '+stat.up+'/'+up.length);
+    }
+
+    for(let i=0;i<dr.length;i++){
+      const k=dr[i];
+      if(budget<=0){ stat.left++; continue; }
+      budget--;
+      const r=await davDo('DELETE','',syncUrlOf(k)); stat.del++;
+      if(r.ok||r.code===404) drOk[k]=1; else stat.fail++;
+    }
+    for(let i=0;i<dl.length;i++){
+      const k=dl[i];
+      if(k.indexOf('img/')===0) delImg(imgIdOf(k));
+      dlOk[k]=1;
+    }
+
+    /* 生成同步后的索引：远端底 + 本轮成功项 */
+    const next={};
+    Object.keys(RF).forEach(function(k){ next[k]=RF[k]; });
+    Object.keys(upOk).forEach(function(k){ if(LF[k]) next[k]={h:LF[k].h,s:LF[k].s,t:Date.now()}; });
+    Object.keys(drOk).forEach(function(k){ delete next[k]; });
+    Object.keys(dlOk).forEach(function(k){ delete next[k]; });
+
+    /* 只有远端内容真的变了才需要重写 manifest：纯下载不算 */
+    /* 文件太多一次传不完时，开着自动同步就接着跑下一批 */
+    if(stat.left>0&&SYNC.auto) setTimeout(function(){ try{ syncMerge(true,false); }catch(e){} },4000);
+    const moved=(stat.up+stat.del+Object.keys(dlOk).length)>0;
+    if(moved||forcePull){
+      const man={app:'W-IUI',schema:2,rev:((remote.rev||0)+1),at:Date.now(),
+                 page:(typeof PAGE_VER==='number'?PAGE_VER:0),files:next};
+      const r=await putFile('manifest.json',JSON.stringify(man));
+      if(r.ok){ saveBase(next); } else { stat.fail++; }
+    }else{
+      saveBase(next);   // 没变化：基线直接对齐，不发任何一个上传
+    }
+
+    if(moved){
       SYNC.last=Date.now(); saveSync(); renderSync();
-      if(!silent) toast('已上传到坚果云');
-      return true;
+      const bits=[];
+      if(stat.up) bits.push('上传 '+stat.up);
+      if(stat.down) bits.push('下载 '+stat.down);
+      if(stat.del) bits.push('删除 '+stat.del);
+      let msg=bits.length?('已同步 · '+bits.join(' · ')):'已同步';
+      if(stat.fail) msg+=' · 失败 '+stat.fail;
+      if(stat.left) msg+=' · 还有 '+stat.left+' 个文件下次继续';
+      if(silent){ if(typeof console!=='undefined') console.log('[sync]',msg,stat); }
+      else toast(msg);
+      return stat.fail===0;
     }
-    if(!silent){
-      if(r.code===401) toast('密码不对：要填坚果云「应用密码」，不是登录密码');
-      else if(r.code===404||r.code===409) toast(d.ok?'404 · 云端不接受这个位置':'404 · 建不了文件夹（'+davErr({code:d.code,err:d.err})+'）');
-      else toast('上传失败：'+davErr(r));
-    } else if(typeof console!=='undefined') console.warn('sync fail',r);
-    return false;
+    SYNC.last=Date.now(); saveSync(); renderSync();
+    if(!silent) toast(forcePull?'云端已全部拉回':'已是最新，无需传输');
+    return true;
   } finally { syncBusy=false; }
 }
+
+/* 上传入口（旧按钮沿用）：其实是双向增量合并 */
+async function syncUpload(silent){ return syncMerge(silent,false); }
+/* 从云端恢复：显式以云端为准，全量拉回本地 */
 async function syncDownload(){
   if(!SYNC.user||!SYNC.pass){ toast('先填账号和应用密码'); return; }
-  syncFixUrl();
-  toast('读取云端…');
-  const r=await davDo('GET','');
-  if(!r.ok){
-    toast(r.code===404?'云端还没有备份':('读取失败：'+davErr(r)));
-    return;
-  }
-  let data=null;
-  try{ data=JSON.parse(r.body); }catch(e){ toast('云端文件已损坏'); return; }
-  const ok=await applyBackup(data,true);
-  if(ok){ SYNC.last=Date.now(); saveSync(); renderSync(); }
+  if(!confirm('这会把云端的数据覆盖到本机，确定吗？')) return;
+  return syncMerge(false,true);
 }
+
 async function syncTest(){
   if(!SYNC.user||!SYNC.pass){ toast('先填账号和应用密码'); return; }
   syncFixUrl();
   toast('测试连接…');
-  const d=await ensureDir();
+  const d=await ensureDir(true);
   if(d.ok){ toast(d.root?'连接正常 · 但地址在 /dav/ 根目录，先改到子文件夹':'连接正常 · 文件夹可用'); return; }
   if(d.code===401){ toast('账号或应用密码不对'); return; }
   if(d.code===403){ toast('403 · 坚果云拒绝写入'); return; }
@@ -10238,6 +10519,16 @@ window.__ui={
     save(); renderTrip(false); return k;
   },
   renderNotes:renderNotes, openFolderMenu:openFolderMenu,
+  /* 云同步的测试入口 */
+  sync:function(force){ return syncMerge(false,!!force); },
+  setSync:function(u,user,pass){ SYNC.url=u; SYNC.user=user; SYNC.pass=pass; saveSync(); return syncRoot(); },
+  hash:function(t){ return sha256Hex(t); },
+  seedImg:function(id,data){ putImg(id,data); },
+  dropImg:function(id){ delImg(id); },
+  imgText:function(id){ return idbGet(id); },
+  setNoteTitle:function(i,t){ if(S.notes[i]){ S.notes[i].title=t; save(); renderNotes(); } return S.notes.length; },
+  titles:function(){ return S.notes.map(function(n){ return n.title; }); },
+  baseSize:function(){ try{ return Object.keys(JSON.parse(localStorage.getItem('sj_sync_base_v1')||'{}')).length; }catch(e){ return -1; } },
   folderOrder:function(){ return S.folders.map(function(f){ return f.name; }); },
   state:function(){
     return {ver:PAGE_VER, tab:S._tab, folder:activeFolder, folders:S.folders.length, notes:S.notes.length,
