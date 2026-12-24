@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 264 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=274;</script>
+<script>/* PAGE_VER 264 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=275;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -3466,7 +3466,7 @@ body.dark #page-backup .tool{background-color:rgba(255,255,255,.09);}
         </div>
         <div class="mh-value" id="balanceVal" data-act="balTap" title="点一下可改成自己想显示的字">¥0.00</div>
         <div class="mh-sub"><span id="sumIn">收入 ¥0</span><span id="sumOut">支出 ¥0</span></div>
-        <div class="mh-more">微信 / 支付宝 / 银行卡</div>
+
       </div>
 
       <div class="sec-head">
@@ -3480,7 +3480,7 @@ body.dark #page-backup .tool{background-color:rgba(255,255,255,.09);}
       <div class="chips" id="chChips"></div>
       <div id="entryList"></div>
       <button class="list-more" id="flowMoreBtn" data-act="openFlowDetail">查看流水详情 <span class="arw">›</span></button>
-      <input type="file" id="billFile" accept="image/*" style="display:none">
+
     </section>
 
     <!-- ===== 视图：日历 ===== -->
@@ -3834,10 +3834,7 @@ body.dark #page-backup .tool{background-color:rgba(255,255,255,.09);}
     </button>
   </div>
 
-  <!-- 记账页：识别账单截图（单击选图，长按做短信自检） -->
-  <button class="bill-fab" id="billFab" aria-label="识别账单截图">
-    <svg viewBox="0 0 24 24"><path d="M12 5.4v13.2M5.4 12h13.2"/></svg>
-  </button>
+
 
   <!-- 出差统计：多选 / 编辑条 -->
   <div class="trip-bar" id="tripBar">
@@ -4246,7 +4243,7 @@ function switchTab(name){
   $('#tbTitle').textContent=TITLES[name]||'W-IUI';
   $('#fabNote').classList.toggle('on',name==='notes');
   $('#qFab').classList.toggle('on',name==='quick');
-  $('#billFab').classList.toggle('on',name==='money');
+  
   $('#tripAdd').classList.toggle('on',name==='trip');
   var tf=$('#todoFab'); if(tf) tf.classList.toggle('on',name==='todo');
   if(name!=='todo') closeTodoBar();
@@ -6509,339 +6506,7 @@ function openInputSheet(title,value,cb,placeholder){
 }
 
 /* ================= 资金 ================= */
-/* ================= 自动记账检测 ================= */
-function refreshPayChk(){
-  const nat=window.AndroidNative, st=$('#payChkSt'), box=$('#payChk');
-  if(!st||!box) return;
-  if(!nat||!nat.diagnose){
-    box.classList.add('bad');
-    st.textContent='网页版读不到短信，装 App 才会自动记';
-    return;
-  }
-  let d={};
-  try{ d=JSON.parse(nat.diagnose()||'{}'); }catch(e){}
-  const sms=!!d.sms, note=!!d.access;
-  const bad=!sms&&!note;
-  box.classList.toggle('bad',bad);
-  if(sms) st.textContent=(nat.todaySummary&&nat.todaySummary())||'短信通道已开，等银行短信';
-  else if(note) st.textContent='短信权限没给，仅靠通知兜底，容易漏';
-  else st.textContent='短信权限没给，自动记账不会生效';
-}
 
-function diagPay(){
-  const nat=window.AndroidNative;
-  if(!nat||!nat.diagnose){
-    openSheet(`<div class="sheet-title"><span>自动记账检测</span><button class="x" data-act="closeSheet">✕</button></div>
-      <p class="bk-desc">现在是网页版。浏览器读不到短信，所以这里测不了。<br><br>装成 W-IUI App 后，银行短信一到就会自动记账。</p>
-      <div class="sheet-actions"><button class="btn-solid" data-act="closeSheet">知道了</button></div>`);
-    return;
-  }
-
-  try{ nativePull(); }catch(e){}
-  let d={},dg={},st=[];
-  try{ d=JSON.parse(nat.diagnose()||'{}'); }catch(e){}
-  try{ dg=JSON.parse(d.diag||'{}'); }catch(e){}
-  try{ st=JSON.parse((nat.selfTest?nat.selfTest():'[]')||'[]'); }catch(e){}
-
-  const sms=!!d.sms, note=!!d.access;
-  const okCnt=st.filter(x=>x.ok).length;
-
-  let tone='warn', title='', body='';
-  if(!sms){
-    title='① 短信权限没开';
-    body='银行短信是主通道，没有这个权限，大部分银行短信都收不到。点下面「给短信权限」，弹窗里选允许。';
-  } else if((dg.posted||0)===0){
-    tone='ok';
-    const nSeen=(Array.isArray(dg.nlog)?dg.nlog.length:0), nSkip=(Array.isArray(dg.noise)?dg.noise.length:0);
-    title='② 权限正常，还没收到银行短信';
-    body=(nSeen+nSkip)>0 ? ('短信和通知两个通道都在工作，最近看进来 '+(nSeen+nSkip)+' 条消息，但都不像银行收支，所以一条没记。往下翻流水，能对上是哪一条。') : '短信通道已经通了，只是还没来银行短信。随便用银行卡付一笔，或让朋友转 0.01 元，一分钟内就能看到记录。';
-  } else if(dg.lastOk){
-    tone='ok';
-    title='③ 正常工作，最近一条已记上';
-    body='链路是通的：短信收到了、金额和方向认出来了、也写进账里了。';
-  } else {
-    title='④ 收到银行短信，但这条没记上';
-    body='原因：'+(dg.lastReason||'未知')+'。把下面的原文发我，我按这家银行的模板补规则。';
-  }
-
-  const color=tone==='ok' ? '#3d6a55' : '#b07d34';
-  const bg=tone==='ok' ? 'rgba(61,106,85,.08)' : 'rgba(176,125,52,.09)';
-  const row=(k,v)=>`<div style="display:flex;justify-content:space-between;gap:14px;font-size:12.5px;padding:7px 2px;border-bottom:1px dashed rgba(0,0,0,.07)"><span style="color:var(--sub);flex:none">${k}</span><span style="color:var(--ink2);text-align:right;word-break:break-all">${v}</span></div>`;
-  const last=dg.lastTs
-    ? `${dg.lastTs} · ${dg.lastOk?'已记一笔':(dg.lastReason||'未记')}`
-    : '还没收到过';
-
-  openSheet(`<div class="sheet-title"><span>自动记账检测</span><button class="x" data-act="closeSheet">✕</button></div>
-    <div style="background:${bg};border-left:3px solid ${color};border-radius:10px;padding:11px 12px;margin-bottom:12px">
-      <div style="font-size:13.5px;font-weight:600;color:${color};margin-bottom:5px">${title}</div>
-      <div style="font-size:12px;line-height:1.65;color:var(--sub)">${body}</div>
-    </div>
-    ${row('短信权限（主通道）', sms?'已允许':'未允许')}
-    ${row('通知使用权（备用通道）', note?'已开启':'未开启')}
-    ${row('通知服务连接', dg.connected?dg.connected:'没连上，重启一次 App')}
-    ${row('银行短信识别', `${dg.parsed||0} 笔已记 / ${dg.dup||0} 重复 / ${dg.failed||0} 未识别`)}
-    ${row('跳过的不相关短信', (dg.other||0)+' 条')}
-    ${row('最近一条', last)}
-    ${dg.lastRaw?`<div style="font-size:11.5px;color:var(--sub);line-height:1.6;padding:8px 2px;word-break:break-all">原文：${esc(dg.lastRaw)}</div>`:''}
-    ${Array.isArray(dg.nlog)&&dg.nlog.length?`<div style="padding:9px 2px 2px"><div style="font-size:11.5px;color:var(--sub);margin-bottom:4px">最近认到的通知（新的在下）</div>${dg.nlog.map(x=>`<div style="font-size:11px;line-height:1.55;color:var(--ink2);word-break:break-all">${x.t} ${x.ok?'✓ ':'· '}${esc(x.pkg)}｜${esc(x.why)}<br><span style="color:var(--sub)">${esc(x.raw)}</span></div>`).join('')}</div>`:''}
-    ${Array.isArray(dg.noise)&&dg.noise.length?`<div style="padding:7px 2px 2px"><div style="font-size:11.5px;color:var(--sub);margin-bottom:4px">最近跳过的消息（新的在下）</div>${dg.noise.map(x=>`<div style="font-size:11px;line-height:1.55;color:var(--sub);word-break:break-all">${esc(x.pkg)}｜${esc(x.raw)}</div>`).join('')}</div>`:''}
-    ${row('待同步队列', (d.queue||0)+' 条')}
-    ${row('解析器自检', `${okCnt}/${st.length||3} 通过`)}
-    ${row('上次扫收件箱', lastSmsSync?new Date(lastSmsSync).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}):'还没扫')}
-    <div class="sheet-actions" style="display:flex;gap:8px;flex-wrap:wrap">
-      ${sms?'':'<button class="btn-solid" data-act="diagSms">给短信权限</button>'}
-      <button class="btn-solid" data-act="diagSmsSync" style="flex:1.3;white-space:nowrap;font-size:12.5px">补扫最近 7 天短信</button>
-      ${note?'':'<button class="btn-solid" data-act="diagNotify" style="flex:1">开通知备用</button>'}
-      <button class="btn-ghost" data-act="diagReset" style="flex:1">清空统计</button>
-      <button class="btn-ghost" data-act="closeSheet" style="flex:1">关闭</button>
-    </div>`);
-}
-
-window.__diagPay=diagPay;
-
-/* ================= 账单截图识别 ================= */
-let billList=null;
-let billChan='';          // 这张截图属于谁：wechat / alipay
-
-/* 点圆加号先问一句：这张截图是微信还是支付宝的账单 */
-function pickBillSource(){
-  const nat=window.AndroidNative;
-  if(!nat||(!nat.ocrBill&&!nat.ocrBillChan)){ toast('网页版识别不了，装 App 才有这个功能'); return; }
-  openSheet(`<div class="sheet-title"><span>识别哪家的账单</span><button class="x" data-act="closeSheet">✕</button></div>
-    
-    <div class="bill-src">
-      <button class="bsrc" data-act="billSrc" data-ch="wechat">
-        <span class="bs-ic bs-wechat">微</span>
-        <span class="bs-t"><span class="bs-n">微信</span><span class="bs-s">零钱明细 / 账单</span></span>
-      </button>
-      <button class="bsrc" data-act="billSrc" data-ch="alipay">
-        <span class="bs-ic bs-alipay">支</span>
-        <span class="bs-t"><span class="bs-n">支付宝</span><span class="bs-s">余额 / 花呗 / 账单</span></span>
-      </button>
-    </div>
-    <div class="sheet-actions"><button class="btn-ghost" data-act="closeSheet" style="flex:1">取消</button></div>`);
-}
-function pickBill(ch){
-  const nat=window.AndroidNative;
-  if(!nat||(!nat.ocrBill&&!nat.ocrBillChan)){ toast('网页版识别不了，装 App 才有这个功能'); return; }
-  billChan=ch||'';
-  const inp=$('#billFile'); if(!inp) return;
-  inp.value='';
-  inp.click();
-}
-
-document.addEventListener('change',function(e){
-  if(!e.target||e.target.id!=='billFile') return;
-  const f=e.target.files&&e.target.files[0];
-  e.target.value='';
-  if(!f) return;
-  const st=$('#billChkSt'); if(st) st.textContent='正在识别，稍等…';
-  readBillImage(f);
-});
-
-/* 先压到 1600px 再交给原生识别，避免几 MB 的字符串过桥 */
-function readBillImage(f){
-  const url=URL.createObjectURL(f);
-  const img=new Image();
-  img.onload=function(){
-    try{
-      const max=1600;
-      let w=img.naturalWidth||img.width, h=img.naturalHeight||img.height;
-      const k=Math.min(1,max/Math.max(w,h));
-      w=Math.max(1,Math.round(w*k)); h=Math.max(1,Math.round(h*k));
-      const cv=document.createElement('canvas');
-      cv.width=w; cv.height=h;
-      cv.getContext('2d').drawImage(img,0,0,w,h);
-      let data='';
-      try{ data=cv.toDataURL('image/jpeg',0.86); }catch(err){}
-      URL.revokeObjectURL(url);
-      if(!data){ const st=$('#billChkSt'); if(st) st.textContent='图片处理失败'; return; }
-      const nat=window.AndroidNative;
-      if(nat.ocrBillChan) nat.ocrBillChan(data, billChan||'');
-      else if(nat.ocrBill) nat.ocrBill(data);
-      else { const st=$('#billChkSt'); if(st) st.textContent='识别失败，再试一次'; }
-    }catch(err){
-      URL.revokeObjectURL(url);
-      const st=$('#billChkSt'); if(st) st.textContent='图片处理失败';
-    }
-  };
-  img.onerror=function(){
-    URL.revokeObjectURL(url);
-    const st=$('#billChkSt'); if(st) st.textContent='图片读不出来';
-  };
-  img.src=url;
-}
-
-window.__onOcr=function(jsonStr){
-  const st=$('#billChkSt');
-  let r={};
-  try{ r=JSON.parse(jsonStr||'{}'); }catch(e){}
-  if(!r.ok){
-    if(st) st.textContent='识别失败，换张清晰的截图';
-    toast(r.err||'识别失败');
-    return;
-  }
-  /* 第二道闸：万一识别把余额列当成金额，这里按「金额 == 备注/原文里的余额数字」丢掉 */
-  const BALN=/(零钱余额|账户余额|帐户余额|可用余额|当前余额|历史余额|结余|余\s*额|可用额度|总额度|额\s*度)\s*[:：]?\s*[¥￥]?\s*([\d,]+(?:\.\d{1,2})?)/g;
-  let entries=(r.entries||[]).filter(function(x){
-    if(!(Number(x.amount)>0)) return false;
-    const txt=((x.src||'')+' '+(x.raw||'')+' '+(x.note||''));
-    if(!/(余|佘)\s*额|零钱余额|可用余额|账户余额|额度/.test(txt)) return true;
-    let m,hit=false; BALN.lastIndex=0;
-    while((m=BALN.exec(txt))){
-      const v=parseFloat(String(m[2]).replace(/,/g,''));
-      if(isFinite(v)&&Math.abs(v-Number(x.amount))<0.005){ hit=true; break; }
-    }
-    return !hit;
-  });
-  /* 来源：手选的优先。选了微信就把明显是支付宝的条目丢掉，反之一样 */
-  let chan=billChan||r.chan||'';
-  if(billChan&&entries.length){
-    const tagOf=function(txt){
-      if(/支付宝|余额宝|花呗|借呗|芝麻信用/.test(txt)) return 'alipay';
-      if(/微信|零钱|红包|财付通/.test(txt)) return 'wechat';
-      return '';
-    };
-    entries=entries.filter(function(x){
-      const t=((x.src||'')+' '+(x.raw||'')+' '+(x.note||''));
-      const tag=tagOf(t);
-      return !tag||tag===billChan;
-    });
-  }
-  entries.forEach(function(x){ if(chan) x.ch=chan; });
-  /* 第三道闸：原图里出现过的余额数值 + 这一笔没有商户名（只有默认的「支出/收入」）→ 就是余额列，丢掉 */
-  const bals=(r.bals||[]).map(Number).filter(function(v){ return isFinite(v); });
-  const isBareNote=function(n){
-    n=String(n||'').trim();
-    return !n||/^(支出|收入|转入|收款|付款|消费|其他|余额|零钱)$/.test(n);
-  };
-  if(bals.length){
-    entries=entries.filter(function(x){
-      const v=Number(x.amount);
-      if(!isBareNote(x.note)) return true;
-      return !bals.some(function(b){ return Math.abs(b-v)<0.005; });
-    });
-  }
-  if(!entries.length){
-    if(st) st.textContent='这张图没认出流水，换张账单页再试';
-    toast('没认出流水，换张账单页');
-    return;
-  }
-
-  // 按「日期+金额+方向」和已有账目对账，多的才算新增
-  const key=x=>x.date+'|'+Number(x.amount).toFixed(2)+'|'+(x.type||'out');
-  const pool={};
-  S.finance.forEach(f=>{ const k=key(f); pool[k]=(pool[k]||0)+1; });
-  const list=entries.slice().sort(function(a,b){
-    const A=(a.date||'')+(a.time||''), B=(b.date||'')+(b.time||'');
-    return A<B?-1:A>B?1:0;
-  });
-  list.forEach(function(x){
-    const k=key(x);
-    if(pool[k]>0){ pool[k]--; x.dup=true; x.on=false; }
-    else { x.dup=false; x.on=true; }
-  });
-  billList=list;
-  if(st){
-    const n=list.filter(x=>x.on).length;
-    st.textContent=n?('认出 '+list.length+' 笔，其中 '+n+' 笔是新的'):('认出 '+list.length+' 笔，都是已记录过的');
-  }
-  renderBillSheet(r.lines||0);
-};
-
-function renderBillSheet(lineCount){
-  if(!billList) return;
-  const list=billList;
-  const newCnt=list.filter(x=>x.on).length;
-  // 严格按日期分组，跨月也不会串
-  let lastDate='', rows='';
-  const dlabel=function(d){
-    const p=String(d||'').split('-');
-    if(p.length<3) return d||'日期未知';
-    return `${+p[1]}月${+p[2]}日`;
-  };
-  list.forEach(function(x,i){
-    if(x.date!==lastDate){
-      lastDate=x.date;
-      rows+='<div class="bill-date">'+esc(dlabel(x.date))+'</div>';
-    }
-    const cls='bill-row'+(x.on?' on':'')+(x.dup?' dup':'');
-    rows+=`<div class="${cls}" data-act="billToggle" data-i="${i}">
-      <span class="bk">${x.on?'✓':''}</span>
-      <span class="bt">
-        <span class="bn">${esc(x.note||'未命名')}</span>
-        <span class="bd">${x.time?x.time:'—'}${x.dup?' · 已记过':''}</span>
-      </span>
-      <span class="ba${x.type==='in'?' in':''}">${x.type==='in'?'+':'-'}<input class="ba-in" data-act="billAmt" data-i="${i}" type="text" inputmode="decimal" value="${Number(x.amount).toFixed(2)}" aria-label="金额"></span>
-    </div>`;
-  });
-
-  openSheet(`<div class="sheet-title"><span>识别结果</span><button class="x" data-act="closeSheet">✕</button></div>
-    <p class="bk-desc" style="margin-bottom:10px">按日期分组，认出 ${list.length} 笔${lineCount?`（${lineCount} 行文字）`:''}；勾选的要补进账里，灰掉的是已经记过的，不会重复。<br></p>
-    <div style="max-height:46vh;overflow:auto;-webkit-overflow-scrolling:touch">${rows}</div>
-    <div class="sheet-actions">
-      <button class="btn-ghost" data-act="closeSheet" style="flex:1">取消</button>
-      <button class="btn-solid" data-act="billConfirm">入账 ${newCnt} 笔</button>
-    </div>`);
-}
-
-/* 金额就地改：光标离开、回车、或者重新渲染前都把值写回 billList */
-document.addEventListener('input',function(e){
-  const el=e.target;
-  if(!el||el.dataset.act!=='billAmt'||!billList) return;
-  const i=+el.dataset.i;
-  const x=billList[i];
-  if(!x) return;
-  const v=parseFloat(String(el.value).replace(/[^\d.\-]/g,''));
-  if(isFinite(v)&&v>0) x.amount=v;
-});
-document.addEventListener('change',function(e){
-  const el=e.target;
-  if(!el||el.dataset.act!=='billAmt'||!billList) return;
-  const i=+el.dataset.i;
-  const x=billList[i];
-  if(!x) return;
-  let v=parseFloat(String(el.value).replace(/[^\d.\-]/g,''));
-  if(!isFinite(v)||v<=0){
-    v=x.amount;                       // 输了乱码就退回原值
-  }
-  x.amount=Math.round(v*100)/100;
-  el.value=x.amount.toFixed(2);
-});
-
-function billToggle(i){
-  if(!billList||!billList[i]) return;
-  const x=billList[i];
-  if(x.dup){ toast('这笔已经记过了'); return; }
-  x.on=!x.on;
-  const row=document.querySelector('.bill-row[data-i="'+i+'"]');
-  if(row){
-    row.classList.toggle('on',x.on);
-    const bk=row.querySelector('.bk');
-    if(bk) bk.textContent=x.on?'✓':'';
-  }
-  const btn=document.querySelector('[data-act="billConfirm"]');
-  if(btn) btn.textContent='入账 '+billList.filter(function(y){return y.on&&!y.dup;}).length+' 笔';
-}
-
-function billConfirm(){
-  if(!billList) return;
-  const pick=billList.filter(x=>x.on&&!x.dup&&Number(x.amount)>0);
-  if(!pick.length){ toast('没有要记的'); return; }
-  pick.forEach(function(x){
-    S.finance.push({
-      id:uid(), type:(x.type==='in'?'in':'out'), amount:Math.round(Number(x.amount)*100)/100,
-      note:(x.note||'').trim()||(x.type==='in'?'收入':'支出'),
-      date:x.date, createdAt:Date.now(), auto:true,
-      src:'截图识别'+(x.ch==='wechat'?'·微信':(x.ch==='alipay'?'·支付宝':''))+(x.time?' '+x.time:''),
-      ch:(x.ch||'manual')
-    });
-  });
-  save(); autoArchive(); renderMoney(); drawChart();
-  billList=null;
-  closeSheet();
-  toast('已补记 '+pick.length+' 笔');
-}
 
 function entriesSorted(){
   return [].concat(S.finance).sort((a,b)=>(a.date<b.date?1:a.date>b.date?-1:b.createdAt-a.createdAt));
@@ -6863,8 +6528,6 @@ function totalBalance(){
 /* ================= 渠道：微信 / 支付宝 / 银行卡 / 手动 ================= */
 const CHS=[
   {k:'all',   n:'全部',   c:''},
-  {k:'wechat',n:'微信',   c:'ch-wechat'},
-  {k:'alipay',n:'支付宝', c:'ch-alipay'},
   {k:'bank',  n:'银行卡', c:'ch-bank'},
   {k:'manual',n:'手动',   c:'ch-manual'}
 ];
@@ -6872,10 +6535,9 @@ let moneyCh='all';
 let moneyMore=false;      // 首页只露最近 10 笔，其余进「流水详情」
 const LIST_PAGE=10;
 function chOf(e){
-  if(e&&e.ch) return e.ch;
+  const _k=(e&&e.ch)||'';
+  if(_k==='bank'||_k==='manual') return _k;
   const n=(e&&e.note)||'';
-  if(/微信|零钱|红包/.test(n)) return 'wechat';
-  if(/支付宝|余额宝|花呗/.test(n)) return 'alipay';
   if(/银行卡|信用卡|储蓄卡|借记卡|银行|\([0-9]{4}\)/.test(n)) return 'bank';
   return 'manual';
 }
@@ -6925,15 +6587,12 @@ function cardFlow(card){
 function cardCur(c){ return r2((Number(c.base)||0)+cardFlow(c)); }
 function acctCur(key){
   const a=acctS();
-  if(key==='wechat') return r2((Number(a.wechat)||0)+flowSum('wechat'));
-  if(key==='alipay') return r2((Number(a.alipay)||0)+flowSum('alipay'));
   const c=a.cards.find(function(x){return x.id===key;});
   return c?cardCur(c):0;
 }
 function acctS(){
-  if(!S.acct||typeof S.acct!=='object') S.acct={wechat:0,alipay:0,cards:[]};
+  if(!S.acct||typeof S.acct!=='object') S.acct={cards:[]};
   const a=S.acct;
-  ['wechat','alipay'].forEach(function(k){ if(typeof a[k]!=='number') a[k]=0; });
   if(!Array.isArray(a.cards)) a.cards=[];
   // 老数据：banks:{名称:余额} → cards
   if(a.banks&&typeof a.banks==='object'){
@@ -6946,8 +6605,6 @@ function acctS(){
   delete a.banks; delete a.lendOut; delete a.lendIn;
   // 迁移：旧版存的是「当前余额」，新版存「基准」，当前余额=基准+该账户流水净额
   if(a.v!==2){
-    a.wechat=r2((Number(a.wechat)||0)-flowSum('wechat'));
-    a.alipay=r2((Number(a.alipay)||0)-flowSum('alipay'));
     a.cards.forEach(function(c){
       c.base=c.set?r2((Number(c.bal)||0)-cardFlow(c)):0;
       delete c.bal;
@@ -6989,7 +6646,7 @@ function acctApplySms(note,type,amt){
   return card.set?1:0;
 }
 window.__acctSms=acctApplySms;
-window.__acctDbg=function(){ return {cards:acctS().cards,wechat:acctCur('wechat'),alipay:acctCur('alipay'),total:acctTotal(),on:S.acctOn}; };
+window.__acctDbg=function(){ return {cards:acctS().cards,total:acctTotal(),on:S.acctOn}; };
 window.__addFlow=function(ch,type,amt,note){
   S.finance.push({id:uid(),type:type==='in'?'in':'out',amount:r2(amt),note:note||'测试',date:dkey(new Date()),createdAt:Date.now(),ch:ch});
   save(); renderMoney(); drawChart();
@@ -6997,7 +6654,7 @@ window.__addFlow=function(ch,type,amt,note){
 };
 function acctTotal(){
   const a=acctS();
-  let s=acctCur('wechat')+acctCur('alipay');
+  let s=0;
   a.cards.forEach(function(c){ if(c.set) s+=cardCur(c); });
   return r2(s);
 }
@@ -7042,14 +6699,6 @@ function cardParts(name){
   if(b) return {tag:b,label:String(name).slice(b.length).trim(),cls:'ch-bank'};
   return {tag:'自定',label:String(name||''),cls:'ch-manual'};
 }
-function acctBrandRow(kind,val,unset){
-  return `<div class="acct-row"><span class="al"><span class="ac-ic ${kind}">${kind==='wechat'?'微':'支'}</span><span class="ac-nm">${kind==='wechat'?'微信':'支付宝'}</span></span>
-    <span class="acct-val${unset?' unset':''}">${unset?'未设置':money0(val)}</span></div>`;
-}
-function acctBrandEdit(kind,val){
-  return `<div class="acct-row"><span class="al"><span class="ac-ic ${kind}">${kind==='wechat'?'微':'支'}</span><span class="ac-nm">${kind==='wechat'?'微信':'支付宝'}</span></span>
-    <input class="ai" data-k="${kind}" inputmode="decimal" value="${(Number(val)||0).toFixed(2)}"></div>`;
-}
 function acctRowView(cls,tag,label,val,unset){
   return `<div class="acct-row"><span class="al"><span class="ch-tag ${cls}">${tag}</span>${esc(label)}</span>
     <span class="acct-val${unset?' unset':''}">${unset?'未设置':money0(val)}</span></div>`;
@@ -7073,14 +6722,10 @@ function renderAcctSheet(){
   const a=acctS();
   let rows='';
   if(acctEditMode){
-    rows+=acctBrandEdit('wechat',acctCur('wechat'));
-    rows+=acctBrandEdit('alipay',acctCur('alipay'));
     a.cards.forEach(function(c){
       rows+=acctCardEdit(c,cardCur(c));
     });
   }else{
-    rows+=acctBrandRow('wechat',acctCur('wechat'),false);
-    rows+=acctBrandRow('alipay',acctCur('alipay'),false);
     a.cards.forEach(function(c){
       const q=cardParts(c.name);
       rows+=acctRowView(q.cls,q.tag,q.label,cardCur(c),!c.set);
@@ -7172,9 +6817,7 @@ function saveAcct(){
   $$('#sheetBody .acct-row .ai').forEach(function(inp){
     if(inp.closest('.acct-row').classList.contains('gone')) return;
     const k=inp.dataset.k||'', v=numOf(inp.value);
-    if(k==='wechat') a.wechat=r2(v-flowSum('wechat'));
-    else if(k==='alipay') a.alipay=r2(v-flowSum('alipay'));
-    else if(k.indexOf('card:')===0){
+    if(k.indexOf('card:')===0){
       const c=a.cards.find(function(x){return x.id===k.slice(5);});
       if(c){ c.set=true; c.base=r2(v-cardFlow(c)); }
     }
@@ -7292,7 +6935,7 @@ function renderMoney(){  const bal=totalBalance();
   const lastDay=new Date(now.getFullYear(),now.getMonth()+1,0).getDate();
   $('#archTag').textContent=`${now.getMonth()+1}月${lastDay}日自动归档`;
 
-  refreshPayChk();
+
 
   // 归档记录（在长按余额弹出的曲线弹窗里）
   const archEl=$('#archList');
@@ -9597,10 +9240,7 @@ function lookReset(){
 function openMore(){
   const nat=window.AndroidNative;
   const natBlock=nat?`
-    <button class="tool" style="width:100%;justify-content:flex-start;padding:14px;margin-bottom:9px" data-act="nativePay">
-      <span style="font-size:15px">◎</span><span style="margin-left:10px">通知自动记账</span>
-      <span style="margin-left:auto;font-size:11.5px;color:var(--sub)">${(nat.notifyAccess&&nat.notifyAccess())?'已开启':'去开启'}</span>
-    </button>
+
     <button class="tool" style="width:100%;justify-content:flex-start;padding:14px;margin-bottom:9px" data-act="nativeUpdate">
       <span style="font-size:15px">↑</span><span style="margin-left:10px">检查更新</span>
       <span style="margin-left:auto;font-size:11.5px;color:var(--sub)">${upHint()}</span>
@@ -10100,43 +9740,6 @@ document.addEventListener('click',function(e){
     case 'lookBg': lookPickBg(el.dataset.v); break;
     case 'lookImg': $('#fileBg').click(); break;
     case 'lookReset': lookReset(); break;
-    case 'diagPay': diagPay(); break;    case 'diagSms': {
-      const nat=window.AndroidNative;
-      if(nat&&nat.askSmsPerm) nat.askSmsPerm();
-    } break;
-    case 'diagSmsSync': {
-      toast('正在补扫短信…');
-      syncSms(7,false);
-      setTimeout(function(){ try{ diagPay(); }catch(e){} },900);
-    } break;
-    case 'pickBill': pickBillSource(); break;
-    case 'billSrc': closeSheet(); pickBill(el.dataset.ch); break;
-    case 'billToggle': billToggle(Number(el.dataset.i)); break;
-    case 'billAmt': break;   // 点金额只是聚焦输入框，不切换勾选
-    case 'toggleBal': toggleBal(); break;
-    case 'balTap': balTap(); break;
-    case 'billConfirm': billConfirm(); break;
-    case 'diagNotify': {
-      const nat=window.AndroidNative;
-      if(nat&&nat.openNotifySettingsJs) nat.openNotifySettingsJs();
-    } break;
-    case 'diagReset': {
-      const nat=window.AndroidNative;
-      if(nat&&nat.resetDiag){ nat.resetDiag(); toast('统计已清空，去发一笔测试'); }
-      refreshPayChk();
-    } break;
-    case 'nativePay': {
-      const nat=window.AndroidNative; if(!nat) break;
-      if(nat.notifyAccess&&nat.notifyAccess()){
-        closeSheet();
-        openSheet(`<div class="sheet-title"><span>通知自动记账</span><button class="x" data-act="closeSheet">✕</button></div>
-          <p class="bk-desc">已开启。支付宝、微信在通知栏出现的支付/收款提示，会自动记到「记账」里，不需要打开本页。<br><br>${(nat.todaySummary&&nat.todaySummary())||''}</p>
-          <div class="sheet-actions"><button class="btn-solid" data-act="closeSheet">知道了</button></div>`);
-      }else{
-        toast('请在设置里找到「W-IUI」并打开开关');
-        nat.openNotifySettingsJs();
-      }
-    } break;
     case 'nativeUpdate': if(window.AndroidNative) window.AndroidNative.checkUpdate(); break;
     case 'nativeBattery': if(window.AndroidNative) window.AndroidNative.openBatterySettingsJs(); break;
     case 'confirmInputSheet': {
@@ -10332,24 +9935,7 @@ function bindFanTab(btn,key){ bindLongFan(btn,key); }
 /* 日历：长按底栏「日历」两个字 → 虚化 → 两个球「日历 / 出差统计」→ 滑过去切换 */
 function bindTabFan(btn,key){ bindLongFan(btn,key); }
 
-/* 记账页圆加号：单击选账单截图，长按做自动记账自检 */
-let billFabTimer=null, billFabLongAt=0;
-(function(){
-  const bf=$('#billFab');
-  if(!bf) return;
-  bf.addEventListener('pointerdown',function(){
-    clearTimeout(billFabTimer);
-    billFabTimer=setTimeout(function(){ billFabLongAt=Date.now(); diagPay(); },620);
-  });
-  ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
-    bf.addEventListener(ev,function(){ clearTimeout(billFabTimer); });
-  });
-  bf.addEventListener('click',function(){
-    if(Date.now()-billFabLongAt<800) return;
-    pickBillSource();
-  });
-  bf.addEventListener('contextmenu',function(e){ e.preventDefault(); });
-})();
+
 
 /* 长按「当前余额」：从数字长出余额曲线 */
 let heroLongAt=0, heroTimer=null, heroStart=null;
@@ -10556,8 +10142,16 @@ function setSubtitle(){
   $('#tbSub').classList.toggle('pickable',pickable);
 }
 
+/* 微信/支付宝两条渠道已下线：历史记录的渠道与「上次用过的渠道」统一归到手动 */
+function migratePayChannels(){
+  let ch=false;
+  (S.finance||[]).forEach(function(e){ if(e.ch==='wechat'||e.ch==='alipay'){ e.ch='manual'; ch=true; } });
+  if(S.lastCh==='wechat'||S.lastCh==='alipay'){ S.lastCh='manual'; ch=true; }
+  if(ch) save();
+}
 (async function boot(){
   loadState();
+  migratePayChannels();
   loadSync();
   bindSearchInput();
   setSubtitle();
@@ -10576,49 +10170,7 @@ function setSubtitle(){
   /* 首次使用的说明弹层已去掉，界面自己说话 */
 })();
 
-/* ================= 原生 App 桥接：通知自动记账 ================= */
-const NATIVE=(window.AndroidNative&&window.AndroidNative.drain)?window.AndroidNative:null;
 
-/* 告诉原生端「这一版页面确实跑起来了」，用于热更新后自检、失败自动回滚 */
-if(window.AndroidNative&&window.AndroidNative.pageReady){
-  try{ window.AndroidNative.pageReady(typeof PAGE_VER==='number'?PAGE_VER:0); }catch(e){}
-}
-
-function nativePull(){
-  if(!NATIVE) return;
-  let arr=[];
-  try{ arr=JSON.parse(NATIVE.drain()||'[]'); }catch(e){ return; }
-  if(!arr||!arr.length) return;
-  const ids=[]; let added=0, linked=0;
-  arr.forEach(function(p){
-    const amt=Number(p.amount);
-    if(!(amt>0)) return;
-    ids.push(p.id);
-    // 护栏：金额如果正好等于短信里的「余额」，说明抓的是余额不是这笔钱
-    const bs=(String(p.src||'').match(/(?:余额|可用余额|账户余额|当前余额|结余)[^0-9]{0,6}([0-9][0-9,]*(?:\.\d{1,2})?)/g)||[]);
-    const bals=bs.map(function(s){ const m=s.match(/([0-9][0-9,]*(?:\.\d{1,2})?)$/); return m?parseFloat(m[1].replace(/,/g,'')):NaN; });
-    if(bals.some(function(v){ return isFinite(v)&&Math.abs(v-amt)<0.005; })) return;
-    const dup=S.finance.some(function(f){
-      return f.date===p.date && Math.abs((f.amount||0)-amt)<0.005 && (f.type||'out')===(p.type||'out') && (f.note||'')===(p.note||'');
-    });
-    if(dup) return;
-    const note=(p.note||'')||(p.type==='in'?'收入':'支出');
-    S.finance.push({
-      id:uid(), type:(p.type==='in'?'in':'out'), amount:Math.round(amt*100)/100,
-      note:note,
-      date:p.date||dkey(new Date()), createdAt:p.ts||Date.now(),
-      auto:true, src:p.src||'', ch:'bank'
-    });
-    linked+=acctApplySms(note,(p.type==='in'?'in':'out'),amt);
-    added++;
-  });
-  if(ids.length) NATIVE.consume(ids.join(','));
-  if(added){
-    save(); autoArchive(); renderMoney(); drawChart();
-    toast('已自动记 '+added+' 笔'+(linked?' · '+linked+' 张卡余额已同步':''));
-  }
-}
-window.__nativeOnPay=nativePull;
 
 /* ===== 返回上一级：手势/返回键先在页面里逐层退，退到底了才交给系统退出 ===== */
 function uiBack(){
@@ -10718,6 +10270,7 @@ window.__ui={
 };
 
 /* 网页预览：用浏览器返回键 / Esc 也能走同一套层级，桌面端能直接在网页里验证 */
+const NATIVE=(window.AndroidNative&&window.AndroidNative.appVersion)?window.AndroidNative:null;
 if(!NATIVE){
   try{ history.replaceState({uiui:1},''); history.pushState({uiui:1},''); }catch(e){}
   const keepHistory=function(){ try{ history.pushState({uiui:1},''); }catch(e){} };
@@ -10745,26 +10298,7 @@ if(!NATIVE){
   document.body.appendChild(pb);
 }
 
-/* 兜底：每次打开 App 顺手扫一遍最近 3 天的短信收件箱，
-   有些 ROM 根本不把短信广播发给第三方，扫一遍就不会漏。 */
-let lastSmsSync=0;
-function syncSms(days,silent){
-  if(!NATIVE||!NATIVE.syncSms) return;
-  let r={};
-  try{ r=JSON.parse(NATIVE.syncSms(days||3)||'{}'); }catch(e){ return; }
-  lastSmsSync=Date.now();
-  if(r.needPerm){
-    if(!silent) toast('先给短信权限，才能补扫');
-    return;
-  }
-  if(r.err){ if(!silent) toast('读短信失败：'+r.err); return; }
-  nativePull();
-  if(!silent&&r.added) toast('补扫到 '+r.added+' 笔已进账');
-  else if(!silent&&!r.matched) toast('最近 '+(days||3)+' 天没有银行短信');
-}
 
-if(NATIVE) setTimeout(function(){ syncSms(3,true); },900);
-if(NATIVE) setTimeout(nativePull,1500);
 
 })();
 </script>
