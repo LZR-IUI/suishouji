@@ -16,7 +16,7 @@ android {
         targetSdk = 34
         versionCode = relCode
         versionName = relName
-        // ML Kit 的 .so 每个 ABI 都十几 MB，只留真机在用的 arm64，安装包能瘦一半多
+        // 真机是 arm64，只打这一个 ABI，省掉无关 .so
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
@@ -59,9 +59,7 @@ android {
 
     packaging {
         resources.excludes += setOf("META-INF/*.kotlin_module")
-        // ML Kit 的 libmlkit_google_ocr_pipeline.so 是 10.5 MB 的 Stored（未压缩）条目，
-        // 占整个安装包 67%。改成 legacy 打包方式让它走 deflate，压缩后约 4.2 MB，
-        // 安装包直接小 6 MB 左右；代价是安装时系统会把它解到 /lib 下（占用磁盘不变）。
+        // 原生库走 deflate 压缩，安装时解到 /lib 下（占盘不变，包体更小）
         jniLibs {
             useLegacyPackaging = true
         }
@@ -76,5 +74,4 @@ android {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.12.0")
-    implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
 }
