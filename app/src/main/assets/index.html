@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 264 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=286;</script>
+<script>/* PAGE_VER 264 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=287;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -953,7 +953,9 @@ body.glass .mh-eye{color:rgba(11,21,16,.55);}
 .chart-head .t{font-size:13px;font-weight:600;color:var(--ink2);}
 .chart-head .h{font-size:11px;color:var(--sub);}
 #chart{display:block;width:100%;}
-.mcurve-card{padding:12px 12px 6px;margin-bottom:10px;}
+.mcurve-card{height:0;margin-bottom:0;padding:0;overflow:hidden;transform:translateY(0);opacity:0;}
+.mcurve-card.on{height:134px;margin-bottom:10px;opacity:1;}
+.mcurve-card>.mcurve-in{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);padding:12px 12px 6px;}
 .mcurve-head{display:flex;align-items:baseline;justify-content:space-between;padding:0 2px 2px;}
 .mcurve-head .t{font-size:12.5px;font-weight:600;color:var(--ink2);}
 .mcurve-head .h{font-size:11px;color:var(--sub);}
@@ -3488,8 +3490,10 @@ body.dark #page-imgs .tool{background-color:rgba(255,255,255,.09);}
     <!-- ===== 视图：记账 ===== -->
     <section class="view" id="view-money">
       <div class="card mcurve-card" id="curveCard" data-act="openChartSheet">
-        <div class="mcurve-head"><span class="t">余额曲线</span><span class="h" id="curveHint"></span></div>
-        <canvas id="chartTop"></canvas>
+        <div class="mcurve-in">
+          <div class="mcurve-head"><span class="t">余额曲线</span><span class="h" id="curveHint">近 12 个月</span></div>
+          <canvas id="chartTop"></canvas>
+        </div>
       </div>
       <div class="card money-hero" id="moneyHero" data-act="openAcct">
         <div class="mh-label">
@@ -6606,6 +6610,7 @@ const CHS=[
   {k:'manual',n:'手动',   c:'ch-manual'}
 ];
 let moneyCh='all';
+let curveOn=false, curveRange='m';   // 余额曲线：默认折起；范围 m=按月 y=按年
 let moneyMore=false;      // 首页只露最近 10 笔，其余进「流水详情」
 const LIST_PAGE=10;
 function chOf(e){
@@ -7127,9 +7132,11 @@ function toggleBal(){
   balReal=money(heroBalance());
   S.balHide = (S.balHide!==false) ? false : true;
   save(); applyBalMask();
+  if(S.balHide===false) showCurve(); else hideCurve();
 }
 
 function renderMoney(){  const bal=totalBalance();
+  if(curveOn) setTimeout(drawCurveTop,80);
   let inSum=0,outSum=0;
   const mkNow=mkey(new Date());
   S.finance.forEach(e=>{
@@ -7299,7 +7306,7 @@ function openChartSheet(){
   if(sh){ sh.style.transition='none'; sh.style.transform=''; }
   openSheet(`<div class="sheet-title"><span>余额曲线</span><button class="x" data-act="closeSheet">✕</button></div>
     <div class="chart-card" style="padding:0;background:none;border:0;box-shadow:none">
-      <div class="chart-head"><span class="t">近 12 个月余额</span><span class="h">每月最后一天归档</span></div>
+      <div class="chart-head"><span class="t">${curveRange==='y'?'近 8 年':'近 12 个月'}余额</span><span class="h">${curveRange==='y'?'每年最后一天归档':'每月最后一天归档'}</span></div>
       <canvas id="chart"></canvas>
       <div class="arch-list" id="archList">${arch}</div>
     </div>`,'acct');
@@ -7315,7 +7322,7 @@ function openChartSheet(){
     },520);
   });
 }
-function paintChart(cv,H,pad){
+function paintChart(cv,H,pad,range){
   if(!cv) return;
   const wrap=cv.parentElement;
   const W=Math.max(160,wrap.clientWidth-(pad===undefined?24:pad));
@@ -7330,8 +7337,9 @@ function paintChart(cv,H,pad){
   const cText=dark?'rgba(255,255,255,.42)':'#a8a29a';
   const cEmpty=dark?'rgba(255,255,255,.35)':'#b8b3a8';
 
-  const months=lastMonths(12);
-  const vals=months.map(m=>balanceAt(m));
+  const yr=(range||curveRange)==='y';
+  const months=yr?chartYears():lastMonths(12);
+  const vals=months.map(function(m){ return balanceAt(yr?(m+'-12'):m); });
 
   const pts=[];
   vals.forEach((v,i)=>{ if(v!==null) pts.push({i,v}); });
@@ -7395,12 +7403,13 @@ function paintChart(cv,H,pad){
 
   // x 轴月份
   ctx.fillStyle=cText; ctx.font='10.5px -apple-system,sans-serif';
+  const step=months.length<=6?1:2;
   months.forEach((m,i)=>{
-    if((months.length-1-i)%2===0){
-      const mm=parseInt(m.slice(5),10);
-      const isFirst=i===0, isLast=i===months.length-1;
-      ctx.textAlign=isFirst?'left':(isLast?'right':'center');
-      ctx.fillText(mm+'月', isFirst?padL:(isLast?W-padR:X(i)), H-8);
+    if((months.length-1-i)%step===0){
+      const lab=yr?(m+'年'):(parseInt(m.slice(5),10)+'月');
+      const one=months.length===1, isFirst=i===0, isLast=i===months.length-1;
+      ctx.textAlign=one?'center':(isFirst?'left':(isLast?'right':'center'));
+      ctx.fillText(lab, one?W/2:(isFirst?padL:(isLast?W-padR:X(i))), H-8);
     }
   });
 
@@ -7413,9 +7422,126 @@ function paintChart(cv,H,pad){
 
 /* 两处共用同一个画法：首页顶上的余额曲线 + 长按余额弹出的归档弹窗 */
 function drawChart(){
-  paintChart($('#chartTop'),104,26);
-  paintChart($('#chart'),200,24);
+  paintChart($('#chartTop'),104,26,curveRange);
+  paintChart($('#chart'),200,24,curveRange);
 }
+function drawCurveTop(){
+  const cv=$('#chartTop'); if(!cv) return;
+  paintChart(cv,104,26,curveRange);
+}
+/* 年视图：从最早一条流水那年起，最多 8 年 */
+function chartYears(){
+  const nowY=new Date().getFullYear();
+  let y0=nowY;
+  (S.finance||[]).forEach(function(e){
+    const y=parseInt(String(e.date||'').slice(0,4),10);
+    if(y&&y<y0) y0=y;
+  });
+  const start=Math.max(y0,nowY-7);
+  const out=[];
+  for(let y=start;y<=nowY;y++) out.push(String(y));
+  return out;
+}
+function curveHintText(){ return curveRange==='y'?'近 8 年':'近 12 个月'; }
+function curveTargetH(){
+  const c=$('#curveCard'); if(!c) return 134;
+  const inner=c.querySelector('.mcurve-in');
+  return Math.max(96,(inner?inner.offsetHeight:128)+2);
+}
+let curveAnim=null;
+/* 点开余额后弹出：从一条线向上下同时展开 */
+function showCurve(){
+  const c=$('#curveCard'); if(!c) return;
+  const hint=$('#curveHint'); if(hint) hint.textContent=curveHintText();
+  const H=curveTargetH();
+  if(curveAnim){ try{ curveAnim.cancel(); }catch(e){} curveAnim=null; }
+  curveOn=true;
+  c.classList.add('on');
+  drawCurveTop();
+  if(c.animate){
+    c.style.height='0px';
+    c.style.marginBottom='0px';
+    const a=c.animate([
+      {height:'0px',  opacity:0, transform:'translateY('+(H/2)+'px)', marginBottom:'0px', offset:0},
+      {height:'2px',  opacity:1, transform:'translateY('+(H/2)+'px)', marginBottom:'0px', offset:.18},
+      {height:H+'px', opacity:1, transform:'translateY(0px)',         marginBottom:'10px',offset:1}
+    ],{duration:700, easing:'cubic-bezier(.34,.5,.3,1)'});
+    curveAnim=a;
+    a.addEventListener('finish',function(){
+      try{ a.cancel(); }catch(e){}
+      c.style.height=H+'px';
+      c.style.transform='';
+      c.style.marginBottom='';
+      c.style.opacity='';
+      curveAnim=null;
+      drawCurveTop();
+    });
+  }else{
+    c.style.height=H+'px';
+    c.style.marginBottom='';
+  }
+}
+function hideCurve(){
+  const c=$('#curveCard'); if(!c) return;
+  if(!curveOn) return;
+  curveOn=false;
+  const H=parseFloat(getComputedStyle(c).height)||curveTargetH();
+  if(curveAnim){ try{ curveAnim.cancel(); }catch(e){} curveAnim=null; }
+  c.classList.remove('on');
+  c.style.height=H+'px';
+  if(c.animate){
+    const a=c.animate([
+      {height:H+'px', transform:'translateY(0px)',         marginBottom:'10px', opacity:1, offset:0},
+      {height:'2px',  transform:'translateY('+(H/2)+'px)', marginBottom:'0px',  opacity:.9,offset:.72},
+      {height:'0px',  transform:'translateY('+(H/2)+'px)', marginBottom:'0px',  opacity:0, offset:1}
+    ],{duration:400, easing:'cubic-bezier(.4,.1,.6,.5)'});
+    curveAnim=a;
+    a.addEventListener('finish',function(){
+      try{ a.cancel(); }catch(e){}
+      c.style.height='0px';
+      c.style.transform='';
+      c.style.marginBottom='';
+      c.style.opacity='';
+      curveAnim=null;
+    });
+  }else{
+    c.style.height='0px';
+    c.style.transform='';
+    c.style.marginBottom='';
+  }
+}
+/* 双指缩放：捏小看年，张开回月 */
+function setCurveRange(r){
+  if(r===curveRange) return;
+  curveRange=r;
+  const hint=$('#curveHint'); if(hint) hint.textContent=curveHintText();
+  const cv=$('#chartTop');
+  if(cv){ cv.style.transition='none'; cv.style.opacity='.22'; }
+  drawCurveTop();
+  if(cv){
+    requestAnimationFrame(function(){
+      cv.style.transition='opacity .26s ease';
+      cv.style.opacity='1';
+    });
+  }
+}
+(function(){
+  const card=document.getElementById('curveCard');
+  if(!card) return;
+  let d0=0;
+  const dist=function(t){ return Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY); };
+  card.addEventListener('touchstart',function(e){
+    d0=(e.touches&&e.touches.length===2)?dist(e.touches):0;
+  },{passive:true});
+  card.addEventListener('touchmove',function(e){
+    if(!d0||!e.touches||e.touches.length<2) return;
+    const k=dist(e.touches)/d0;
+    if(k<0.72){ d0=0; setCurveRange('y'); }
+    else if(k>1.42){ d0=0; setCurveRange('m'); }
+  },{passive:true});
+  card.addEventListener('touchend',function(){ d0=0; },{passive:true});
+  card.addEventListener('touchcancel',function(){ d0=0; },{passive:true});
+})();
 
 /* 记一笔弹层 */
 let entryTab='out';
@@ -11028,6 +11154,7 @@ function uiBack(){
 window.__onBack=uiBack;
 window.__ui={
   switchTab:switchTab, openNoteEditor:openNoteEditor, saveNoteEdit:saveNoteEdit,
+  curve:{show:showCurve,hide:hideCurve,range:setCurveRange,state:()=>({on:curveOn,range:curveRange})},
   openPad:openPad, padDone:padDone, renderTrip:renderTrip, tripOf:tripOf, openTripEdit:openTripEdit,
   openTripAll:openTripAll, openTripNote:openTripNote, tripNoteEdit:tripNoteEdit, tripRunEdit:tripRunEdit,
   padUndo:padUndo,
