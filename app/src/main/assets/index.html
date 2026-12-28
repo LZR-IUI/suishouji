@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 264 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=279;</script>
+<script>/* PAGE_VER 264 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=280;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -3798,6 +3798,8 @@ body.dark #page-imgs .tool{background-color:rgba(255,255,255,.09);}
         <div class="bk-row"><span class="k">图片总数</span><span class="v" id="imgMgCount">—</span></div>
         <div class="bk-row"><span class="k">合计占用</span><span class="v" id="imgMgTotal">—</span></div>
         <div class="bk-row"><span class="k">未被引用</span><span class="v" id="imgMgOrphan">—</span></div>
+        <div class="bk-row"><span class="k">云端已有图片</span><span class="v" id="imgMgCloud">—</span></div>
+        <div class="bk-row"><span class="k">本地 / 云端差异</span><span class="v" id="imgMgDiff">—</span></div>
       </div>
       <div class="tools" style="gap:10px">
         <button class="tool" style="flex:1;justify-content:center;padding:12px;color:var(--red)" data-act="imgMgClean" id="imgMgClean">清理未引用</button>
@@ -8949,7 +8951,43 @@ function renderImgManage(){
 function openImgManage(){
   openPage("page-imgs");
   renderImgManage();
+  imgMgCheckCloud();
 }
+/* 读一次云端 manifest，跟本地图片对账：云端到底有没有图、差在哪
+   一张图都没传上去时这里会写「0 张」，就不必再猜别的手机为什么拉不到图了 */
+function imgMgCheckCloud(){
+  const el=$("#imgMgCloud"), de=$("#imgMgDiff");
+  if(!el) return;
+  if(!SYNC.user||!SYNC.pass){ el.textContent="未配置坚果云"; if(de) de.textContent="—"; return; }
+  el.textContent="读取中…";
+  if(de) de.textContent="—";
+  (async function(){
+    let man=null, code=0;
+    try{
+      const r=await davDo("GET","",syncUrlOf("manifest.json"));
+      code=r.code||0;
+      if(r.ok){ try{ man=JSON.parse(r.body); }catch(e){ man=null; } }
+      else if(r.code===404){ man={files:{}}; }
+    }catch(e){}
+    if(!man||!man.files){
+      el.textContent=(code===401)?("密码不对 ("+code+")"):("读不到 ("+code+")");
+      return;
+    }
+    let cimg=0, csize=0;
+    Object.keys(man.files).forEach(function(k){ if(k.indexOf("img/")===0){ cimg++; csize+=(man.files[k].s||0); } });
+    el.textContent=cimg+" 张 · "+fmtSize(csize);
+    let keys=[];
+    try{ keys=await idbKeys(); }catch(e){ keys=[]; }
+    const mine={};
+    keys.forEach(function(id){ mine[imgNameOf(id)]=1; });
+    let pending=0;
+    Object.keys(mine).forEach(function(n){ if(!man.files[n]) pending++; });
+    let remoteOnly=0;
+    Object.keys(man.files).forEach(function(k){ if(k.indexOf("img/")===0&&!mine[k]) remoteOnly++; });
+    if(de) de.textContent=(pending||remoteOnly)?("待传 "+pending+" · 待拉 "+remoteOnly):"已一致";
+  })();
+}
+
 function imgMgClean(){
   const refs=imgRefIndex();
   if(!idb) return;
