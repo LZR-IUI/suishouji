@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 264 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=278;</script>
+<script>/* PAGE_VER 264 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=279;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -1572,6 +1572,8 @@ table.grid td:last-child,table.grid th:last-child{border-right:0;}
 .tbl-tools .tool{padding:8px 13px;}
 
 /* 备份 */
+/* 图片管理叠在备份页之上；被盖住的备份页先藏起来，否则背景是两层糊在一起 */
+
 /* 图片管理页：缩略图网格 */
 .img-mg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px;}
 .img-mg-i{position:relative;display:flex;flex-direction:column;gap:3px;min-width:0;}
@@ -3396,6 +3398,15 @@ body.dark #page-backup .page-head{background:#14181b;border-bottom-color:rgba(25
 body.dark #page-backup .card{background-color:rgba(255,255,255,.055);border-color:rgba(255,255,255,.09);
   box-shadow:0 8px 22px -18px rgba(0,0,0,.8);}
 body.dark #page-backup .tool{background-color:rgba(255,255,255,.09);}
+/* 图片管理页：跟备份页同一套实底皮肤，叠在它上面也不透、不糊 */
+#page-imgs{z-index:47;background:#f4f5f2;background-color:#f4f5f2;-webkit-backdrop-filter:none;backdrop-filter:none;}
+#page-imgs .page-head{background:#f4f5f2;border-bottom-color:rgba(0,0,0,.07);-webkit-backdrop-filter:none;backdrop-filter:none;}
+#page-imgs .card{background-color:#fff;background-image:none;-webkit-backdrop-filter:none;backdrop-filter:none;}
+#page-imgs .tool{background-color:rgba(255,255,255,.92);}
+body.dark #page-imgs{background:#14181b;background-color:#14181b;}
+body.dark #page-imgs .page-head{background:#14181b;border-bottom-color:rgba(255,255,255,.09);}
+body.dark #page-imgs .card{background-color:rgba(255,255,255,.055);border-color:rgba(255,255,255,.09);}
+body.dark #page-imgs .tool{background-color:rgba(255,255,255,.09);}
 </style>
 </head>
 <body>
