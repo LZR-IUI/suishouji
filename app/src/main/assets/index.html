@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 264 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=285;</script>
+<script>/* PAGE_VER 264 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=286;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -6648,6 +6648,7 @@ function matchCardName(n,card){
   return same.length?same[0]===card:true;
 }
 function cardFlow(card){
+  if(card&&(card.ch==='ali'||card.ch==='wx')) return flowSum(card.ch);
   let s=0;
   (S.finance||[]).forEach(function(e){
     if((e.ch||'')!=='bank') return;
@@ -6689,6 +6690,13 @@ function acctS(){
     if(typeof c.base!=='number') c.base=Number(c.bal)||0;
     delete c.bal;
     if(typeof c.set!=='boolean') c.set=!!c.base;
+  });
+  /* 支付宝 / 微信 只留余额位：能填数、能进合计，不参与渠道记账 */
+  [['wx','微信'],['ali','支付宝']].forEach(function(p){
+    if(a.cards.some(function(c){ return c.ch===p[0]; })) return;
+    const same=a.cards.find(function(c){ return c.name===p[1]&&!c.ch; });
+    if(same){ same.ch=p[0]; same.id='ac_'+p[0]; return; }
+    a.cards.unshift({id:'ac_'+p[0],name:p[1],ch:p[0],base:0,set:false});
   });
   return a;
 }
@@ -6883,9 +6891,13 @@ function playAcctGrow(){
   }catch(e){}
 }
 function cardParts(name){
-  const b=bankOfCard(name);
-  if(b) return {tag:b,label:String(name).slice(b.length).trim(),cls:'ch-bank'};
-  return {tag:'自定',label:String(name||''),cls:'ch-manual'};
+  const o=(name&&typeof name==='object')?name:null;
+  const nm=o?o.name:name;
+  if(o&&o.ch==='ali') return {tag:'支付宝',label:'',cls:'ch-alipay'};
+  if(o&&o.ch==='wx')  return {tag:'微信',  label:'',cls:'ch-wechat'};
+  const b=bankOfCard(nm);
+  if(b) return {tag:b,label:String(nm).slice(b.length).trim(),cls:'ch-bank'};
+  return {tag:'自定',label:String(nm||''),cls:'ch-manual'};
 }
 function acctRowView(cls,tag,label,val,unset){
   return `<div class="acct-row"><span class="al"><span class="ch-tag ${cls}">${tag}</span>${esc(label)}</span>
@@ -6898,7 +6910,11 @@ function acctRowEdit(cls,tag,label,key,val,delId){
 }
 /* 卡/自定账户在「更改」里：名字也能改（备注），金额照旧 */
 function acctCardEdit(c,val){
-  const q=cardParts(c.name);
+  const q=cardParts(c);
+  if(c.ch){
+    return `<div class="acct-row"><span class="al"><span class="ch-tag ${q.cls}">${q.tag}</span></span>
+      <input class="ai" data-k="card:${esc(c.id)}" inputmode="decimal" value="${(Number(val)||0).toFixed(2)}"></div>`;
+  }
   return `<div class="acct-row"><span class="al"><span class="ch-tag ${q.cls}">${q.tag}</span>
       <input class="an2" data-id="${esc(c.id)}" value="${esc(c.name)}" placeholder="账户备注，如 招行(6688)、现金"></span>
     <input class="ai" data-k="card:${esc(c.id)}" inputmode="decimal" value="${(Number(val)||0).toFixed(2)}">
@@ -6915,7 +6931,7 @@ function renderAcctSheet(){
     });
   }else{
     a.cards.forEach(function(c){
-      const q=cardParts(c.name);
+      const q=cardParts(c);
       rows+=acctRowView(q.cls,q.tag,q.label,cardCur(c),!c.set);
     });
   }
