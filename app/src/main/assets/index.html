@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 264 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=283;</script>
+<script>/* PAGE_VER 264 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=284;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -6711,6 +6711,115 @@ function acctApplySms(note,type,amt){
   return card.set?1:0;
 }
 window.__acctSms=acctApplySms;
+/* ================= 银行短信自动记账 ================= */
+const SMS_NUM_BANK={'95588':'工行','95533':'建行','95599':'农行','95566':'中行','95559':'交行','95555':'招行','95580':'邮储','95558':'中信','95568':'民生','95561':'兴业','95595':'光大','95577':'华夏','95508':'广发','95511':'平安','95528':'浦发'};
+const SMS_NAME_BANK=['中国工商银行|工行','中国建设银行|建行','中国农业银行|农行','中国邮政储蓄银行|邮储','中国银行|中行','工商银行|工行','建设银行|建行','农业银行|农行','邮政储蓄银行|邮储','交通银行|交行','招商银行|招行','中信银行|中信','民生银行|民生','兴业银行|兴业','光大银行|光大','华夏银行|华夏','广发银行|广发','平安银行|平安','浦发银行|浦发','工行|工行','建行|建行','农行|农行','中行|中行','交行|交行','招行|招行','邮储|邮储','中信|中信','民生|民生','兴业|兴业','光大|光大','华夏|华夏','广发|广发','平安|平安','浦发|浦发']
+  .map(function(x){const p=x.split('|');return {k:p[0],n:p[1]};})
+  .sort(function(a,b){return b.k.length-a.k.length;});
+const SMS_OUTRE=/消费|支付|支出|取款|提取|转出|扣款|扣费|代扣|付款|刷卡|缴费|分期|预授权/;
+const SMS_INRE=/收入|存入|转入|入账|汇入|退款|退货|代发|工资|利息|结息|分红/;
+/* 先按发送号码认银行（最准），认不出再看正文里有没有行名 */
+function smsBankName(sender,body){
+  const num=String(sender||'').replace(/\D/g,'');
+  if(num&&SMS_NUM_BANK[num]) return SMS_NUM_BANK[num];
+  if(num.length>8&&SMS_NUM_BANK[num.slice(-5)]) return SMS_NUM_BANK[num.slice(-5)];
+  for(let i=0;i<SMS_NAME_BANK.length;i++){ if(body.indexOf(SMS_NAME_BANK[i].k)>=0) return SMS_NAME_BANK[i].n; }
+  return '';
+}
+/* 余额、额度不算交易额，先抠掉再找钱 */
+function smsBody(body){
+  return String(body||'')
+    .replace(/(?:可用|账户|卡内|当前|信用|取现)?(?:余额|额度)[^0-9]{0,10}(?:人民币|RMB|CNY|¥|￥)?\s*[0-9][0-9,]*(?:\.[0-9]{1,2})?/g,
+      function(m){
+        /* 「余额变动：消费30元」这种，中间夹着交易动词，说明 30 是交易额不是余额 */
+        return /消费|支出|收入|转|取|存|借|还/.test(m)?m:' ';
+      })
+    .replace(/\s+/g,' ');
+}
+function smsAmount(t){
+  let m=t.match(/(?:人民币|RMB|CNY|¥|￥)\s*([0-9]+(?:,[0-9]{3})*(?:\.[0-9]{1,2})?)/i);
+  if(!m) m=t.match(/([0-9]+(?:,[0-9]{3})*(?:\.[0-9]{1,2})?)\s*元/);
+  if(!m) return 0;
+  const v=Number(String(m[1]).replace(/,/g,''));
+  return (isFinite(v)&&v>0&&v<100000000)?r2(v):0;
+}
+function smsType(t){
+  if(SMS_INRE.test(t)&&!SMS_OUTRE.test(t)) return 'in';
+  if(SMS_OUTRE.test(t)) return 'out';
+  return '';
+}
+function smsTail(t){
+  let m=t.match(/(?:尾号|末四位|后四位|卡号后四位|账户尾号|账号尾号)[^0-9]{0,6}([0-9]{4})(?:[^0-9]|$)/);
+  if(m) return m[1];
+  m=t.match(/[\(（]([0-9]{4})[\)）]/);
+  if(m) return m[1];
+  m=t.match(/\*{2,}\s*([0-9]{4})/);
+  return m?m[1]:'';
+}
+/* 认不出银行、认不出方向、认不出金额 —— 三种情况一律不入账，绝不乱记 */
+function smsParse(sender,body,ts){
+  const b=smsBody(body);
+  const bank=smsBankName(sender,b);
+  if(!bank) return null;
+  const type=smsType(b);
+  if(!type) return null;
+  const amount=smsAmount(b);
+  if(!amount) return null;
+  return {bank:bank,tail:smsTail(b),type:type,amount:amount,ts:Number(ts)||Date.now(),raw:String(body||'')};
+}
+function smsStateText(){
+  if(S.smsOn!==true) return '已关闭';
+  const A=window.AndroidNative;
+  if(A&&A.smsPerm&&A.smsPerm()!==1) return '没有短信权限';
+  return '已开启';
+}
+function smsApply(list){
+  if(!list||!list.length) return 0;
+  if(S.smsOn!==true) return {n:0,last:''};
+  let n=0,last='';
+  list.forEach(function(it){
+    const p=smsParse(it.s,it.b,it.t);
+    if(!p) return;
+    const note=p.bank+(p.tail?'('+p.tail+')':'')+' '+(p.type==='in'?'收入':'支出')+' ¥'+(Number(p.amount)||0).toFixed(2);
+    const dup=(S.finance||[]).some(function(e){
+      return e&&e.src==='sms'&&e.note===note&&Math.abs((Number(e.createdAt)||0)-p.ts)<120000;
+    });
+    if(dup) return;
+    S.finance.push({id:uid(),type:p.type,amount:p.amount,note:note,date:dkey(new Date(p.ts)),createdAt:p.ts,ch:'bank',src:'sms'});
+    try{ acctApplySms(note,p.type,p.amount); }catch(e){}
+    n++; last=note;
+  });
+  if(n){ save(); try{ renderMoney(); }catch(e){} try{ drawChart(); }catch(e){} }
+  return {n:n,last:last};
+}
+window.__smsIn=function(json){
+  let arr=[]; try{ arr=JSON.parse(json||'[]'); }catch(e){ return; }
+  if(S.smsOn!==true) return;
+  const r=smsApply(arr);
+  if(r&&r.n) toast('已自动记 '+r.n+' 笔');
+};
+/* 页面起来时、以及应用在前台收到新短信时，把攒着的短信取回来入账 */
+function smsFlush(){
+  try{
+    const A=window.AndroidNative;
+    if(!A||!A.takeSms) return;
+    const raw=A.takeSms();
+    if(raw&&raw!=='[]') window.__smsIn(raw);
+  }catch(e){}
+}
+window.__smsPerm=function(ok){
+  toast(ok?'短信权限已给':'没有短信权限，收不到账单短信');
+  try{ openMore(); }catch(e){}
+  if(ok) smsFlush();
+};
+function toggleSms(){
+  const A=window.AndroidNative;
+  if(S.smsOn===true){ S.smsOn=false; save(); toast('自动记账已关闭'); openMore(); return; }
+  S.smsOn=true; save();
+  if(A&&A.askSms&&(!A.smsPerm||A.smsPerm()!==1)){ A.askSms(); }
+  else { toast('自动记账已开启'); openMore(); }
+}
+
 window.__acctDbg=function(){ return {cards:acctS().cards,total:acctTotal(),on:S.acctOn}; };
 window.__addFlow=function(ch,type,amt,note){
   S.finance.push({id:uid(),type:type==='in'?'in':'out',amount:r2(amt),note:note||'测试',date:dkey(new Date()),createdAt:Date.now(),ch:ch});
@@ -9885,6 +9994,10 @@ function openMore(){
     </button>
     <button class="tool" style="width:100%;justify-content:flex-start;padding:14px;margin-bottom:9px" data-act="nativeBattery">
       <span style="font-size:15px">⚡</span><span style="margin-left:10px">后台保活设置</span>
+    </button>
+    <button class="tool" style="width:100%;justify-content:flex-start;padding:14px;margin-bottom:9px" data-act="toggleSms">
+      <span style="font-size:15px">✉</span><span style="margin-left:10px">短信自动记账</span>
+      <span style="margin-left:auto;font-size:11.5px;color:var(--sub)">${smsStateText()}</span>
     </button>`:'';
   openSheet(`
     <div class="sheet-title"><span>更多</span><button class="x" data-act="closeSheet">✕</button></div>
@@ -10380,6 +10493,7 @@ document.addEventListener('click',function(e){
     case 'lookReset': lookReset(); break;
     case 'nativeUpdate': if(window.AndroidNative) window.AndroidNative.checkUpdate(); break;
     case 'nativeBattery': if(window.AndroidNative) window.AndroidNative.openBatterySettingsJs(); break;
+    case 'toggleSms': toggleSms(); break;
     case 'confirmInputSheet': {
       const el=$('#inputSheetVal');
       const v=el?el.value.trim():'';
@@ -10805,6 +10919,7 @@ function migratePayChannels(){
   autoArchive();
   renderAll();
   switchTab(S._tab&&TITLES[S._tab]?S._tab:'quick');
+  setTimeout(function(){ try{ smsFlush(); }catch(e){} }, 500);
   /* 老版本存下来的大图在空闲时统一瘦身一次 */
   setTimeout(function(){ try{ slimAllImages(); }catch(e){} }, 2600);
   /* 首次使用的说明弹层已去掉，界面自己说话 */
@@ -10882,6 +10997,12 @@ window.__ui={
   sync:function(force){ return syncMerge(false,!!force); },
   setSync:function(u,user,pass){ SYNC.url=u; SYNC.user=user; SYNC.pass=pass; saveSync(); return syncRoot(); },
   hash:function(t){ return sha256Hex(t); },
+  sms:function(sender,body,ts){ window.__smsIn(JSON.stringify([{s:sender,b:body,t:ts||Date.now()}])); return S.finance.filter(function(e){return e.src==='sms'}).length; },
+  smsSet:function(on){ S.smsOn=!!on; save(); return S.smsOn; },
+  smsParse:function(s,b){ return smsParse(s,b,Date.now()); },
+  smsOn:function(){ return S.smsOn; },
+  flows:function(){ return S.finance.map(function(e){ return {t:e.type,a:e.amount,n:e.note,ch:e.ch,src:e.src,d:e.date}; }); },
+  cards:function(){ return ((S.acct&&S.acct.cards)||[]).map(function(c){ return {n:c.name,set:!!c.set}; }); },
   seedImg:function(id,data){ putImg(id,data); },
   dropImg:function(id){ delImg(id); },
   imgText:function(id){ return idbGet(id); },
