@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 264 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=276;</script>
+<script>/* PAGE_VER 264 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=277;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -4097,6 +4097,17 @@ async function hydrateImgs(root){
     const v=await imgLoad(id);
     if(v&&im.isConnected){ im.src=v; im.classList.remove('miss'); }
   }
+}
+/* 只写 IndexedDB、不写内存缓存：同步批量落图时用它，避免 LRU 把刚写进来的图挤出去 */
+function idbPut(id,data){
+  return new Promise(function(res){
+    if(!idb) return res(false);
+    try{
+      const rq=idb.transaction('img','readwrite').objectStore('img').put(data,id);
+      rq.onsuccess=function(){ res(true); };
+      rq.onerror=function(){ res(false); };
+    }catch(e){ res(false); }
+  });
 }
 function putImg(id,data){
   imgStore(id,data);
@@ -9118,8 +9129,9 @@ async function syncMerge(silent,forcePull){
     Object.keys(keys).forEach(function(k){
       const l=LF[k]||null, r=RF[k]||null, b=base[k]||null;
       if(forcePull){
+        /* 覆盖只往本地拉，绝不删本地：云端索引不全时（上次只传了一部分）
+           按索引删本地会把没传上去的照片一起抹掉 */
         if(r) down.push(k);
-        else if(l) dl.push(k);
         return;
       }
       const lh=l?l.h:null, rh=r?r.h:null, bh=b?b.h:null;
@@ -9139,8 +9151,10 @@ async function syncMerge(silent,forcePull){
       else if(r) down.push(k);
     });
 
+    window.__syncPlan={up:up.slice(),down:down.slice(),dr:dr.slice(),dl:dl.slice()};
     let budget=SYNC_MAX;
-    const upOk={},drOk={},dlOk={};
+    const upOk={},drOk={},dlOk={},downOk={};
+    let needRender=false;
 
     for(let i=0;i<down.length;i++){
       const k=down[i];
@@ -9152,15 +9166,21 @@ async function syncMerge(silent,forcePull){
         let st=null;
         try{ st=JSON.parse(r.body); }catch(e){ st=null; }
         if(!st||(!st.memos&&!st.todos&&!st.notes)){ stat.fail++; continue; }
-        S=Object.assign({memos:[],todos:[],notes:[],folders:[],finance:[],snapshots:{},marks:{},tables:[]},st);
-        save();
-        try{ renderAll(); }catch(e){}
+        S=Object.assign({memos:[],todos:[],notes:[],folders:[],finance:[],snapshots:[],marks:{},tables:[]},st);
+        /* 直接落远端那份原始字节：字节一致，下一轮的哈希就能对上，不会被当成本地改动回传一遍 */
+        try{ localStorage.setItem(STORE_KEY,r.body); }catch(e){ save(); }
+        needRender=true;
       }else{
-        putImg(imgIdOf(k),r.body);
+        /* 必须等真正落库再去重绘，否则图还没写完就被渲染成空白 */
+        const id=imgIdOf(k);
+        const okPut=await idbPut(id,r.body);
+        if(!okPut){ stat.fail++; continue; }
+        needRender=true;
       }
-      stat.down++;
+      downOk[k]=1; stat.down++;
       if(!silent&&down.length>1) toast('下载 '+stat.down+'/'+down.length);
     }
+    if(needRender){ try{ renderAll(); }catch(e){} }
 
     const putFile=async function(k,body){
       let r=await davDo('PUT',body,syncUrlOf(k)); stat.put++;
@@ -9196,24 +9216,33 @@ async function syncMerge(silent,forcePull){
       dlOk[k]=1;
     }
 
-    /* 生成同步后的索引：远端底 + 本轮成功项 */
+    /* 远端索引：远端底 + 本轮上传成功的项 + 两端都删掉的项 */
     const next={};
     Object.keys(RF).forEach(function(k){ next[k]=RF[k]; });
     Object.keys(upOk).forEach(function(k){ if(LF[k]) next[k]={h:LF[k].h,s:LF[k].s,t:Date.now()}; });
     Object.keys(drOk).forEach(function(k){ delete next[k]; });
     Object.keys(dlOk).forEach(function(k){ delete next[k]; });
 
+    /* 基线只保存「本地确实拥有、且和远端一模一样」的文件。
+       没下载成功、没传成功、被 budget 截断的，一律不写进基线 ——
+       否则下一轮会把「本地没有」误判成「用户删了」，反手把云端文件删掉。 */
+    const baseNext={};
+    Object.keys(keys).forEach(function(k){
+      const l=LF[k]||null, r=RF[k]||null;
+      if(l&&r&&l.h===r.h){ baseNext[k]={h:l.h,s:l.s,t:r.t||l.t}; }
+    });
+
     /* 只有远端内容真的变了才需要重写 manifest：纯下载不算 */
     /* 文件太多一次传不完时，开着自动同步就接着跑下一批 */
     if(stat.left>0&&SYNC.auto) setTimeout(function(){ try{ syncMerge(true,false); }catch(e){} },4000);
     const moved=(stat.up+stat.del+Object.keys(dlOk).length)>0;
-    if(moved||forcePull){
+    if(moved){
       const man={app:'W-IUI',schema:2,rev:((remote.rev||0)+1),at:Date.now(),
                  page:(typeof PAGE_VER==='number'?PAGE_VER:0),files:next};
       const r=await putFile('manifest.json',JSON.stringify(man));
-      if(r.ok){ saveBase(next); } else { stat.fail++; }
+      if(r.ok){ saveBase(baseNext); } else { stat.fail++; }
     }else{
-      saveBase(next);   // 没变化：基线直接对齐，不发任何一个上传
+      saveBase(baseNext);   // 没变化：基线直接对齐，不发任何一个上传
     }
 
     if(moved){
@@ -9230,7 +9259,7 @@ async function syncMerge(silent,forcePull){
       return stat.fail===0;
     }
     SYNC.last=Date.now(); saveSync(); renderSync();
-    if(!silent) toast(forcePull?'云端已全部拉回':'已是最新，无需传输');
+    if(!silent) toast(forcePull?('已拉回 '+stat.down+' 个文件'+(stat.left?(' · 还有 '+stat.left+' 个，请再点一次'):' · 完成')):'已是最新，无需传输');
     return true;
   } finally { syncBusy=false; }
 }
