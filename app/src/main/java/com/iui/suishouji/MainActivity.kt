@@ -9,8 +9,10 @@ import android.media.MediaRecorder
 import android.os.Handler
 import android.os.Looper
 import android.app.AlertDialog
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.net.Uri
@@ -217,6 +219,36 @@ class MainActivity : Activity() {
         web.postDelayed({ UpdateManager.check(this, false, true) }, 1200)
         // 页面热更新单独一条链路：只下 ~70KB，APK 不动
         web.postDelayed({ autoPageUpdate() }, 3400)
+
+        // 银行短信：应用在前台时收到新短信，立刻交给页面入账
+        try {
+            val f = IntentFilter(SmsReceiver.ACTION_SMS_IN)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(smsRx, f, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                registerReceiver(smsRx, f)
+            }
+        } catch (e: Exception) {
+        }
+    }
+
+    /** 新短信到达（只在应用活着的这一路，切后台攒着的由页面启动时来取） */
+    private val smsRx = object : BroadcastReceiver() {
+        override fun onReceive(c: Context?, i: Intent?) {
+            flushSms()
+        }
+    }
+
+    /** 把攒下来的短信交给页面解析入账；页面没起来就先留着 */
+    private fun flushSms() {
+        if (!::web.isInitialized) return
+        try {
+            val json = SmsSpool.drain(this)
+            if (json.isEmpty() || json == "[]") return
+            runOnUiThread { js("window.__smsIn&&window.__smsIn(" + jsStr(json) + ")") }
+        } catch (e: Exception) {
+        }
     }
 
     /**
@@ -324,7 +356,8 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         try {
-            } catch (e: Exception) {
+            unregisterReceiver(smsRx)
+        } catch (e: Exception) {
         }
         try {
             speech?.destroy()
@@ -512,6 +545,29 @@ class MainActivity : Activity() {
             }
         }
 
+        /** 1 = 有短信权限，0 = 没给 */
+        @JavascriptInterface
+        fun smsPerm(): Int =
+            if (ContextCompat.checkSelfPermission(
+                    this@MainActivity, Manifest.permission.RECEIVE_SMS
+                ) == PackageManager.PERMISSION_GRANTED
+            ) 1 else 0
+
+        @JavascriptInterface
+        fun askSms() {
+            runOnUiThread {
+                ActivityCompat.requestPermissions(
+                    this@MainActivity,
+                    arrayOf(Manifest.permission.RECEIVE_SMS),
+                    REQ_SMS
+                )
+            }
+        }
+
+        /** 页面起来时把攒着的短信取走（取完即清空） */
+        @JavascriptInterface
+        fun takeSms(): String = SmsSpool.drain(this@MainActivity)
+
         @JavascriptInterface
         fun openBatterySettingsJs() {
             runOnUiThread { openBatterySettings() }
@@ -527,6 +583,7 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun pageReady(ver: Int) {
             WebPage.markReady(this@MainActivity, ver)
+            runOnUiThread { flushSms() }
             PageHost.onPageReady(this@MainActivity)
         }
 
@@ -1029,6 +1086,11 @@ class MainActivity : Activity() {
             }
             return
         }
+        if (requestCode == REQ_SMS) {
+            val ok = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            js("window.__smsPerm&&window.__smsPerm(" + (if (ok) 1 else 0) + ")")
+            return
+        }
         if (requestCode == REQ_MIC) {
             if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                 /* 旧实例可能还带着「没权限」的坏状态，重建一个再听，别让用户再长按一次 */
@@ -1042,6 +1104,7 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQ_MIC = 9071
+        private const val REQ_SMS = 9073
         private const val REQ_VOICE_SHEET = 9072
     }
 }
