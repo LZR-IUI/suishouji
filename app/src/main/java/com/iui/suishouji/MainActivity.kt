@@ -435,7 +435,8 @@ class MainActivity : Activity() {
                     c.setRequestProperty("User-Agent", "W-IUI-Android")
                     if (method.equals("put", true) || method.equals("post", true)) {
                         c.doOutput = true
-                        c.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                        val ct = if (url.lowercase().endsWith(".bin")) "application/octet-stream" else "application/json; charset=utf-8"
+                        c.setRequestProperty("Content-Type", ct)
                         val bytes = body.toByteArray(Charsets.UTF_8)
                         c.setFixedLengthStreamingMode(bytes.size)
                         val os = c.outputStream
