@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 264 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=284;</script>
+<script>/* PAGE_VER 264 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=285;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -953,6 +953,11 @@ body.glass .mh-eye{color:rgba(11,21,16,.55);}
 .chart-head .t{font-size:13px;font-weight:600;color:var(--ink2);}
 .chart-head .h{font-size:11px;color:var(--sub);}
 #chart{display:block;width:100%;}
+.mcurve-card{padding:12px 12px 6px;margin-bottom:10px;}
+.mcurve-head{display:flex;align-items:baseline;justify-content:space-between;padding:0 2px 2px;}
+.mcurve-head .t{font-size:12.5px;font-weight:600;color:var(--ink2);}
+.mcurve-head .h{font-size:11px;color:var(--sub);}
+#chartTop{display:block;width:100%;height:104px;}
 .arch-list{padding:8px 4px 0;border-top:1px dashed rgba(255,255,255,.7);margin-top:6px;}
 .arch-row{display:flex;align-items:center;justify-content:space-between;font-size:11.5px;color:var(--sub);padding:4px 0;}
 .arch-row .amt{color:var(--ink2);font-variant-numeric:tabular-nums;}
@@ -3482,6 +3487,10 @@ body.dark #page-imgs .tool{background-color:rgba(255,255,255,.09);}
 
     <!-- ===== 视图：记账 ===== -->
     <section class="view" id="view-money">
+      <div class="card mcurve-card" id="curveCard" data-act="openChartSheet">
+        <div class="mcurve-head"><span class="t">余额曲线</span><span class="h" id="curveHint"></span></div>
+        <canvas id="chartTop"></canvas>
+      </div>
       <div class="card money-hero" id="moneyHero" data-act="openAcct">
         <div class="mh-label">
           <span class="mh-l"><span>当前余额</span><button class="mh-eye" id="balEye" data-act="toggleBal" aria-label="显示或隐藏余额"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M1.9 12s3.7-6.2 10.1-6.2S22.1 12 22.1 12 18.4 18.2 12 18.2 1.9 12 1.9 12Z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M3.6 20.4 20.4 3.6"/></svg></button></span>
@@ -6833,7 +6842,12 @@ function acctTotal(){
   return r2(s);
 }
 function heroBalance(){
-  return S.acctOn ? acctTotal() : totalBalance();
+  if(S.acctOn){
+    const a=acctS();
+    /* 只算设过余额的卡；一张都没设过就回落到流水结余，避免显示 0 */
+    if(a.cards.some(function(c){ return c.set; })) return acctTotal();
+  }
+  return totalBalance();
 }
 function numOf(s){
   const v=parseFloat(String(s==null?'':s).replace(/[^\d.\-]/g,''));
@@ -6917,7 +6931,7 @@ function renderAcctSheet(){
         <button class="btn-ghost" data-act="acctCancel">取消</button>
         <button class="btn-solid" data-act="acctSave">保存</button>
       </div>`
-    : `<div class="sheet-actions"><button class="btn-solid" data-act="acctEdit">更改</button></div>`;
+    : `<div class="sheet-actions"><button class="btn-ghost" data-act="balText">改显示字样</button><button class="btn-solid" data-act="acctEdit">更改</button></div>`;
   openSheet(`<div class="sheet-title"><span>余额明细</span><button class="x" data-act="closeSheet">✕</button></div>
     ${rows}
     ${addBlock}
@@ -7065,8 +7079,9 @@ function balMaskText(){
 }
 function applyBalMask(){
   const v=$('#balanceVal'); if(!v) return;
+  if(!balReal) balReal=money(heroBalance());
   const hide=S.balHide!==false;
-  const txt=hide ? balMaskText() : balReal;
+  const txt=(hide ? balMaskText() : balReal)||'¥0.00';
   v.textContent = txt;
   v.classList.toggle('masked', hide);
   /* 自己输入的句子可能很长，按字数缩字号，别撑出卡片 */
@@ -7080,14 +7095,20 @@ function applyBalMask(){
 }
 /** 点这行字：遮着的时候改字，露着的时候照旧弹账户明细 */
 function balTap(){
-  if(Date.now()-heroLongAt<700) return;
-  if(S.balHide===false){ openAcct(); return; }
+  if(Date.now()-heroLongAt<900) return;
+  if(S.balHide!==false){ toggleBal(); return; }
+  openAcct();
+}
+/** 余额卡上那行字的自定义入口，放在明细弹窗里 */
+function editBalText(){
+  closeSheet();
   openInputSheet('这里想显示什么字', balMaskText(), function(t){
     S.balText = (t||'').trim();
     save(); applyBalMask();
   }, '留空就是「日进斗金」');
 }
 function toggleBal(){
+  balReal=money(heroBalance());
   S.balHide = (S.balHide!==false) ? false : true;
   save(); applyBalMask();
 }
@@ -7278,15 +7299,20 @@ function openChartSheet(){
     },520);
   });
 }
-function drawChart(){
-  const cv=$('#chart'); if(!cv) return;
+function paintChart(cv,H,pad){
+  if(!cv) return;
   const wrap=cv.parentElement;
-  const W=Math.max(200,wrap.clientWidth-24), H=200;
+  const W=Math.max(160,wrap.clientWidth-(pad===undefined?24:pad));
   const dpr=Math.min(2,window.devicePixelRatio||1);
   cv.width=W*dpr; cv.height=H*dpr; cv.style.width=W+'px'; cv.style.height=H+'px';
   const ctx=cv.getContext('2d');
   ctx.setTransform(dpr,0,0,dpr,0,0);
   ctx.clearRect(0,0,W,H);
+  const dark=document.body.classList.contains('dark');
+  const cLine=dark?'#6fbf94':'#3d6a55';
+  const cGrid=dark?'rgba(255,255,255,.07)':'#eeeae1';
+  const cText=dark?'rgba(255,255,255,.42)':'#a8a29a';
+  const cEmpty=dark?'rgba(255,255,255,.35)':'#b8b3a8';
 
   const months=lastMonths(12);
   const vals=months.map(m=>balanceAt(m));
@@ -7298,7 +7324,7 @@ function drawChart(){
   const innerW=W-padL-padR, innerH=H-padT-padB;
 
   if(!pts.length){
-    ctx.fillStyle='#b8b3a8'; ctx.font='13px -apple-system,sans-serif'; ctx.textAlign='center';
+    ctx.fillStyle=cEmpty; ctx.font='13px -apple-system,sans-serif'; ctx.textAlign='center';
     ctx.fillText('记第一笔后生成曲线',W/2,H/2);
     return;
   }
@@ -7311,7 +7337,7 @@ function drawChart(){
   const Y=v=> padT + innerH - ((v-min)/span)*innerH;
 
   // 网格
-  ctx.strokeStyle='#eeeae1'; ctx.lineWidth=1;
+  ctx.strokeStyle=cGrid; ctx.lineWidth=1;
   for(let g=0;g<3;g++){
     const y=padT + (innerH/2)*g;
     ctx.beginPath(); ctx.moveTo(padL,y); ctx.lineTo(W-padR,y); ctx.stroke();
@@ -7322,7 +7348,7 @@ function drawChart(){
     const y=Y(pts[0].v);
     ctx.save();
     ctx.setLineDash([4,5]);
-    ctx.strokeStyle='rgba(61,106,85,.32)';
+    ctx.strokeStyle=dark?'rgba(111,191,148,.4)':'rgba(61,106,85,.32)';
     ctx.lineWidth=1.4;
     ctx.beginPath(); ctx.moveTo(padL,y); ctx.lineTo(W-padR,y); ctx.stroke();
     ctx.restore();
@@ -7330,8 +7356,8 @@ function drawChart(){
 
   // 区域
   const grad=ctx.createLinearGradient(0,padT,0,padT+innerH);
-  grad.addColorStop(0,'rgba(61,106,85,.24)');
-  grad.addColorStop(1,'rgba(61,106,85,.01)');
+  grad.addColorStop(0,dark?'rgba(111,191,148,.22)':'rgba(61,106,85,.24)');
+  grad.addColorStop(1,dark?'rgba(111,191,148,.01)':'rgba(61,106,85,.01)');
   ctx.beginPath();
   ctx.moveTo(X(pts[0].i),padT+innerH);
   pts.forEach(p=>ctx.lineTo(X(p.i),Y(p.v)));
@@ -7341,18 +7367,18 @@ function drawChart(){
   // 折线
   ctx.beginPath();
   pts.forEach((p,k)=>{ k?ctx.lineTo(X(p.i),Y(p.v)):ctx.moveTo(X(p.i),Y(p.v)); });
-  ctx.strokeStyle='#3d6a55'; ctx.lineWidth=2; ctx.lineJoin='round'; ctx.lineCap='round'; ctx.stroke();
+  ctx.strokeStyle=cLine; ctx.lineWidth=2; ctx.lineJoin='round'; ctx.lineCap='round'; ctx.stroke();
 
   // 点
   const lastP=pts[pts.length-1];
   pts.forEach(p=>{
     ctx.beginPath(); ctx.arc(X(p.i),Y(p.v),p===lastP?4:2.6,0,Math.PI*2);
-    ctx.fillStyle='#3d6a55'; ctx.fill();
-    if(p===lastP){ ctx.beginPath(); ctx.arc(X(p.i),Y(p.v),7,0,Math.PI*2); ctx.fillStyle='rgba(61,106,85,.15)'; ctx.fill(); }
+    ctx.fillStyle=cLine; ctx.fill();
+    if(p===lastP){ ctx.beginPath(); ctx.arc(X(p.i),Y(p.v),7,0,Math.PI*2); ctx.fillStyle=dark?'rgba(111,191,148,.16)':'rgba(61,106,85,.15)'; ctx.fill(); }
   });
 
   // x 轴月份
-  ctx.fillStyle='#a8a29a'; ctx.font='10.5px -apple-system,sans-serif';
+  ctx.fillStyle=cText; ctx.font='10.5px -apple-system,sans-serif';
   months.forEach((m,i)=>{
     if((months.length-1-i)%2===0){
       const mm=parseInt(m.slice(5),10);
@@ -7363,10 +7389,16 @@ function drawChart(){
   });
 
   // 末端数值
-  ctx.fillStyle='#2f5745'; ctx.font='600 12px -apple-system,sans-serif'; ctx.textAlign='right';
+  ctx.fillStyle=dark?'#9ed7ba':'#2f5745'; ctx.font='600 12px -apple-system,sans-serif'; ctx.textAlign='right';
   const label=moneyShort(lastP.v);
   const lx=Math.min(W-4,X(lastP.i)+2);
   ctx.fillText(label, Math.max(38,lx), Math.max(14,Y(lastP.v)-10));
+}
+
+/* 两处共用同一个画法：首页顶上的余额曲线 + 长按余额弹出的归档弹窗 */
+function drawChart(){
+  paintChart($('#chartTop'),104,26);
+  paintChart($('#chart'),200,24);
 }
 
 /* 记一笔弹层 */
@@ -10393,6 +10425,10 @@ document.addEventListener('click',function(e){
     case 'fdToggle': fdToggle(k); break;
     case 'flowJump': flowJump(); break;
     case 'openAcct': if(Date.now()-heroLongAt<700) break; openAcct(); break;
+    case 'toggleBal': toggleBal(); break;
+    case 'openChartSheet': openChartSheet(); break;
+    case 'balTap': balTap(); break;
+    case 'balText': editBalText(); break;
     case 'tripCell': tripCell(k); break;
     case 'tripStartSel': tripStartSel(); break;
     case 'tripCancelSel': setTripMode(false); break;
@@ -10699,7 +10735,7 @@ let heroLongAt=0, heroTimer=null, heroStart=null;
   hero.addEventListener('pointerdown',function(e){
     heroStart={x:e.clientX,y:e.clientY};
     clearTimeout(heroTimer);
-    heroTimer=setTimeout(function(){ heroLongAt=Date.now(); openChartSheet(); heroTimer=null; },420);
+    heroTimer=setTimeout(function(){ heroLongAt=Date.now(); openChartSheet(); heroTimer=null; },780);
   },{passive:true});
   hero.addEventListener('contextmenu',function(e){ e.preventDefault(); });
 })();
