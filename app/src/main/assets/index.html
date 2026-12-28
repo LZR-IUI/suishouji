@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 264 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=282;</script>
+<script>/* PAGE_VER 264 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=283;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -9077,7 +9077,7 @@ function loadSync(){
 }
 function syncFixUrl(){
   const n=normUrl(SYNC.url);
-  if(n!==SYNC.url){ SYNC.url=n; saveSync(); renderSync(); }
+  if(n!==SYNC.url){ SYNC.url=n; dirOk=false; imgDirOk=false; saveSync(); renderSync(); }
   return n;
 }
 function saveSync(){ try{ localStorage.setItem(SYNC_KEY,JSON.stringify(SYNC)); }catch(e){} }
@@ -9113,6 +9113,15 @@ async function buildBackup(){
 let syncBusy=false, syncTimer=0;
 /* 坚果云不允许在根目录凭空建文件：先把地址里的上级目录 MKCOL 出来（已存在=405，当成功） */
 let dirOk=false;
+let imgDirOk=false;
+/* 图片放在 img/ 子目录：坚果云不会自动建中间目录，PUT 前必须先把这一层建出来（已存在=405，当成功） */
+async function ensureImgDir(force){
+  if(imgDirOk&&!force) return {ok:true,code:0,cached:true};
+  const u=syncRoot()+'img/';
+  const r=await davDo('MKCOL','',u);
+  if(r.ok||r.code===405||r.code===301||r.code===302){ imgDirOk=true; return {ok:true,code:r.code}; }
+  return {ok:false,code:r.code,err:r.err};
+}
 async function ensureDir(force){
   const url=SYNC.url||'';
   const i=url.lastIndexOf('/');
@@ -9455,14 +9464,26 @@ async function syncMerge(silent,forcePull){
     if(needRender){ try{ renderAll(); }catch(e){} }
 
     const putFile=async function(k,body){
+      const isImg=(k.indexOf('img/')===0);
+      if(isImg&&!imgDirOk) await ensureImgDir(false);
       let r=await davDo('PUT',body,syncUrlOf(k)); stat.put++;
       if(!r.ok&&(r.code===404||r.code===409)){
-        dirOk=false;
-        const d2=await ensureDir(true);
-        if(d2.ok){ r=await davDo('PUT',body,syncUrlOf(k)); stat.put++; }
+        dirOk=false; imgDirOk=false;
+        await ensureDir(true);
+        if(isImg) await ensureImgDir(true);
+        r=await davDo('PUT',body,syncUrlOf(k)); stat.put++;
+        if(!r.ok&&(r.code===404||r.code===409)) stat.dirFail=(stat.dirFail||0)+1;
       }
       return r;
     };
+    let needImgDir=false;
+    for(let i=0;i<up.length;i++){ if(up[i].indexOf('img/')===0){ needImgDir=true; break; } }
+    if(needImgDir){
+      const di=await ensureImgDir(false);
+      stat.imgDir=di.ok?1:0;
+      if(!di.ok&&!silent) toast('图片目录建不了：HTTP '+(di.code||'?'));
+    }
+
     for(let i=0;i<up.length;i++){
       const k=up[i];
       if(budget<=0){ stat.left++; continue; }
@@ -9541,6 +9562,7 @@ async function syncMerge(silent,forcePull){
       if(stat.del) bits.push('删除 '+stat.del);
       let msg=bits.length?('已同步 · '+bits.join(' · ')):'已同步';
       if(stat.fail) msg+=' · 失败 '+stat.fail;
+      if(stat.dirFail) msg+=' · '+stat.dirFail+' 个因为图片目录建不了（HTTP 409）';
       if(stat.keep) msg+=' · '+stat.keep+' 张原本就在云端，只补了索引';
       if(stat.left) msg+=' · 还有 '+stat.left+' 个文件下次继续';
       if(silent){ if(typeof console!=='undefined') console.log('[sync]',msg,stat); }
@@ -9571,7 +9593,12 @@ async function syncTest(){
   syncFixUrl();
   toast('测试连接…');
   const d=await ensureDir(true);
-  if(d.ok){ toast(d.root?'连接正常 · 但地址在 /dav/ 根目录，先改到子文件夹':'连接正常 · 文件夹可用'); return; }
+  if(d.ok){
+    const di=await ensureImgDir(true);
+    if(di.ok){ toast(d.root?'连接正常 · 但地址在 /dav/ 根目录，先改到子文件夹':'连接正常 · 数据与图片目录都可用'); return; }
+    toast('数据目录可用，图片目录建不了：HTTP '+(di.code||'?'));
+    return;
+  }
   if(d.code===401){ toast('账号或应用密码不对'); return; }
   if(d.code===403){ toast('403 · 坚果云拒绝写入'); return; }
   if(d.code>0){ toast('连接失败：HTTP '+d.code); return; }
