@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 264 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=280;</script>
+<script>/* PAGE_VER 264 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=282;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -3404,6 +3404,8 @@ body.dark #page-backup .tool{background-color:rgba(255,255,255,.09);}
 #page-imgs .card{background-color:#fff;background-image:none;-webkit-backdrop-filter:none;backdrop-filter:none;}
 #page-imgs .tool{background-color:rgba(255,255,255,.92);}
 body.dark #page-imgs{background:#14181b;background-color:#14181b;}
+#syCloud{color:var(--ink);font-weight:600}
+#syCloud.bad{color:var(--red)}
 body.dark #page-imgs .page-head{background:#14181b;border-bottom-color:rgba(255,255,255,.09);}
 body.dark #page-imgs .card{background-color:rgba(255,255,255,.055);border-color:rgba(255,255,255,.09);}
 body.dark #page-imgs .tool{background-color:rgba(255,255,255,.09);}
@@ -3838,6 +3840,7 @@ body.dark #page-imgs .tool{background-color:rgba(255,255,255,.09);}
         <input id="syUser" class="sy-in" type="text" inputmode="email" spellcheck="false" placeholder="坚果云账号（注册邮箱）">
         <input id="syPass" class="sy-in" type="password" spellcheck="false" placeholder="应用密码（不是登录密码）">
         <div class="bk-row" style="padding:2px 0 0"><span class="k">上次同步</span><span class="v" id="syLast">从未</span></div>
+        <div class="bk-row" style="padding:2px 0 0"><span class="k">云端索引</span><span class="v" id="syCloud">—</span></div>
       </div>
       <div class="tools" style="gap:10px">
         <button class="tool" style="flex:1 1 0;min-width:0;justify-content:center;padding:12px" data-act="syPush">同步</button>
@@ -4175,8 +4178,9 @@ function slimOneImg(data,maxSide,targetKB){
   maxSide=maxSide||1280; targetKB=targetKB||240;
   return new Promise(function(res){
     if(typeof data!=='string'||data.indexOf('data:image')!==0){ res(null); return; }
-    /* 已经是小 jpeg 就别动了，省得一遍遍反复压 */
-    if(data.indexOf('data:image/jpeg')===0 && data.length*0.75<=targetKB*1024){ res(null); return; }
+    /* 体积已经在目标以内就别动了（jpeg / png 都一样）：
+       否则刚同步下来的图会被重压一遍，哈希变化后被判成本地改动，下一轮全量回传 */
+    if(data.length*0.75<=targetKB*1024){ res(null); return; }
     const im=new Image();
     im.onload=function(){
       try{
@@ -8970,7 +8974,7 @@ function imgMgCheckCloud(){
       else if(r.code===404){ man={files:{}}; }
     }catch(e){}
     if(!man||!man.files){
-      el.textContent=(code===401)?("密码不对 ("+code+")"):("读不到 ("+code+")");
+      el.textContent=(code===401)?("密码不对 ("+code+")"):((code===404)?"云端没有索引 ("+code+")":("读不到 ("+code+")"));
       return;
     }
     let cimg=0, csize=0;
@@ -9068,7 +9072,7 @@ function loadSync(){
   try{ o=JSON.parse(localStorage.getItem(SYNC_KEY)||'null'); }catch(e){ o=null; }
   const raw=(o&&o.url)||SYNC_DEF_URL;
   SYNC={url:normUrl(raw),user:(o&&o.user)||'',pass:(o&&o.pass)||'',
-        auto:!!(o&&o.auto),last:(o&&o.last)||0};
+        auto:!!(o&&o.auto),last:(o&&o.last)||0,diag:(o&&o.diag)||null};
   if(o&&SYNC.url!==raw) saveSync();
 }
 function syncFixUrl(){
@@ -9278,6 +9282,17 @@ async function localFiles(prog){
   return out;
 }
 
+/* 最近一次同步读到什么：写进 SYNC.diag，重开页面也看得到 */
+function diagSave(stat){
+  try{
+    SYNC.diag={at:Date.now(),man:(stat.man===undefined?-9:stat.man),mcode:stat.mcode||0,
+      n:stat.rn||0,img:stat.rimg||0,rev:stat.rev||0,
+      up:stat.up||0,down:stat.down||0,skip:stat.skip||0,fail:stat.fail||0,left:stat.left||0};
+    saveSync();
+  }catch(e){}
+  try{ renderSync(); }catch(e){}
+}
+
 /* 主流程：双向增量合并 */
 async function syncMerge(silent,forcePull){
   if(syncBusy) return false;
@@ -9291,19 +9306,69 @@ async function syncMerge(silent,forcePull){
     const d=await ensureDir();
     const mr=await davDo('GET','',syncUrlOf('manifest.json')); stat.get++;
     let remote={files:{}};
+    stat.mcode=mr.code||0;
     if(mr.ok){
-      try{ remote=JSON.parse(mr.body)||{}; }catch(e){ remote={}; }
-    }else if(mr.code!==404){
+      try{ remote=JSON.parse(mr.body)||{}; stat.man=1; }
+      catch(e){ stat.man=-1; if(!silent) toast('云端索引读不出来，先别同步'); diagSave(stat); return false; }
+    }else if(mr.code===404){
+      stat.man=0;                                   /* 云端没有索引：地址或账号跟另一台不一样 */
+      const ob0=loadBase();
+      const known=(SYNC.diag&&SYNC.diag.man===0);   /* 上一轮也是 404：地址已确认过 */
+      if(Object.keys(ob0).length>0&&!known&&!forcePull){
+        if(!silent) toast('云端没有索引 · 地址或账号跟另一台不一样？确认后再点一次同步');
+        diagSave(stat);
+        return false;
+      }
+      if(Object.keys(ob0).length>0) saveBase({});   /* 确认过了：清基线，本轮全量重传 */
+    }else{
+      stat.man=-2;
       if(d.code===401||mr.code===401) toast('密码不对：要填坚果云「应用密码」，不是登录密码');
       else if(d.code>0&&d.code!==405) toast('文件夹建不了：'+davErr({code:d.code,err:d.err}));
       else toast('读取云端索引失败：'+davErr(mr));
+      diagSave(stat);
       return false;
     }
     if(!remote.files) remote.files={};
     const RF=remote.files;
+    stat.rn=Object.keys(RF).length;
+    stat.rev=remote.rev||0;
+    Object.keys(RF).forEach(function(k){ if(k.indexOf('img/')===0) stat.rimg=(stat.rimg||0)+1; });
     const base=loadBase();
+
+    /* 本机一张图都没有、文字数据里却还引用着图片，而云端索引里也没有图：
+       说明图片是被删了/索引被清过。按引用里的 id 直接从云端取回来，别让照片真丢。 */
+    let rescued=0;
+    const rescuedSet={};
+    if(!forcePull&&(stat.rimg||0)===0){
+      let kn=[];
+      try{ kn=await idbKeys(); }catch(e){ kn=[]; }
+      if(!kn.length){
+        let ids=[];
+        try{ ids=Object.keys(imgRefIndex()||{}); }catch(e){ ids=[]; }
+        for(let i=0;i<ids.length&&i<SYNC_MAX;i++){
+          const rp=await davDo('GET','',syncUrlOf(imgNameOf(ids[i]))); stat.get++;
+          if(rp.ok&&rp.body){ if(await idbPut(ids[i],rp.body)){ rescued++; rescuedSet[imgNameOf(ids[i])]=1; } }
+        }
+        if(rescued){ try{ renderAll(); }catch(e){} }
+      }
+    }
+    window.__syncRescued=rescued;
+
     const LF=await localFiles(silent?null:function(a,b){ if(b>=20) toast('比对本地文件 '+a+'/'+b); });
 
+    /* 云端索引里一张图都没有、基线里却记着一批 —— 说明索引被清过或被别处覆盖了，
+       不是用户把照片全删了。这种情况一律把本地图当成「远端缺项」补回去，
+       绝不按基线把本机图片删掉。 */
+    const rImgN=Object.keys(RF).filter(function(k){ return k.indexOf('img/')===0; }).length;
+    const bImgN=Object.keys(base).filter(function(k){ return k.indexOf('img/')===0; }).length;
+    const reUp=(bImgN>0&&(rImgN===0||rImgN*2<bImgN));   /* 远端图片不足基线一半：当索引坏了处理 */
+    if(reUp) stat.reUp=1;
+
+    let _refCache=null;
+    const imgStillRef=function(k){
+      if(!_refCache){ try{ _refCache=imgRefIndex()||{}; }catch(e){ _refCache={}; } }
+      try{ return !!_refCache[imgIdOf(k)]; }catch(e){ return false; }
+    };
     const keys={};
     Object.keys(LF).forEach(function(k){ keys[k]=1; });
     Object.keys(RF).forEach(function(k){ keys[k]=1; });
@@ -9318,6 +9383,8 @@ async function syncMerge(silent,forcePull){
         if(r) down.push(k);
         return;
       }
+      /* 索引被清过：本机有的图/文字数据直接补回云端 */
+      if(reUp&&l&&k.indexOf('img/')===0){ up.push(k); return; }
       const lh=l?l.h:null, rh=r?r.h:null, bh=b?b.h:null;
       const lc=(lh!==bh), rc=(rh!==bh);
       if(!lc&&!rc){ stat.skip++; return; }              // 两边都没动：一个字节都不传
@@ -9327,13 +9394,34 @@ async function syncMerge(silent,forcePull){
         const empty=!(S.notes.length||S.memos.length||S.todos.length||((S.finance||[]).length));
         if(empty){ down.push(k); return; }
       }
-      if(lc&&!rc){ if(l) up.push(k); else dr.push(k); return; }
-      if(!lc&&rc){ if(r) down.push(k); else dl.push(k); return; }
+      if(lc&&!rc){
+        if(l) up.push(k);
+        else if(k.indexOf('img/')===0&&imgStillRef(k)) down.push(k);  /* 本机图丢了但笔记还引用：拉回来，别删云端 */
+        else dr.push(k);
+        return;
+      }
+      if(!lc&&rc){ if(r) down.push(k); else if(k==='state.json'&&l) up.push(k); else dl.push(k); return; }
       if(l&&r&&l.h===r.h) return;                       // 两边改成一样了
       const lt=(l&&l.t)||0, rt=(r&&r.t)||0;             // 真冲突：时间新的赢
       if(l&&lt>=rt) up.push(k);
       else if(r) down.push(k);
     });
+
+    const baseImgN=Object.keys(base).filter(function(k){ return k.indexOf('img/')===0; }).length;
+    let localImgN=0;
+    Object.keys(LF).forEach(function(k){ if(k.indexOf('img/')===0) localImgN++; });
+    if(dr.length>3&&localImgN===0&&baseImgN>0){
+      if(!silent) toast('本机一张图都没有，却要删云端 '+dr.length+' 张，已中止 · 请点「从云端覆盖」');
+      diagSave(stat);
+      return false;
+    }
+
+    const dlImgN=dl.filter(function(k){ return k.indexOf('img/')===0; }).length;
+    if(dlImgN>=3){
+      if(!silent) toast('云端索引里少了 '+dlImgN+' 张图，这次不动本机图片 · 云端索引像是被清过');
+      diagSave(stat);
+      return false;
+    }
 
     window.__syncPlan={up:up.slice(),down:down.slice(),dr:dr.slice(),dl:dl.slice()};
     let budget=SYNC_MAX;
@@ -9379,6 +9467,14 @@ async function syncMerge(silent,forcePull){
       const k=up[i];
       if(budget<=0){ stat.left++; continue; }
       budget--;
+      /* 索引被清过时先问一句：云端文件其实还在的话，直接把它收进索引，省一次上传 */
+      if(reUp&&k.indexOf('img/')===0){
+        if(rescuedSet[k]){ upOk[k]=1; stat.keep=(stat.keep||0)+1; continue; }
+        const rp=await davDo('GET','',syncUrlOf(k)); stat.get++;
+        if(rp.ok&&rp.body&&sha256Hex(rp.body)===LF[k].h){
+          upOk[k]=1; stat.keep=(stat.keep||0)+1; continue;
+        }
+      }
       const body=(k==='state.json')?JSON.stringify(S):await idbGet(imgIdOf(k));
       if(!body){ stat.fail++; continue; }
       const r=await putFile(k,body);
@@ -9413,37 +9509,50 @@ async function syncMerge(silent,forcePull){
     const baseNext={};
     Object.keys(keys).forEach(function(k){
       const l=LF[k]||null, r=RF[k]||null;
+      if(downOk[k]&&r){ baseNext[k]={h:r.h,s:r.s,t:r.t||1}; return; }   /* 刚拉下来：本地已等于远端 */
+      if(upOk[k]&&l){ baseNext[k]={h:l.h,s:l.s,t:Date.now()}; return; } /* 刚传上去：远端已是这份 */
       if(l&&r&&l.h===r.h){ baseNext[k]={h:l.h,s:l.s,t:r.t||l.t}; }
     });
 
     /* 只有远端内容真的变了才需要重写 manifest：纯下载不算 */
     /* 文件太多一次传不完时，开着自动同步就接着跑下一批 */
     if(stat.left>0&&SYNC.auto) setTimeout(function(){ try{ syncMerge(true,false); }catch(e){} },4000);
-    const moved=(stat.up+stat.del+Object.keys(dlOk).length)>0;
+    const moved=(stat.up+stat.del+Object.keys(dlOk).length+(stat.keep||0))>0;
     if(moved){
       const man={app:'W-IUI',schema:2,rev:((remote.rev||0)+1),at:Date.now(),
                  page:(typeof PAGE_VER==='number'?PAGE_VER:0),files:next};
       const r=await putFile('manifest.json',JSON.stringify(man));
-      if(r.ok){ saveBase(baseNext); } else { stat.fail++; }
+      if(r.ok){
+        saveBase(baseNext);
+        stat.man=1; stat.rev=man.rev; stat.rn=Object.keys(next).length;
+        let _ci=0; Object.keys(next).forEach(function(k){ if(k.indexOf('img/')===0) _ci++; }); stat.rimg=_ci;
+      } else { stat.fail++; }
     }else{
-      saveBase(baseNext);   // 没变化：基线直接对齐，不发任何一个上传
+      if(stat.man!==0) saveBase(baseNext);   // 没变化：基线直接对齐，不发任何一个上传
     }
 
+    diagSave(stat);
     if(moved){
       SYNC.last=Date.now(); saveSync(); renderSync();
       const bits=[];
+      if(rescued) bits.push('找回 '+rescued+' 张图');
       if(stat.up) bits.push('上传 '+stat.up);
       if(stat.down) bits.push('下载 '+stat.down);
       if(stat.del) bits.push('删除 '+stat.del);
       let msg=bits.length?('已同步 · '+bits.join(' · ')):'已同步';
       if(stat.fail) msg+=' · 失败 '+stat.fail;
+      if(stat.keep) msg+=' · '+stat.keep+' 张原本就在云端，只补了索引';
       if(stat.left) msg+=' · 还有 '+stat.left+' 个文件下次继续';
       if(silent){ if(typeof console!=='undefined') console.log('[sync]',msg,stat); }
       else toast(msg);
       return stat.fail===0;
     }
     SYNC.last=Date.now(); saveSync(); renderSync();
-    if(!silent) toast(forcePull?('已拉回 '+stat.down+' 个文件'+(stat.left?(' · 还有 '+stat.left+' 个，请再点一次'):' · 完成')):'已是最新，无需传输');
+    if(!silent){
+      if(forcePull) toast('已拉回 '+stat.down+' 个文件'+(stat.left?(' · 还有 '+stat.left+' 个，请再点一次'):' · 完成'));
+      else if(stat.man===0) toast('云端没有索引（HTTP 404）· 地址或账号跟另一台不一样');
+      else toast('已是最新 · 云端 '+stat.rn+' 项'+(stat.rimg?('（图片 '+stat.rimg+'）'):'')+' · rev '+stat.rev);
+    }
     return true;
   } finally { syncBusy=false; }
 }
@@ -9486,6 +9595,14 @@ function renderSync(){
   if(p&&document.activeElement!==p) p.value=SYNC.pass;
   const l=$('#syLast'); if(l) l.textContent=SYNC.last?fmtTime(SYNC.last):'从未';
   const h=$('#syAutoHint'); if(h) h.textContent=SYNC.auto?'已开':'已关';
+  const c=$('#syCloud');
+  if(c){
+    const g=SYNC.diag;
+    if(!g){ c.textContent='—'; c.classList.remove('bad'); }
+    else if(g.man===0){ c.textContent='没有索引 · HTTP 404'; c.classList.add('bad'); }
+    else if(g.man!==1){ c.textContent='读不到 · HTTP '+(g.mcode||'?'); c.classList.add('bad'); }
+    else{ c.textContent=(g.img||0)+' 图 · '+(g.n||0)+' 项 · rev '+(g.rev||0); c.classList.remove('bad'); }
+  }
 }
 function syncReadInputs(){
   const u=$('#syUrl'), n=$('#syUser'), p=$('#syPass');
