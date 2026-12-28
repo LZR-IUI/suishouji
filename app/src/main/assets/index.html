@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 264 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=277;</script>
+<script>/* PAGE_VER 264 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=278;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -1572,6 +1572,16 @@ table.grid td:last-child,table.grid th:last-child{border-right:0;}
 .tbl-tools .tool{padding:8px 13px;}
 
 /* 备份 */
+/* 图片管理页：缩略图网格 */
+.img-mg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px;}
+.img-mg-i{position:relative;display:flex;flex-direction:column;gap:3px;min-width:0;}
+.img-mg-i .th{position:relative;width:100%;aspect-ratio:1/1;border-radius:10px;overflow:hidden;background:rgba(255,255,255,.06);}
+.img-mg-i .th img{width:100%;height:100%;object-fit:cover;display:block;}
+.img-mg-i .mb{font-size:10px;color:var(--sub);line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.img-mg-i .wh{font-size:10.5px;color:var(--sub);line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.img-mg-i.orph .th{outline:1.5px dashed rgba(210,80,80,.55);outline-offset:-1.5px;}
+.img-mg-i.orph .wh{color:#d05050;}
+.img-mg-i .badge{position:absolute;left:4px;top:4px;font-size:9px;padding:1px 5px;border-radius:999px;background:rgba(210,80,80,.86);color:#fff;}
 .bk-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.55);}
 .bk-row:last-child{border:0;}
 .bk-row .k{font-size:14px;}
@@ -3766,6 +3776,25 @@ body.dark #page-backup .tool{background-color:rgba(255,255,255,.09);}
   </div>
 
   <!-- ===== 子页：备份 ===== -->
+  <div class="page" id="page-imgs">
+    <header class="page-head">
+      <button class="ph-btn" data-act="closePage" data-page="page-imgs">‹ 返回</button>
+      <h2>图片管理</h2>
+      <span class="ph-btn"></span>
+    </header>
+    <div class="page-body">
+      <div class="card">
+        <div class="bk-row"><span class="k">图片总数</span><span class="v" id="imgMgCount">—</span></div>
+        <div class="bk-row"><span class="k">合计占用</span><span class="v" id="imgMgTotal">—</span></div>
+        <div class="bk-row"><span class="k">未被引用</span><span class="v" id="imgMgOrphan">—</span></div>
+      </div>
+      <div class="tools" style="gap:10px">
+        <button class="tool" style="flex:1;justify-content:center;padding:12px;color:var(--red)" data-act="imgMgClean" id="imgMgClean">清理未引用</button>
+      </div>
+      <div class="img-mg" id="imgMgGrid"></div>
+    </div>
+  </div>
+
   <div class="page" id="page-backup">
     <header class="page-head">
       <button class="ph-btn" data-act="closePage" data-page="page-backup">‹ 返回</button>
@@ -3778,6 +3807,11 @@ body.dark #page-backup .tool{background-color:rgba(255,255,255,.09);}
         <div class="bk-row"><span class="k">上次导出</span><span class="v" id="bkLast">从未导出</span></div>
         <div class="bk-row"><span class="k">存储占用</span><span class="v" id="bkSize">—</span></div>
       </div>
+
+      <button class="tool" style="width:100%;justify-content:flex-start;padding:13px;margin-top:10px" data-act="openImgMg">
+        <span style="font-size:15px">▦</span><span style="margin-left:10px">图片管理</span>
+        <span style="margin-left:auto;font-size:11.5px;color:var(--sub)" id="imgMgHint">—</span>
+      </button>
 
       <div class="sec-head"><span class="t">导出</span></div>
       <div class="tools" style="gap:10px">
@@ -8818,8 +8852,109 @@ function renderBackup(){
   el.textContent=fmtSize(byteSize(JSON.stringify(S)))+' + 图片统计中…';
   imgCount().then(function(n){
     el.textContent=fmtSize(byteSize(JSON.stringify(S)))+' + 图片 '+n+' 张';
+    const h=$('#imgMgHint'); if(h) h.textContent=n+' 张';
   });
 }
+/* ================= 图片管理：列出库里每张图，标出被谁引用，孤儿图可清 ================= */
+function imgRefIndex(){
+  const map={};
+  function add(id,desc){ if(!id||typeof id!=="string") return; (map[id]=map[id]||[]).push(desc); }
+  /* JSON 里的 html 属性会变成 data-img=\"xx\"，正则要能吃到转义的引号 */
+  function scan(obj,desc){
+    let js="";
+    try{ js=JSON.stringify(obj); }catch(e){ return; }
+    const re=/data-img(?:id)?=\\?"([^"\\]+)/g; let m;
+    while((m=re.exec(js))) add(m[1],desc);
+  }
+  S.memos.forEach(function(m){
+    const t=((m.text||"").replace(/\s+/g," ").trim().slice(0,12))||dkey(new Date(m.createdAt||m.updatedAt||Date.now()));
+    (m.images||[]).forEach(function(id){ if(id) add(id,"速记 · "+t); });
+    if(m.audio&&m.audio.id) add(m.audio.id,"速记语音 · "+t);
+    scan(m,"速记 · "+t);
+  });
+  S.notes.forEach(function(n){ scan(n,"笔记 · "+(((n.title||"").trim())||"无标题")); });
+  S.tables.forEach(function(t){ scan(t,"表格 · "+(((t.name||"").trim())||"未命名")); });
+  S.todos.forEach(function(t){ scan(t,"待办 · "+(((t.text||"").replace(/\s+/g," ").trim().slice(0,12))||"待办")); });
+  S.finance.forEach(function(f){ scan(f,"记账 · "+(((f.note||f.name||"").trim().slice(0,12))||"流水")); });
+  if(S.bg&&S.bg.t==="img"&&S.bg.v) add(S.bg.v,"背景照片");
+  if(S.padAt) add("padDraft","画板草稿");
+  return map;
+}
+function renderImgManage(){
+  const grid=$("#imgMgGrid"); if(!grid) return;
+  grid.innerHTML="";
+  const refs=imgRefIndex();
+  if(!idb){ $("#imgMgCount").textContent="图片库未就绪"; return; }
+  let rq=null;
+  try{ rq=idb.transaction("img","readonly").objectStore("img").getAllKeys(); }catch(e){ $("#imgMgCount").textContent="读取失败"; return; }
+  rq.onsuccess=function(){
+    const keys=(rq.result||[]).slice().sort();
+    let total=0, orphan=0, i=0;
+    $("#imgMgCount").textContent=keys.length+" 张";
+    if(!keys.length){
+      $("#imgMgTotal").textContent="0 B"; $("#imgMgOrphan").textContent="0 张";
+      $("#imgMgClean").disabled=true;
+      return;
+    }
+    function step(){
+      if(i>=keys.length){
+        $("#imgMgTotal").textContent=fmtSize(total);
+        $("#imgMgOrphan").textContent=orphan+" 张";
+        $("#imgMgClean").disabled=!orphan;
+        const hint=$("#imgMgHint"); if(hint) hint.textContent=keys.length+" 张";
+        return;
+      }
+      const k=keys[i++];
+      let g=null;
+      try{ g=idb.transaction("img","readonly").objectStore("img").get(k); }catch(e){ setTimeout(step,0); return; }
+      g.onsuccess=function(){
+        const v=g.result||"";
+        const bytes=Math.round((v||"").length*0.75);
+        total+=bytes;
+        const where=refs[k];
+        if(!where) orphan++;
+        const it=document.createElement("div");
+        it.className="img-mg-i"+(where?"":" orph");
+        const th=document.createElement("span"); th.className="th";
+        const im=document.createElement("img");
+        im.setAttribute("data-act","zoom"); im.setAttribute("data-id",k);
+        im.src=v||""; im.alt="";
+        th.appendChild(im);
+        if(!where){ const b=document.createElement("span"); b.className="badge"; b.textContent="未引用"; th.appendChild(b); }
+        const mb=document.createElement("span"); mb.className="mb"; mb.textContent=fmtSize(bytes);
+        const wh=document.createElement("span"); wh.className="wh";
+        wh.textContent=where?(where[0]+(where.length>1?" +"+(where.length-1):"")):"未引用";
+        wh.title=where?where.join(" / "):"没有任何地方用到这张图";
+        it.appendChild(th); it.appendChild(mb); it.appendChild(wh);
+        grid.appendChild(it);
+        setTimeout(step,0);
+      };
+      g.onerror=function(){ setTimeout(step,0); };
+    }
+    step();
+  };
+  rq.onerror=function(){ $("#imgMgCount").textContent="读取失败"; };
+}
+function openImgManage(){
+  openPage("page-imgs");
+  renderImgManage();
+}
+function imgMgClean(){
+  const refs=imgRefIndex();
+  if(!idb) return;
+  let rq=null;
+  try{ rq=idb.transaction("img","readonly").objectStore("img").getAllKeys(); }catch(e){ return; }
+  rq.onsuccess=function(){
+    const dead=(rq.result||[]).filter(function(k){ return !refs[k]; });
+    if(!dead.length){ toast("没有未引用的图片"); return; }
+    if(!confirm("删掉 "+dead.length+" 张没有被任何笔记、速记用到的图片？删除后无法恢复，云端同步时也会一并删掉。")) return;
+    dead.forEach(function(k){ try{ delImg(k); }catch(e){} });
+    toast("已清理 "+dead.length+" 张图片");
+    renderImgManage();
+    try{ renderBackup(); }catch(e){}
+  };
+}
+
 async function exportBackup(withImages){
   let images={};
   if(withImages){
@@ -10070,6 +10205,8 @@ document.addEventListener('click',function(e){
       if(!lv) imgLoad(id).then(function(u){ if(u) lim.src=u; });
     } break;
     case 'closeLightbox': $('#lightbox').classList.remove('on'); break;
+    case 'openImgMg': openImgManage(); break;
+    case 'imgMgClean': imgMgClean(); break;
   }
 });
 
