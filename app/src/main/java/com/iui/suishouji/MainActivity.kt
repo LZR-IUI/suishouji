@@ -679,6 +679,23 @@ class MainActivity : Activity() {
             runOnUiThread { Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show() }
         }
 
+        /** 笔记/速记里的超链接：交给系统浏览器打开，别让 WebView 自己跑去导航 */
+        @JavascriptInterface
+        fun openUrl(u: String) {
+            val url = u.trim()
+            if (url.isEmpty()) return
+            runOnUiThread {
+                try {
+                    startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                } catch (e: Exception) {
+                    Toast.makeText(this@MainActivity, "打不开这个链接", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+
         /** 待办页长按说话：起系统语音识别，边听边把中间结果推回页面 */
         @JavascriptInterface
         fun startVoice() {
