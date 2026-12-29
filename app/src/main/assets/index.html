@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="theme-color" content="#ededea" />
-<script>/* PAGE_VER 264 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=287;</script>
+<script>/* PAGE_VER 264 —— 页面版本号，原生端据此判断能否热更新/是否需要覆盖 */var PAGE_VER=288;</script>
 <title>W-IUI</title>
 <style>
 :root{
@@ -517,6 +517,9 @@ body.glassdark .rt-panel,body.dark .rt-panel{background:rgba(32,38,35,.9);border
 .nt-b.on{background:rgba(47,106,81,.9);color:#fff;border-color:transparent;}
 .nt-b:active{transform:scale(.94);}
 .nt-b svg{width:16px;height:16px;display:block;margin:0 auto;}
+#noteBody a{color:var(--blue);text-decoration:underline;text-underline-offset:2px;word-break:break-all;}
+.memo-txt a{color:var(--blue);text-decoration:underline;text-underline-offset:2px;word-break:break-all;cursor:pointer;}
+.lnk-url{font-size:12.5px;color:var(--sub);word-break:break-all;line-height:1.55;padding:0 2px 12px;}
 .nt-sz{display:flex;align-items:center;gap:2px;padding:2px;border-radius:10px;flex:none;
   background:rgba(255,255,255,.42);border:1px solid rgba(255,255,255,.72);}
 .nt-sz-b{width:24px;height:23px;border-radius:8px;font-size:11px;font-weight:700;color:var(--ink2);
@@ -3643,6 +3646,9 @@ body.dark #page-imgs .tool{background-color:rgba(255,255,255,.09);}
       <button class="et-item" data-act="memoEditAlbum" aria-label="相册">
         <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="8.5" cy="10" r="1.6"/><path d="M4 17l4.5-4.5L14 18"/></svg>
       </button>
+      <button class="et-item" data-act="memoLink" aria-label="插入链接">
+        <svg viewBox="0 0 24 24"><path d="M10.2 13.8a3.4 3.4 0 0 0 4.8 0l2.6-2.6a3.4 3.4 0 0 0-4.8-4.8l-1.1 1.1"/><path d="M13.8 10.2a3.4 3.4 0 0 0-4.8 0l-2.6 2.6a3.4 3.4 0 0 0 4.8 4.8l1.1-1.1"/></svg>
+      </button>
     </div>
   </div>
 
@@ -3715,6 +3721,10 @@ body.dark #page-imgs .tool{background-color:rgba(255,255,255,.09);}
             <button class="nt-b" id="ntPm" data-act="rtPara" data-k="mark" aria-label="显示段落标记" title="显示段落标记">¶</button>
             <button class="nt-b" data-act="rtPara" data-k="ul" aria-label="项目符号" title="项目符号">•</button>
             <button class="nt-b" data-act="rtPara" data-k="ol" aria-label="编号" title="编号">1.</button>
+            <span class="nt-sep"></span>
+            <button class="nt-b" data-act="rtLink" aria-label="超链接" title="超链接">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M10.2 13.8a3.4 3.4 0 0 0 4.8 0l2.6-2.6a3.4 3.4 0 0 0-4.8-4.8l-1.1 1.1"/><path d="M13.8 10.2a3.4 3.4 0 0 0-4.8 0l-2.6 2.6a3.4 3.4 0 0 0 4.8 4.8l1.1-1.1"/></svg>
+            </button>
           </div>
           <div class="rp-row">
             <span class="nt-sz" id="ntSize">
@@ -4415,7 +4425,7 @@ function renderQuick(){
     const aud=m.audio?audioRow(m.audio.id,m.audio.dur):'';
     const fst=m.fmt?`${m.fmt.b?'font-weight:700;':''}${m.fmt.big?'font-size:18px;':''}${m.fmt.color?'color:'+m.fmt.color+';':''}`:'';
     return `<article class="card memo" data-act="openMemo" data-id="${m.id}">
-      ${m.text?`<p class="memo-txt"${fst?` style="${fst}"`:''}>${esc(m.text)}</p>`:''}
+      ${m.text?`<p class="memo-txt"${fst?` style="${fst}"`:''}>${memoTextHtml(m.text)}</p>`:''}
       ${aud}
       ${ids.length?`<div class="memo-imgs ${ids.length===1?'one':''}${m.pad?' pad':''}">${imgs}</div>`:''}
       <div class="memo-foot">
@@ -4429,6 +4439,17 @@ function renderQuick(){
   }).join('');
   hydrateImgs(list);
 }
+/* 速记卡片里的链接：先拦住外层的「打开这条速记」 */
+(function(){
+  const list=document.getElementById('memoList');
+  if(!list) return;
+  list.addEventListener('click',function(e){
+    const a=e.target&&e.target.closest?e.target.closest('a.memo-link'):null;
+    if(!a) return;
+    e.preventDefault(); e.stopPropagation();
+    openLink(a.getAttribute('data-href')||a.getAttribute('href')||'');
+  },true);
+})();
 /* 按日期查看（顶部日期弹窗） */
 let pickYM=null;
 function openDayPicker(){
@@ -6053,6 +6074,7 @@ function commitNote(){
   const bodyEl=$('#noteBody');
   if(!bodyEl){ editingNote=null; return false; }
   const title=($('#noteTitle').value||'').trim();
+  sanitizeNoteLinks(bodyEl);
   const html=cleanHtml(noteHtmlSnapshot(bodyEl));
   let body=bodyEl.innerText.replace(/\u00a0/g,' ').trim();
   const imgs=bodyEl.querySelectorAll('img[data-img]').length;
@@ -6091,6 +6113,13 @@ let ntCaretOn=false;   // 用户是否真的把光标点进了正文（没点过
   body.addEventListener('input',keep);
   body.addEventListener('touchend',keep,{passive:true});
   body.addEventListener('mouseup',keep);
+  /* 正文里的链接：编辑态弹「打开 / 改地址 / 取消链接」，阅读态直接打开 */
+  body.addEventListener('click',function(e){
+    const a=e.target&&e.target.closest?e.target.closest('a'):null;
+    if(!a) return;
+    e.preventDefault(); e.stopPropagation();
+    noteLinkTap(a);
+  },true);
   /* 拖动选择的过程中也一直更新，免得工具栏拿到的是半截选区 */
   let selTimer=0;
   document.addEventListener('selectionchange',function(){
@@ -6321,6 +6350,166 @@ function rtSize(k){
       s.style.fontSize=px;
   });
   rtSizeMark(k);
+}
+
+/* ================= 超链接 ================= */
+/* 没写协议就按 https 补，只放行 http(s)/mailto/tel */
+function normUrl(u){
+  let x=String(u==null?'':u).trim();
+  if(!x) return '';
+  x=x.replace(/\s+/g,'');
+  if(/^\/\//.test(x)) x='https:'+x;
+  if(!/^[a-zA-Z][a-zA-Z0-9+.\-]+:/.test(x)){
+    if(!/^[\w\-]+(\.[\w\-]+)+/.test(x)) return '';
+    x='https://'+x;
+  }
+  if(!/^(https?:\/\/[^\s]+|mailto:[^\s]+|tel:[^\s]+)$/i.test(x)) return '';
+  return x;
+}
+function openLink(u){
+  const url=normUrl(u);
+  if(!url){ toast('链接地址无效'); return; }
+  const A=window.AndroidNative;
+  if(A&&typeof A.openUrl==='function'){ try{ A.openUrl(url); return; }catch(e){} }
+  try{ const w=window.open(url,'_blank'); if(!w){ location.href=url; } }catch(e){ try{ location.href=url; }catch(e2){} }
+}
+function sanitizeNoteLinks(root){
+  if(!root||!root.querySelectorAll) return;
+  Array.prototype.slice.call(root.querySelectorAll('a')).forEach(function(a){
+    const u=normUrl(a.getAttribute('href')||'');
+    if(!u){ a.replaceWith(document.createTextNode(a.textContent||'')); return; }
+    a.setAttribute('href',u);
+    a.setAttribute('target','_blank');
+    a.setAttribute('rel','noopener');
+    if(!(a.textContent||'').trim()) a.textContent=u;
+  });
+}
+/* 工具条上的链接按钮：先问显示文字，再问地址 */
+function rtLink(){
+  const body=$('#noteBody'); if(!body) return;
+  const sel=document.getSelection();
+  let picked='';
+  if(sel&&sel.rangeCount&&body.contains(sel.anchorNode)){
+    noteSel=sel.getRangeAt(0).cloneRange();
+    picked=String(sel).replace(/\s+/g,' ').trim().slice(0,60);
+  }
+  openInputSheet('链接显示的文字', picked, function(t1){
+    const label=(t1||'').trim();
+    openInputSheet('链接地址', 'https://', function(u){
+      const url=normUrl(u);
+      if(!url){ toast('地址填得不对'); return; }
+      insertNoteLink(label||url, url);
+    }, '例：www.example.com');
+  }, '留空就用地址本身');
+}
+function insertNoteLink(label,url){
+  const body=$('#noteBody'); if(!body) return;
+  if(body.getAttribute('contenteditable')==='false') setNoteMode(true);
+  try{ body.focus(); }catch(e){}
+  const sel=document.getSelection();
+  if(noteSel&&noteSel.startContainer&&body.contains(noteSel.startContainer)){
+    try{ sel.removeAllRanges(); sel.addRange(noteSel); }catch(e){}
+  }
+  const a=document.createElement('a');
+  a.setAttribute('href',url);
+  a.setAttribute('target','_blank');
+  a.setAttribute('rel','noopener');
+  a.textContent=label||url;
+  let r=null;
+  try{ r=sel&&sel.rangeCount?sel.getRangeAt(0):null; }catch(e){}
+  if(r&&body.contains(r.startContainer)){
+    r.deleteContents();
+    r.insertNode(a);
+    try{ r.setStartAfter(a); r.collapse(true); sel.removeAllRanges(); sel.addRange(r); }catch(e){}
+  }else{
+    body.appendChild(a);
+  }
+  noteSel=null;
+  toast('已加链接');
+}
+let pendingLink=null;
+function noteLinkTap(a){
+  if(!noteEditMode){ openLink(a.getAttribute('href')||''); return; }
+  pendingLink=a;
+  const href=a.getAttribute('href')||'';
+  openSheet(`<div class="sheet-title"><span>链接</span><button class="x" data-act="closeSheet">✕</button></div>
+    <div class="lnk-url">${esc(href)}</div>
+    <div class="sheet-actions">
+      <button class="btn-ghost" data-act="linkRemove">取消链接</button>
+      <button class="btn-ghost" data-act="linkEdit">改地址</button>
+      <button class="btn-solid" data-act="linkOpen">打开</button>
+    </div>`);
+}
+function linkOpenNow(){
+  if(pendingLink) openLink(pendingLink.getAttribute('href')||'');
+  closeSheet();
+}
+function linkEditNow(){
+  const href=pendingLink?(pendingLink.getAttribute('href')||''):'';
+  closeSheet();
+  openInputSheet('链接地址', href, function(u){
+    const url=normUrl(u);
+    if(!url){ toast('地址填得不对'); return; }
+    if(pendingLink){
+      pendingLink.setAttribute('href',url);
+      pendingLink.setAttribute('target','_blank');
+      pendingLink.setAttribute('rel','noopener');
+    }
+    toast('已更新链接');
+  }, '例：www.example.com');
+}
+function linkRemoveNow(){
+  if(pendingLink&&pendingLink.parentNode){
+    pendingLink.replaceWith(document.createTextNode(pendingLink.textContent||''));
+  }
+  pendingLink=null;
+  closeSheet();
+  toast('已取消链接');
+}
+
+/* ---- 速记：正文用 [文字](地址) 记链接，卡片上直接点开 ---- */
+function memoTextHtml(t){
+  const src=String(t==null?'':t);
+  const re=/\[([^\]\n]{1,80})\]\(([a-zA-Z][a-zA-Z0-9+.\-]{1,10}:[^\s()]{1,800})\)|(https?:\/\/[^\s<>"')]+)/g;
+  let out='', last=0, m;
+  while((m=re.exec(src))){
+    out+=esc(src.slice(last,m.index));
+    const raw=(m[2]||m[3]||'').replace(/[.,;:!?。，、；）)]+$/,'');
+    const lab=(m[1]||raw);
+    const url=normUrl(raw);
+    out+= url
+      ? '<a class="memo-link" data-href="'+esc(url)+'" href="'+esc(url)+'">'+esc(lab)+'</a>'
+      : esc(m[0]);
+    last=re.lastIndex;
+  }
+  out+=esc(src.slice(last));
+  return out;
+}
+window.__memoSel=null;
+function memoLink(){
+  const ta=$('#memoEditText'); if(!ta) return;
+  const a0=ta.selectionStart||0, b0=ta.selectionEnd||0;
+  const picked=ta.value.slice(a0,b0).trim().slice(0,60);
+  window.__memoSel={s:a0,e:b0};
+  openInputSheet('链接显示的文字', picked, function(t1){
+    const label=(t1||'').trim();
+    openInputSheet('链接地址', 'https://', function(u){
+      const url=normUrl(u);
+      if(!url){ toast('地址填得不对'); return; }
+      insertMemoLink(label||url, url);
+    }, '例：www.example.com');
+  }, '留空就用地址本身');
+}
+function insertMemoLink(label,url){
+  const ta=$('#memoEditText'); if(!ta) return;
+  const sel=window.__memoSel||{s:ta.selectionStart||0,e:ta.selectionEnd||0};
+  const ins='['+(label||url)+']('+url+')';
+  const v=ta.value;
+  ta.value=v.slice(0,sel.s)+ins+v.slice(sel.e);
+  const p=sel.s+ins.length;
+  try{ ta.focus(); ta.setSelectionRange(p,p); }catch(e){}
+  window.__memoSel=null;
+  toast('已插入链接');
 }
 
 /* ---- 文件夹长按：重命名 / 调整顺序 / 删除（删除要二次确认） ---- */
@@ -10537,6 +10726,11 @@ document.addEventListener('click',function(e){
     case 'delDoneYes': doDeleteTodo(); break;
     case 'rtColor': rtColor(el.dataset.v); break;
     case 'rtPara': rtPara(el.dataset.k); break;
+    case 'rtLink': rtLink(); break;
+    case 'linkOpen': linkOpenNow(); break;
+    case 'linkEdit': linkEditNow(); break;
+    case 'linkRemove': linkRemoveNow(); break;
+    case 'memoLink': memoLink(); break;
     case 'padClose': padClosePad(); break;
   case 'padSaveMemo': padSaveMemo(); break;
     case 'padDone': padDone(); break;
